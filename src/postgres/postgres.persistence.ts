@@ -604,28 +604,37 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         const notificationId = randomUUID();
         const eventId = randomUUID();
         const notificationPayload = JSON.stringify({ conversationId: conversation.conversation_id, messageId: message.message_id });
-        await client.query(
-          `INSERT INTO social_notifications
-           (notification_id,app_id,recipient_id,event_key,notification_type,title,body,payload,created_at)
-           SELECT $1,$2::varchar(128),$3::varchar(128),$4::varchar(200),'message.received','پیام جدید','یک پیام جدید دریافت کردید',$5::jsonb,$6
-           WHERE NOT EXISTS (
-             SELECT 1 FROM social_notification_preferences
-             WHERE app_id=$2::varchar(128) AND app_user_id=$3::varchar(128) AND notification_type='message.received' AND enabled=false
-           )
-           ON CONFLICT (app_id,recipient_id,event_key) DO NOTHING`,
-          [notificationId,input.appId,input.recipientId,eventKey,notificationPayload,input.now],
+        const preference = await client.query<{ enabled: boolean }>(
+          `SELECT enabled FROM social_notification_preferences
+           WHERE app_id=$1 AND app_user_id=$2 AND notification_type='message.received'
+           FOR SHARE`,
+          [input.appId,input.recipientId],
         );
-        await client.query(
-          `INSERT INTO social_notification_outbox
-           (event_id,app_id,event_key,recipient_id,event_type,payload,created_at,available_at)
-           SELECT $1,$2::varchar(128),$3::varchar(200),$4::varchar(128),'message.received',$5::jsonb,$6,$6
-           WHERE NOT EXISTS (
-             SELECT 1 FROM social_notification_preferences
-             WHERE app_id=$2::varchar(128) AND app_user_id=$4::varchar(128) AND notification_type='message.received' AND enabled=false
-           )
-           ON CONFLICT (app_id,event_key) DO NOTHING`,
-          [eventId,input.appId,eventKey,input.recipientId,notificationPayload,input.now],
-        );
+        const notificationsEnabled = preference.rows[0]?.enabled !== false;
+        if (notificationsEnabled) {
+          const notificationInsert = await client.query(
+            `INSERT INTO social_notifications
+             (notification_id,app_id,recipient_id,event_key,notification_type,title,body,payload,created_at)
+             VALUES ($1,$2,$3,$4,'message.received','پیام جدید','یک پیام جدید دریافت کردید',$5::jsonb,$6)
+             ON CONFLICT (app_id,recipient_id,event_key) DO NOTHING`,
+            [notificationId,input.appId,input.recipientId,eventKey,notificationPayload,input.now],
+          );
+          await client.query(
+            `INSERT INTO social_notification_outbox
+             (event_id,app_id,event_key,recipient_id,event_type,payload,created_at,available_at)
+             VALUES ($1,$2,$3,$4,'message.received',$5::jsonb,$6,$6)
+             ON CONFLICT (app_id,event_key) DO NOTHING`,
+            [eventId,input.appId,eventKey,input.recipientId,notificationPayload,input.now],
+          );
+          if (notificationInsert.rowCount !== 1) {
+            const existing = await client.query(
+              `SELECT 1 FROM social_notifications
+               WHERE app_id=$1 AND recipient_id=$2 AND event_key=$3`,
+              [input.appId,input.recipientId,eventKey],
+            );
+            if (!existing.rowCount) throw new Error("MESSAGE_NOTIFICATION_INSERT_FAILED");
+          }
+        }
       }
       if (!message) {
         const duplicate = await client.query<MessageRow>(
