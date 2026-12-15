@@ -6,6 +6,6 @@ export type {
   RotateRefreshTokenInput, SessionManagementPort, SessionManagerOptions, SessionRecord, SessionTokenPair,
 } from "./session.types.js";
 export type {
-  CredentialProviderRegistration, CredentialVerificationOptions, CredentialVerificationPort,
+  CredentialNonceStore, CredentialProviderRegistration, CredentialVerificationOptions, CredentialVerificationPort,
   ProviderTokenVerifier, VerifyCredentialInput, VerifiedProviderClaims,
 } from "./credential-verification.types.js";
