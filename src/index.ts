@@ -45,3 +45,17 @@ export type {
   IdentityLinkingPort,
   LinkAccountsInput,
 } from "./identity-linking/index.js";
+
+export {
+  ConsentNotFoundError,
+  InvalidConsentRequestError,
+  ConsentEngineService,
+} from "./consent/consent-engine.index.js";
+
+export type {
+  ConsentAuditEvent,
+  ConsentEnginePort,
+  ConsentIdGenerator,
+  GrantConsentInput,
+  RevokeConsentInput,
+} from "./consent/consent-engine.index.js";

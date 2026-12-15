@@ -56,7 +56,7 @@ Future integrations:
 
 1. Establish domain contracts and architecture tests.
 2. Add app registry and verified identity/account-linking ports (app registry and account-linking domain service implemented; database adapters remain pending).
-3. Add consent evaluation and audit contracts.
+3. Add consent evaluation and audit contracts (domain service implemented; persistent adapters remain pending).
 4. Extract profiles and usernames while preserving existing API behavior.
 5. Extract friendships, blocks, and presence.
 6. Extract messaging, reports, and moderation.
@@ -65,6 +65,6 @@ Future integrations:
 ## Non-goals for the first phase
 
 - No database migration.
-- No production account linking until concrete proof-verification and transactional database adapters are implemented and security-tested.
+- No production account linking or consent enforcement until concrete proof-verification, transactional database adapters, and authorization checks are implemented and security-tested.
 - No second deployment or microservices.
 - No changes to existing user records or message history.
