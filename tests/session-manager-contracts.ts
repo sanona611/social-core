@@ -18,6 +18,8 @@ const rotation: RotateRefreshTokenInput = {
   nextRefreshToken: { ...refresh, id: "refresh-next", tokenHash: "d".repeat(64) },
 };
 export const sessionManagementPortContract: SessionManagementPort = {
+  async listActiveSessions() { return []; },
+  async revokeOtherSessionsAtomically() { return 0; },
   async createSessionAtomically() {},
   async rotateRefreshTokenAtomically() { return { status: "rotated", sessionId: session.id }; },
   async revokeSessionAtomically() {},
