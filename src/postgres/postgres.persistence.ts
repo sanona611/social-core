@@ -523,7 +523,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
   async provisionAccountAndSessionAtomically(input: import("../authentication/session.types.js").ProvisionAccountAndSessionInput): Promise<{ appUserId: AppUserId; created: boolean }> {
     return inTransaction(this.pool, async (client) => {
       const identity = input.identity;
-      const lockKey = [input.appId, identity.provider, identity.issuer, identity.subject].join(":");
+      const lockKey = JSON.stringify([input.appId, identity.provider, identity.issuer, identity.subject]);
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [lockKey]);
       const app = await client.query("SELECT status FROM social_apps WHERE app_id=$1 FOR SHARE", [input.appId]);
       if (!app.rows[0] || app.rows[0].status !== "active") throw new Error("APPLICATION_NOT_ACTIVE");

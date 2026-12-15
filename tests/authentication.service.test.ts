@@ -52,10 +52,10 @@ test("Telegram authentication consumes initData once and creates a session for t
   async resolveOrCreateAccountAtomically(input:{appUserId:AppUserId}){resolvedUser=input.appUserId;return {appUserId:input.appUserId,created:false};},
   async findByProviderIdentity(){return null;},async listForAccount(){return [];},async detachAtomically(){return false;},
  };
- const sessions={async createSessionForIdentity(input:{proposedAppUserId:AppUserId}){sessionUser=input.proposedAppUserId;return { appUserId: input.proposedAppUserId, accountCreated: false, session: {
+ const sessions={async createSessionForIdentity(input:{proposedAppUserId:AppUserId}){sessionUser=input.proposedAppUserId;return { appUserId: "existing-account" as AppUserId, accountCreated: false, session: {
   sessionId:"telegram-session",accessToken:"access",refreshToken:"refresh",
   accessExpiresAt:new Date(Date.now()+60_000),refreshExpiresAt:new Date(Date.now()+3_600_000),
- };}};
+ }};}};
  const service=new AuthenticationService({async verify(){return identity;}} as never,
   new (await import("../src/external-identity/index.js")).ExternalIdentityRegistryService(repository,{generate:()=>"telegram-identity" as IdentityId}),
   sessions as never,{generate:()=>"existing-account" as AppUserId},allowCapabilities, { async assertActive() {} });
