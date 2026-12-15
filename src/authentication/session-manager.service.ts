@@ -65,7 +65,7 @@ export class SessionManagerService {
     const accessToken = this.token();
     const refreshToken = this.token();
     const nextRefreshExpiresAt = new Date(now.getTime() + this.refreshTtl * 1000);
-    const nextRefresh: RefreshTokenRecord = {
+    const nextRefresh: Omit<RefreshTokenRecord, "sessionId" | "familyId"> = {
       id: this.id(), tokenHash: hashToken(refreshToken),
       issuedAt: now, expiresAt: nextRefreshExpiresAt, consumedAt: null,
       replacedByTokenId: null, revokedAt: null,
@@ -76,11 +76,10 @@ export class SessionManagerService {
       nextAccessExpiresAt: new Date(now.getTime() + this.accessTtl * 1000),
       nextRefreshToken: nextRefresh,
     });
-    if (result === "reuse_detected") throw new RefreshTokenReuseError();
-    if (result !== "rotated") throw new InvalidRefreshTokenError();
-    // The adapter must populate sessionId/familyId on the replacement from the locked predecessor.
+    if (result.status === "reuse_detected") throw new RefreshTokenReuseError();
+    if (result.status !== "rotated") throw new InvalidRefreshTokenError();
     return {
-      sessionId: nextRefresh.sessionId, accessToken, refreshToken,
+      sessionId: result.sessionId, accessToken, refreshToken,
       accessExpiresAt: new Date(now.getTime() + this.accessTtl * 1000),
       refreshExpiresAt: nextRefreshExpiresAt,
     };
