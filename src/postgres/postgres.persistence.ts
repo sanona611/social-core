@@ -287,8 +287,6 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       );
       return existing.rows[0] ? existing.rows[0].app_user_id as AppUserId : null;
     };
-    const known=await findExisting();
-    if (known) return {appUserId:known,created:false};
     try {
       return await inTransaction(this.pool,async(client)=>{
         const app=await client.query("SELECT status FROM social_apps WHERE app_id=$1 FOR SHARE",[input.appId]);
