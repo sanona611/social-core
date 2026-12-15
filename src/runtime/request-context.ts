@@ -9,8 +9,8 @@ export interface AuthenticatedPrincipal {
 
 export interface SocialCoreRequestContext {
   readonly principal: AuthenticatedPrincipal;
-  readonly authenticatedAt: Date;
-  readonly accessExpiresAt: Date;
+  readonly authenticatedAt: string;
+  readonly accessExpiresAt: string;
 }
 
 export interface AccessTokenAuthenticationPort {
@@ -37,8 +37,8 @@ export class RequestContextFactory {
     });
     return Object.freeze({
       principal,
-      authenticatedAt: this.now(),
-      accessExpiresAt: new Date(session.accessExpiresAt.getTime()),
+      authenticatedAt: this.now().toISOString(),
+      accessExpiresAt: session.accessExpiresAt.toISOString(),
     });
   }
 }

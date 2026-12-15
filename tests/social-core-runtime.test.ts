@@ -58,8 +58,8 @@ test("request context exposes only the principal resolved from an authenticated 
   });
   const context = await runtime.authenticateRequest({ appId, accessToken: "x".repeat(43) });
   assert.deepEqual(context?.principal, { appId, appUserId, sessionId: "trusted-session" });
-  assert.equal(context?.authenticatedAt.toISOString(), "2030-01-01T00:00:00.000Z");
-  assert.equal(context?.accessExpiresAt.toISOString(), expiresAt.toISOString());
+  assert.equal(context?.authenticatedAt, "2030-01-01T00:00:00.000Z");
+  assert.equal(context?.accessExpiresAt, expiresAt.toISOString());
   assert.equal(Object.isFrozen(context), true);
   assert.equal(Object.isFrozen(context?.principal), true);
   await runtime.close();
