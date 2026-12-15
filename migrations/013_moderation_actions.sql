@@ -46,6 +46,8 @@ CREATE TRIGGER social_moderation_actions_immutable BEFORE UPDATE OR DELETE ON so
   FOR EACH ROW EXECUTE FUNCTION social_reject_moderation_action_mutation();
 ALTER TABLE social_moderation_actions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY social_moderation_actions_tenant_select ON social_moderation_actions FOR SELECT USING(app_id=social_current_app_id());
+GRANT SELECT ON social_moderation_actions TO PUBLIC;
 ALTER TABLE social_moderation_restrictions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY social_moderation_restrictions_tenant_select ON social_moderation_restrictions FOR SELECT USING(app_id=social_current_app_id());
+GRANT SELECT ON social_moderation_restrictions TO PUBLIC;
 COMMIT;

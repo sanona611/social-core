@@ -354,8 +354,14 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
   } | null> {
     const result = await this.pool.query(
       `SELECT session_id, app_id, app_user_id, access_expires_at
-       FROM social_sessions
-       WHERE app_id=$1 AND access_token_hash=$2 AND revoked_at IS NULL
+       FROM social_sessions s
+       WHERE s.app_id=$1 AND s.access_token_hash=$2 AND s.revoked_at IS NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM social_moderation_restrictions mr
+           WHERE mr.app_id=s.app_id AND mr.target_user_id=s.app_user_id AND mr.restriction_type='account'
+             AND mr.revoked_at IS NULL AND mr.expired_at IS NULL
+             AND (mr.expires_at IS NULL OR mr.expires_at>now())
+         )
        LIMIT 1`,
       [input.appId, input.accessTokenHash],
     );
@@ -676,12 +682,12 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     const result = await this.pool.query(
       `SELECT c.conversation_id,c.app_id,c.updated_at,
               CASE WHEN c.participant_one_id=$2 THEN c.participant_two_id ELSE c.participant_one_id END AS other_user_id,
-              m.message_id,m.message_sequence,m.sender_id,m.client_message_id,m.body,m.created_at
+              m.message_id,m.message_sequence,m.sender_id,m.client_message_id,m.body,m.created_at,m.moderation_removed_at
        FROM social_conversations c
        JOIN social_conversation_members cm
          ON cm.app_id=c.app_id AND cm.conversation_id=c.conversation_id AND cm.app_user_id=$2
        LEFT JOIN LATERAL (
-         SELECT message_id,message_sequence,sender_id,client_message_id,body,created_at
+         SELECT message_id,message_sequence,sender_id,client_message_id,body,created_at,moderation_removed_at
          FROM social_messages
          WHERE app_id=c.app_id AND conversation_id=c.conversation_id
            AND message_sequence>cm.cleared_through_sequence
@@ -704,7 +710,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         conversationId: row.conversation_id,
         senderId: row.sender_id as AppUserId,
         clientMessageId: row.client_message_id,
-        body: row.body,
+        body: row.moderation_removed_at ? "[پیام حذف شده]" : row.body,
         createdAt: row.created_at,
       } : null,
     }));
