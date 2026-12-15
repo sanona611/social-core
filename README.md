@@ -51,4 +51,4 @@ npm test
 npm run build
 ```
 
-The current test command compiles contract assertions. Runtime PostgreSQL integration and concurrency tests are still required before production.
+The test suite has two layers: `npm test` type-checks contract assertions and runs runtime tests matching `tests/**/*.test.ts`; `npm run test:postgres` runs the PostgreSQL integration suite directly. Configure `DATABASE_URL` to a dedicated test database before running integration tests. The PostgreSQL suite writes test records and should never target a production database.
