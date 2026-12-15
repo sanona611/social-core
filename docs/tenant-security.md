@@ -59,3 +59,7 @@ The function must return the mapped app ID. Queries must return only that app's 
 - PostgreSQL superusers and roles with `BYPASSRLS` bypass row policies. Never use either for tenant connections.
 - The migration intentionally does not grant tenant privileges. Apply only the explicit grants above.
 - The current adapter remains a trusted service adapter; tenant-facing direct SQL connections must use the per-app roles.
+
+## Authentication session storage (migration 003)
+
+Migration `003_authentication_sessions.sql` creates opaque session and refresh-token storage. It stores only SHA-256 token hashes, supports refresh-token rotation and family-wide revocation on reuse, and scopes session visibility to the mapped tenant app. Tenant SQL roles receive no write privileges on these tables. Session creation, rotation, and revocation must run through the trusted SocialCore backend connection; never expose that connection to a client. Apply migration 003 after migrations 001 and 002.

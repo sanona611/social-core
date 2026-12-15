@@ -7,12 +7,18 @@ import type { IdentityLinkingPort, IdentityLinkAuditEvent } from "../identity-li
 import type { ConsentEnginePort, ConsentAuditEvent } from "../consent/consent-engine.types.js";
 import type { SharingConsent } from "../consent/consent.types.js";
 import type { AuditEvent, AuditLogPort } from "../audit/audit.types.js";
+import type { SessionManagementPort, CreateSessionInput, RotateRefreshTokenInput, RefreshRotationResult } from "../authentication/session.types.js";
 
 interface AppRow extends QueryResultRow {
   app_id: string; slug: string; display_name: string; status: "active" | "suspended";
   created_at: Date; updated_at: Date;
 }
 interface ChainHeadRow extends QueryResultRow { sequence: string; last_hash: string; }
+interface RefreshTokenRow extends QueryResultRow {
+  id: string; session_id: string; family_id: string; expires_at: Date;
+  consumed_at: Date | null; revoked_at: Date | null; app_id: string; app_user_id: string;
+  session_revoked_at: Date | null;
+}
 interface ConsentRow extends QueryResultRow {
   id: string; global_user_id: string; source_app_id: string; target_app_id: string;
   permission: SharingConsent["permission"]; granted_at: Date; revoked_at: Date | null; policy_version: string;
@@ -60,7 +66,7 @@ function translateUnique(error: unknown): never {
  * PostgreSQL adapter for the initial SocialCore persistence ports.
  * Run migrations before constructing services that use this adapter.
  */
-export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort {
+export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort {
   constructor(private readonly pool: Pool) {}
 
   async findById(appId: AppId): Promise<AppRegistration | null> {
@@ -180,6 +186,91 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         [e.type,e.consentId,e.globalUserId,e.sourceAppId,e.targetAppId,e.permission,e.policyVersion,e.occurredAt],
       );
       return mapConsent(result.rows[0]);
+    });
+  }
+
+
+  async createSessionAtomically(input: CreateSessionInput): Promise<void> {
+    await inTransaction(this.pool, async (client) => {
+      const s = input.session;
+      const r = input.refreshToken;
+      await client.query(
+        `INSERT INTO social_sessions
+         (session_id,app_id,app_user_id,access_token_hash,created_at,access_expires_at,revoked_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [s.id,s.appId,s.appUserId,s.accessTokenHash,s.createdAt,s.accessExpiresAt,s.revokedAt],
+      );
+      await client.query(
+        `INSERT INTO social_refresh_tokens
+         (token_id,session_id,family_id,token_hash,issued_at,expires_at,consumed_at,replaced_by_token_id,revoked_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [r.id,r.sessionId,r.familyId,r.tokenHash,r.issuedAt,r.expiresAt,r.consumedAt,r.replacedByTokenId,r.revokedAt],
+      );
+    });
+  }
+
+  async rotateRefreshTokenAtomically(input: RotateRefreshTokenInput): Promise<RefreshRotationResult> {
+    return inTransaction(this.pool, async (client) => {
+      const found = await client.query<RefreshTokenRow>(
+        `SELECT r.token_id AS id,r.session_id,r.family_id,r.expires_at,r.consumed_at,r.revoked_at,
+                s.app_id,s.app_user_id,s.revoked_at AS session_revoked_at
+         FROM social_refresh_tokens r
+         JOIN social_sessions s ON s.session_id=r.session_id
+         WHERE r.token_hash=$1
+         FOR UPDATE OF r,s`,
+        [input.presentedTokenHash],
+      );
+      const previous = found.rows[0];
+      if (!previous) return { status: "not_found" };
+      if (previous.consumed_at) {
+        await client.query(
+          "UPDATE social_refresh_tokens SET revoked_at=COALESCE(revoked_at,$2) WHERE family_id=$1",
+          [previous.family_id,input.now],
+        );
+        await client.query(
+          "UPDATE social_sessions SET revoked_at=COALESCE(revoked_at,$2) WHERE session_id=$1",
+          [previous.session_id,input.now],
+        );
+        return { status: "reuse_detected" };
+      }
+      if (previous.revoked_at || previous.session_revoked_at) return { status: "revoked" };
+      if (previous.expires_at.getTime() <= input.now.getTime()) return { status: "expired" };
+
+      const next = input.nextRefreshToken;
+      await client.query(
+        `UPDATE social_refresh_tokens
+         SET consumed_at=$2,replaced_by_token_id=$3
+         WHERE token_id=$1 AND consumed_at IS NULL AND revoked_at IS NULL`,
+        [previous.id,input.now,next.id],
+      );
+      await client.query(
+        `UPDATE social_sessions SET access_token_hash=$2,access_expires_at=$3
+         WHERE session_id=$1 AND revoked_at IS NULL`,
+        [previous.session_id,input.nextAccessTokenHash,input.nextAccessExpiresAt],
+      );
+      await client.query(
+        `INSERT INTO social_refresh_tokens
+         (token_id,session_id,family_id,token_hash,issued_at,expires_at,consumed_at,replaced_by_token_id,revoked_at)
+         VALUES ($1,$2,$3,$4,$5,$6,NULL,NULL,NULL)`,
+        [next.id,previous.session_id,previous.family_id,next.tokenHash,next.issuedAt,next.expiresAt],
+      );
+      return { status: "rotated", sessionId: previous.session_id };
+    });
+  }
+
+  async revokeSessionAtomically(input: { readonly appId: AppId; readonly sessionId: string; readonly revokedAt: Date }): Promise<void> {
+    await inTransaction(this.pool, async (client) => {
+      const result = await client.query(
+        `UPDATE social_sessions SET revoked_at=COALESCE(revoked_at,$3)
+         WHERE session_id=$1 AND app_id=$2 RETURNING session_id`,
+        [input.sessionId,input.appId,input.revokedAt],
+      );
+      if (result.rowCount) {
+        await client.query(
+          "UPDATE social_refresh_tokens SET revoked_at=COALESCE(revoked_at,$2) WHERE session_id=$1",
+          [input.sessionId,input.revokedAt],
+        );
+      }
     });
   }
 
