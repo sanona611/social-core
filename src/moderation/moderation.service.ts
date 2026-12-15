@@ -29,7 +29,7 @@ export class ModerationService {
   async queue(input: { appId: AppId; reviewerId: AppUserId; status?: "open" | "reviewing"; limit?: number; offset?: number }): Promise<readonly ModerationReport[]> {
     this.validatePage(input.appId,input.reviewerId,input.limit,input.offset);
     if (!await this.authorization.authorize({ appId:input.appId, appUserId:input.reviewerId, permission:"reports.review" })) throw new ModerationPermissionError();
-    return this.port.listQueue({ appId:input.appId, status:input.status ?? "open", limit:input.limit ?? 50, offset:input.offset ?? 0 });
+    return this.port.listQueue({ appId:input.appId, reviewerId:input.reviewerId, status:input.status ?? "open", limit:input.limit ?? 50, offset:input.offset ?? 0 });
   }
   async review(input: { appId: AppId; reportId: string; reviewerId: AppUserId; status: "reviewing" | "resolved" | "dismissed"; resolutionCode?: string | null; resolutionNote?: string | null }): Promise<ModerationReport> {
     if (!input.appId || !input.reportId?.trim() || !input.reviewerId ||
