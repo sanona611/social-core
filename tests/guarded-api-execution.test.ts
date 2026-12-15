@@ -78,7 +78,7 @@ test("integrated rate limit denies before invoking the protected operation", asy
     { service: limiter, policy: { key: "messages.send", capacity: 5, refillPerSecond: 1 } },
   );
   assert.equal(result.status, "rate_limited");
-  if (result.status === "rate_limited") assert.equal(result.retryAfterSeconds, 5);
+  if (result.status === "rate_limited") assert.equal(result.retryAfterSeconds, 1);
   assert.notEqual(subject, "");
   assert.equal(called, false);
 });
