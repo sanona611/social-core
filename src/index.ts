@@ -25,3 +25,6 @@ export type { AppProfile, ProfileRepository, SaveProfileInput } from "./profile/
 
 export { FriendshipService, FriendshipConflictError, FriendshipNotFoundError, FriendshipPermissionError, InvalidFriendshipInputError } from "./friendship/index.js";
 export type { FriendshipPort, FriendshipRecord, FriendshipStatus, FriendshipServiceOptions } from "./friendship/index.js";
+
+export { MessagingService, InvalidMessagingInputError, MessagingConflictError, MessagingNotFoundError, MessagingPermissionError } from "./messaging/index.js";
+export type { ConversationListItem, ConversationRecord, MessagePage, MessageRecord, MessagingPort, MessagingServiceOptions } from "./messaging/index.js";

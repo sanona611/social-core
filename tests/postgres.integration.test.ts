@@ -225,6 +225,78 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.deepEqual(await persistence.listFriends({appId:appB,userId:carol,limit:10,offset:0}),[]);
     });
 
+    await t.test("private messaging enforces friendship, idempotency, pagination, and per-user history clearing", async () => {
+      const alice = `message-a-${suffix}` as AppUserId;
+      const bob = `message-b-${suffix}` as AppUserId;
+      const outsider = `message-outsider-${suffix}` as AppUserId;
+      await pool.query(
+        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($1,$4)",
+        [appA,alice,bob,outsider],
+      );
+      await assert.rejects(persistence.openConversation({
+        appId:appA,participantOneId:alice,participantTwoId:outsider,
+        conversationId:`conversation-denied-${suffix}`,now,
+      }));
+      const request = await persistence.sendFriendRequest({appId:appA,requesterId:alice,addresseeId:bob,now});
+      await persistence.respondToFriendRequest({appId:appA,requestId:request.requestId,actorId:bob,accept:true,now});
+      const conversation = await persistence.openConversation({
+        appId:appA,participantOneId:alice,participantTwoId:bob,
+        conversationId:`conversation-${suffix}`,now,
+      });
+      const first = await persistence.sendMessage({
+        appId:appA,senderId:alice,recipientId:bob,messageId:`message-1-${suffix}`,
+        clientMessageId:`client-1-${suffix}`,body:"hello",now,
+      });
+      const replay = await persistence.sendMessage({
+        appId:appA,senderId:alice,recipientId:bob,messageId:`message-retry-${suffix}`,
+        clientMessageId:`client-1-${suffix}`,body:"hello",now,
+      });
+      assert.equal(replay.messageId,first.messageId);
+      await assert.rejects(persistence.sendMessage({
+        appId:appA,senderId:alice,recipientId:bob,messageId:`message-conflict-${suffix}`,
+        clientMessageId:`client-1-${suffix}`,body:"different body",now,
+      }));
+      const inbox = await persistence.listConversations({appId:appA,userId:alice,limit:10,offset:0});
+      assert.equal(inbox.length,1);
+      assert.equal(inbox[0]?.lastMessage?.messageId,first.messageId);
+      const second = await persistence.sendMessage({
+        appId:appA,senderId:bob,recipientId:alice,messageId:`message-2-${suffix}`,
+        clientMessageId:`client-2-${suffix}`,body:"reply",now:new Date(now.getTime()+1),
+      });
+      const page = await persistence.listMessages({
+        appId:appA,conversationId:conversation.conversationId,actorId:alice,beforeSequence:null,limit:1,
+      });
+      assert.equal(page.messages.length,1);
+      assert.ok(page.nextCursor);
+      const older = await persistence.listMessages({
+        appId:appA,conversationId:conversation.conversationId,actorId:alice,
+        beforeSequence:page.nextCursor,limit:10,
+      });
+      assert.equal(older.messages.length,1);
+      await persistence.clearHistory({appId:appA,conversationId:conversation.conversationId,actorId:alice});
+      assert.deepEqual((await persistence.listMessages({
+        appId:appA,conversationId:conversation.conversationId,actorId:alice,beforeSequence:null,limit:10,
+      })).messages,[]);
+      assert.equal((await persistence.listMessages({
+        appId:appA,conversationId:conversation.conversationId,actorId:bob,beforeSequence:null,limit:10,
+      })).messages.length,2);
+      const afterClear = await persistence.sendMessage({
+        appId:appA,senderId:bob,recipientId:alice,messageId:`message-3-${suffix}`,
+        clientMessageId:`client-3-${suffix}`,body:"new message",now:new Date(now.getTime()+2),
+      });
+      assert.equal((await persistence.listMessages({
+        appId:appA,conversationId:conversation.conversationId,actorId:alice,beforeSequence:null,limit:10,
+      })).messages[0]?.messageId,afterClear.messageId);
+      await persistence.removeFriendship({appId:appA,userId:alice,friendId:bob,now});
+      await assert.rejects(persistence.sendMessage({
+        appId:appA,senderId:alice,recipientId:bob,messageId:`message-after-unfriend-${suffix}`,
+        clientMessageId:`client-after-unfriend-${suffix}`,body:"blocked by friendship state",now,
+      }));
+      await assert.rejects(persistence.listMessages({
+        appId:appB,conversationId:conversation.conversationId,actorId:alice,beforeSequence:null,limit:10,
+      }));
+    });
+
     await t.test("authorization changes and hash-chain audit records commit atomically", async () => {
       const appUserId = `it-authz-user-${suffix}` as AppUserId;
       await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)", [appB, appUserId]);
