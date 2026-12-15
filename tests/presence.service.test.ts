@@ -53,7 +53,7 @@ testCase("presence disconnect removes only the authenticated session lease", asy
 
 testCase("presence privacy settings are validated and persisted", async () => {
   const port = new MemoryPresence();
-  const service = new PresenceService(port, { now: () => fixedNow });
+  const service = new PresenceService(port, { now: () => fixedNow, capabilities: allowAllCapabilities });
   const privacy = await service.setPrivacy({ appId, userId, visibility: "nobody", showLastSeen: false });
   assert.deepEqual(privacy, { visibility: "nobody", showLastSeen: false });
   await assert.rejects(
