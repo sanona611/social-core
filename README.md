@@ -333,3 +333,37 @@ ApiErrorMapper lets the host explicitly register domain error classes with stabl
 ### Default SocialCore error registry
 
 Use `createSocialCoreApiErrorMapper()` to get the built-in explicit mappings for the domain errors currently exported by SocialCore. It maps validation to 400, authentication failures to 401, permission/capability denials to 403, missing resources to 404, and state conflicts to 409. Unknown errors still become a redacted 500 response. Host applications can create a separate `ApiErrorMapper` when they need custom public messages or additional domain error classes.
+
+## Unified guarded API execution
+
+`executeSocialCoreApiRequest` connects the request guard and API error mapper without binding SocialCore to an HTTP framework. It returns either a success containing the verified request context and operation value, or a standardized error envelope. Authentication and authorization failures become 401/403; thrown domain errors are mapped through the explicit error registry; unknown exceptions become a redacted 500. The helper never invokes the operation unless both guard checks pass.
+
+```ts
+import {
+  createSocialCoreApiErrorMapper,
+  executeSocialCoreApiRequest,
+} from "@social-core/core";
+
+const apiErrors = createSocialCoreApiErrorMapper();
+const result = await executeSocialCoreApiRequest(
+  social.requestGuard,
+  {
+    appId: routedAppId, // trusted server routing
+    authorizationHeader: request.headers.authorization,
+    permission: "messages.send",
+  },
+  ({ principal }) => social.messaging.sendMessage({
+    appId: principal.appId,
+    senderId: principal.appUserId,
+    // validated resource and message fields
+  }),
+  apiErrors,
+);
+
+if (result.status === "error") {
+  return reply.code(result.error.status).send(result.error.body);
+}
+return reply.send(result.value);
+```
+
+The helper catches operation exceptions only to map them into the safe API envelope. It does not serialize error instances, stacks, or original messages. The host remains responsible for input validation, rate limiting, HTTP serialization, and resource-level authorization.
