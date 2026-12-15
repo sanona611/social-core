@@ -16,6 +16,7 @@ Game-agnostic, multi-application social platform core.
 - App-scoped external identity registry for linking verified provider subjects to local accounts.
 - App-scoped role-based authorization with explicit permissions and default-deny evaluation.
 - Private direct messaging restricted to accepted friends, with per-user history clearing and idempotent sends.
+- App-scoped notification inbox and preferences, transactional message notification outbox, and per-conversation read receipts.
 
 ## PostgreSQL setup
 
@@ -24,7 +25,7 @@ Requires PostgreSQL 14+ and Node.js 20+.
 Apply all schema migrations in order using a migration role:
 
 ```bash
-for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql; do
+for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql; do
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" || exit 1
 done
 ```
@@ -172,3 +173,11 @@ const allowed = await authorization.authorize({
 ```
 
 The service is a policy primitive, not an HTTP middleware. Resolve the authenticated account from the verified session first; never accept `appUserId`, `assignedBy`, or permission decisions as trusted client claims. Enforce object ownership and resource-specific rules in the domain operation as well.
+
+## Notifications and read receipts
+
+Apply migration 010 after migration 009. `NotificationsService` provides an app-scoped notification inbox, unread counts, per-type preferences, mark-as-read operations, and conversation read watermarks. Read receipts use each conversation member's monotonic `last_read_sequence`, avoiding one receipt row per message.
+
+A newly inserted message creates its recipient's in-app notification and an outbox event in the same PostgreSQL transaction. Idempotent message retries do not create duplicate notifications or outbox events. The default preference is enabled; an explicit disabled preference suppresses both inbox and outbox records for that notification type. The outbox uses leases and retry scheduling so a separate worker can deliver events at least once; downstream providers should use `eventId` or `eventKey` for idempotency. Provider delivery is intentionally an adapter responsibility and is not coupled to Telegram, email, or push services.
+
+Resolve user IDs from verified server sessions. Do not expose outbox claiming or completion methods to untrusted clients. Notification and messaging data remain app-scoped and are not shared by cross-app consent.

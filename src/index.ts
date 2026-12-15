@@ -28,3 +28,6 @@ export type { FriendshipPort, FriendshipRecord, FriendshipStatus, FriendshipServ
 
 export { MessagingService, InvalidMessagingInputError, MessagingConflictError, MessagingNotFoundError, MessagingPermissionError } from "./messaging/index.js";
 export type { ConversationListItem, ConversationRecord, MessagePage, MessageRecord, MessagingPort, MessagingServiceOptions } from "./messaging/index.js";
+
+export { NotificationsService, createNotificationEventId, InvalidNotificationInputError, NotificationNotFoundError } from "./notifications/index.js";
+export type { NotificationsServiceOptions, NotificationRecord, NotificationPreference, NotificationPage, NotificationPort, NotificationOutboxEvent, ConversationReadState } from "./notifications/index.js";

@@ -18,6 +18,7 @@ CREATE TABLE social_notification_preferences (
 
 CREATE TABLE social_notifications (
   notification_id varchar(128) PRIMARY KEY,
+  notification_sequence bigint GENERATED ALWAYS AS IDENTITY UNIQUE,
   app_id varchar(128) NOT NULL,
   recipient_id varchar(128) NOT NULL,
   event_key varchar(200) NOT NULL,

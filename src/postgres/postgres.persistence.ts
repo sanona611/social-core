@@ -18,6 +18,8 @@ import { ProfileUsernameConflictError } from "../profile/profile.types.js";
 import type { FriendshipPort, FriendshipRecord, FriendshipStatus } from "../friendship/friendship.types.js";
 import { FriendshipConflictError, FriendshipNotFoundError, FriendshipPermissionError } from "../friendship/friendship.types.js";
 import type { ConversationRecord, ConversationListItem, MessageRecord, MessagePage, MessagingPort } from "../messaging/messaging.types.js";
+import type { NotificationPort, NotificationRecord, NotificationPreference, NotificationPage, NotificationOutboxEvent, ConversationReadState } from "../notifications/notifications.types.js";
+import { NotificationNotFoundError } from "../notifications/notifications.types.js";
 import { MessagingConflictError, MessagingNotFoundError, MessagingPermissionError } from "../messaging/messaging.types.js";
 
 
@@ -46,6 +48,14 @@ interface MessageRow extends QueryResultRow {
 interface ProfileRow extends QueryResultRow {
   app_id: string; app_user_id: string; username: string | null; display_name: string;
   bio: string | null; avatar_url: string | null; created_at: Date; updated_at: Date;
+}
+interface NotificationRow extends QueryResultRow {
+  notification_id: string; app_id: string; recipient_id: string; event_key: string;
+  notification_type: string; title: string; body: string; payload: Record<string, unknown>;
+  created_at: Date; read_at: Date | null; notification_sequence: string;
+}
+interface NotificationPreferenceRow extends QueryResultRow {
+  app_id: string; app_user_id: string; notification_type: string; enabled: boolean; updated_at: Date;
 }
 interface ConsentRow extends QueryResultRow {
   id: string; global_user_id: string; source_app_id: string; target_app_id: string;
@@ -78,6 +88,16 @@ function mapProfile(row: ProfileRow): AppProfile {
     username: row.username, displayName: row.display_name, bio: row.bio,
     avatarUrl: row.avatar_url, createdAt: row.created_at, updatedAt: row.updated_at,
   };
+}
+function mapNotification(row: NotificationRow): NotificationRecord {
+  return { notificationId: row.notification_id, appId: row.app_id as AppId,
+    recipientId: row.recipient_id as AppUserId, eventKey: row.event_key,
+    type: row.notification_type, title: row.title, body: row.body,
+    payload: row.payload ?? {}, createdAt: row.created_at, readAt: row.read_at };
+}
+function mapNotificationPreference(row: NotificationPreferenceRow): NotificationPreference {
+  return { appId: row.app_id as AppId, appUserId: row.app_user_id as AppUserId,
+    notificationType: row.notification_type, enabled: row.enabled, updatedAt: row.updated_at };
 }
 function mapConsent(row: ConsentRow): SharingConsent {
   return { id: row.id, globalUserId: row.global_user_id as GlobalUserId,
@@ -117,7 +137,7 @@ function translateUnique(error: unknown): never {
  * PostgreSQL adapter for the initial SocialCore persistence ports.
  * Run migrations before constructing services that use this adapter.
  */
-export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository, AuthorizationPort, ProfileRepository, FriendshipPort, MessagingPort {
+export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository, AuthorizationPort, ProfileRepository, FriendshipPort, MessagingPort, NotificationPort {
   constructor(private readonly pool: Pool) {}
 
   async findById(appId: AppId): Promise<AppRegistration | null> {
@@ -579,6 +599,34 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         [input.messageId,input.appId,conversation.conversation_id,input.senderId,input.clientMessageId,input.body,input.now],
       );
       let message = inserted.rows[0];
+      if (message) {
+        const eventKey = `message:${message.message_id}:recipient:${input.recipientId}`;
+        const notificationId = randomUUID();
+        const eventId = randomUUID();
+        const notificationPayload = JSON.stringify({ conversationId: conversation.conversation_id, messageId: message.message_id });
+        await client.query(
+          `INSERT INTO social_notifications
+           (notification_id,app_id,recipient_id,event_key,notification_type,title,body,payload,created_at)
+           SELECT $1,$2,$3,$4,'message.received','پیام جدید','یک پیام جدید دریافت کردید',$5::jsonb,$6
+           WHERE NOT EXISTS (
+             SELECT 1 FROM social_notification_preferences
+             WHERE app_id=$2 AND app_user_id=$3 AND notification_type='message.received' AND enabled=false
+           )
+           ON CONFLICT (app_id,recipient_id,event_key) DO NOTHING`,
+          [notificationId,input.appId,input.recipientId,eventKey,notificationPayload,input.now],
+        );
+        await client.query(
+          `INSERT INTO social_notification_outbox
+           (event_id,app_id,event_key,recipient_id,event_type,payload,created_at,available_at)
+           SELECT $1,$2,$3,$4,'message.received',$5::jsonb,$6,$6
+           WHERE NOT EXISTS (
+             SELECT 1 FROM social_notification_preferences
+             WHERE app_id=$2 AND app_user_id=$4 AND notification_type='message.received' AND enabled=false
+           )
+           ON CONFLICT (app_id,event_key) DO NOTHING`,
+          [eventId,input.appId,eventKey,input.recipientId,notificationPayload,input.now],
+        );
+      }
       if (!message) {
         const duplicate = await client.query<MessageRow>(
           "SELECT * FROM social_messages WHERE app_id=$1 AND sender_id=$2 AND client_message_id=$3",
@@ -911,4 +959,127 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     );
     return event;
   }
+
+  async listNotifications(input: { appId: AppId; userId: AppUserId; before: string | null; limit: number }): Promise<NotificationPage> {
+    const result = await this.pool.query<NotificationRow>(
+      `SELECT * FROM social_notifications WHERE app_id=$1 AND recipient_id=$2
+       AND ($3::bigint IS NULL OR notification_sequence<$3::bigint)
+       ORDER BY notification_sequence DESC LIMIT $4`,
+      [input.appId,input.userId,input.before,input.limit+1],
+    );
+    const hasMore = result.rows.length > input.limit;
+    const selected = result.rows.slice(0,input.limit);
+    return { notifications: selected.map(mapNotification),
+      nextCursor: hasMore && selected.length ? String(selected[selected.length-1]!.notification_sequence) : null };
+  }
+
+  async unreadNotificationCount(input: { appId: AppId; userId: AppUserId }): Promise<number> {
+    const result = await this.pool.query(
+      "SELECT count(*)::int AS count FROM social_notifications WHERE app_id=$1 AND recipient_id=$2 AND read_at IS NULL",
+      [input.appId,input.userId],
+    );
+    return Number(result.rows[0]?.count ?? 0);
+  }
+
+  async markNotificationRead(input: { appId: AppId; userId: AppUserId; notificationId: string; now: Date }): Promise<boolean> {
+    const result = await this.pool.query(
+      "UPDATE social_notifications SET read_at=COALESCE(read_at,$4) WHERE app_id=$1 AND recipient_id=$2 AND notification_id=$3",
+      [input.appId,input.userId,input.notificationId,input.now],
+    );
+    return result.rowCount === 1;
+  }
+
+  async setNotificationPreference(input: { appId: AppId; userId: AppUserId; notificationType: string; enabled: boolean; now: Date }): Promise<NotificationPreference> {
+    const result = await this.pool.query<NotificationPreferenceRow>(
+      `INSERT INTO social_notification_preferences(app_id,app_user_id,notification_type,enabled,updated_at)
+       VALUES($1,$2,$3,$4,$5)
+       ON CONFLICT(app_id,app_user_id,notification_type) DO UPDATE
+       SET enabled=EXCLUDED.enabled,updated_at=EXCLUDED.updated_at RETURNING *`,
+      [input.appId,input.userId,input.notificationType,input.enabled,input.now],
+    );
+    if (!result.rows[0]) throw new Error("NOTIFICATION_PREFERENCE_SAVE_FAILED");
+    return mapNotificationPreference(result.rows[0]);
+  }
+
+  async listNotificationPreferences(input: { appId: AppId; userId: AppUserId }): Promise<readonly NotificationPreference[]> {
+    const result = await this.pool.query<NotificationPreferenceRow>(
+      "SELECT * FROM social_notification_preferences WHERE app_id=$1 AND app_user_id=$2 ORDER BY notification_type",
+      [input.appId,input.userId],
+    );
+    return result.rows.map(mapNotificationPreference);
+  }
+
+  async markConversationRead(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<string> {
+    return inTransaction(this.pool, async (client) => {
+      const member = await client.query(
+        "SELECT last_read_sequence FROM social_conversation_members WHERE app_id=$1 AND conversation_id=$2 AND app_user_id=$3 FOR UPDATE",
+        [input.appId,input.conversationId,input.userId],
+      );
+      if (!member.rows[0]) throw new NotificationNotFoundError();
+      const latest = await client.query(
+        "SELECT COALESCE(MAX(message_sequence),0)::text AS sequence FROM social_messages WHERE app_id=$1 AND conversation_id=$2",
+        [input.appId,input.conversationId],
+      );
+      const sequence = String(latest.rows[0]?.sequence ?? "0");
+      const updated = await client.query(
+        `UPDATE social_conversation_members SET last_read_sequence=GREATEST(last_read_sequence,$4::bigint)
+         WHERE app_id=$1 AND conversation_id=$2 AND app_user_id=$3 RETURNING last_read_sequence::text AS sequence`,
+        [input.appId,input.conversationId,input.userId,sequence],
+      );
+      return String(updated.rows[0]?.sequence ?? sequence);
+    });
+  }
+
+  async getConversationReadState(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<readonly ConversationReadState[]> {
+    const membership = await this.pool.query(
+      "SELECT 1 FROM social_conversation_members WHERE app_id=$1 AND conversation_id=$2 AND app_user_id=$3",
+      [input.appId,input.conversationId,input.userId],
+    );
+    if (!membership.rowCount) throw new NotificationNotFoundError();
+    const result = await this.pool.query(
+      "SELECT app_user_id,last_read_sequence::text AS sequence FROM social_conversation_members WHERE app_id=$1 AND conversation_id=$2 ORDER BY app_user_id",
+      [input.appId,input.conversationId],
+    );
+    return result.rows.map(row => ({ appUserId: row.app_user_id as AppUserId, lastReadSequence: String(row.sequence) }));
+  }
+
+  async claimNotificationOutbox(input: { now: Date; lockUntil: Date; limit: number }): Promise<readonly NotificationOutboxEvent[]> {
+    return inTransaction(this.pool, async (client) => {
+      const result = await client.query(
+        `WITH candidates AS (
+           SELECT event_id FROM social_notification_outbox
+           WHERE dispatched_at IS NULL AND available_at <= $1
+             AND (locked_until IS NULL OR locked_until <= $1)
+           ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT $3
+         )
+         UPDATE social_notification_outbox o
+         SET locked_until=$2, attempts=o.attempts+1
+         FROM candidates c WHERE o.event_id=c.event_id
+         RETURNING o.*`,
+        [input.now,input.lockUntil,input.limit],
+      );
+      return result.rows.map(row => ({
+        eventId: row.event_id, appId: row.app_id as AppId, eventKey: row.event_key,
+        recipientId: row.recipient_id as AppUserId, eventType: row.event_type,
+        payload: row.payload ?? {}, createdAt: row.created_at, attempts: Number(row.attempts),
+      }));
+    });
+  }
+
+  async completeNotificationOutbox(input: { eventId: string; now: Date }): Promise<boolean> {
+    const result = await this.pool.query(
+      "UPDATE social_notification_outbox SET dispatched_at=$2,locked_until=NULL,last_error=NULL WHERE event_id=$1 AND dispatched_at IS NULL",
+      [input.eventId,input.now],
+    );
+    return result.rowCount === 1;
+  }
+
+  async failNotificationOutbox(input: { eventId: string; availableAt: Date; error: string }): Promise<boolean> {
+    const result = await this.pool.query(
+      "UPDATE social_notification_outbox SET available_at=$2,locked_until=NULL,last_error=$3 WHERE event_id=$1 AND dispatched_at IS NULL",
+      [input.eventId,input.availableAt,input.error.slice(0,500)],
+    );
+    return result.rowCount === 1;
+  }
+
 }
