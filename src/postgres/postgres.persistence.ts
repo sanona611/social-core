@@ -193,6 +193,25 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
   }
 
 
+  async findActiveSessionByAccessTokenHash(input: { readonly appId: AppId; readonly accessTokenHash: string }): Promise<{
+    readonly sessionId: string; readonly appId: AppId; readonly appUserId: AppUserId; readonly accessExpiresAt: Date;
+  } | null> {
+    const result = await this.pool.query(
+      `SELECT session_id, app_id, app_user_id, access_expires_at
+       FROM social_sessions
+       WHERE app_id=$1 AND access_token_hash=$2 AND revoked_at IS NULL
+       LIMIT 1`,
+      [input.appId, input.accessTokenHash],
+    );
+    const row = result.rows[0];
+    return row ? {
+      sessionId: row.session_id,
+      appId: row.app_id as AppId,
+      appUserId: row.app_user_id as AppUserId,
+      accessExpiresAt: row.access_expires_at,
+    } : null;
+  }
+
   async createSessionAtomically(input: CreateSessionInput): Promise<void> {
     await inTransaction(this.pool, async (client) => {
       const s = input.session;

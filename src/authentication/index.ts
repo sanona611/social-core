@@ -1,4 +1,8 @@
 export { InvalidRefreshTokenError, InvalidSessionRequestError, RefreshTokenReuseError, SessionManagerService } from "./session-manager.service.js";
+export { AccessTokenAuthenticator } from "./access-token-authenticator.service.js";
+export type {
+  AccessTokenAuthenticationPort, AccessTokenAuthenticatorOptions, ActiveAccessSession, AuthenticatedSession,
+} from "./access-token-authenticator.service.js";
 export { AuthenticationService } from "./authentication.service.js";
 export type { AppUserIdGenerator, AuthenticationResult } from "./authentication.service.js";
 export { CredentialVerificationService } from "./credential-verification.service.js";

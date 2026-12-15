@@ -11,7 +11,7 @@ export type { ConsentAuditEvent, ConsentEnginePort, ConsentIdGenerator, GrantCon
 export { AuditService, InvalidAuditEventError, SENSITIVE_AUDIT_METADATA_KEYS } from "./audit/index.js";
 export type { AppendAuditEventInput, AuditActor, AuditActorType, AuditEvent, AuditEventIdGenerator, AuditLogPort, AuditOutcome, AuditValue } from "./audit/index.js";
 export { AuthenticationService, InvalidRefreshTokenError, InvalidSessionRequestError, RefreshTokenReuseError, SessionManagerService, CredentialVerificationService, CredentialVerificationError, GoogleIdTokenVerifier, TelegramMiniAppVerifier, TelegramInitDataReplayError } from "./authentication/index.js";
-export type { AppUserIdGenerator, AuthenticationResult, GoogleIdTokenVerifierOptions, TelegramInitDataReplayStore, TelegramMiniAppVerifierOptions, TelegramMiniAppUser, VerifiedTelegramMiniAppData } from "./authentication/index.js";
+export type { AccessTokenAuthenticationPort, AccessTokenAuthenticatorOptions, ActiveAccessSession, AuthenticatedSession, AppUserIdGenerator, AuthenticationResult, GoogleIdTokenVerifierOptions, TelegramInitDataReplayStore, TelegramMiniAppVerifierOptions, TelegramMiniAppUser, VerifiedTelegramMiniAppData } from "./authentication/index.js";
 export type {
   AuthenticatedCredential, CreateSessionInput, RefreshRotationResult, RefreshTokenRecord,
   RotateRefreshTokenInput, SessionManagementPort, SessionManagerOptions, SessionRecord, SessionTokenPair,
