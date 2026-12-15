@@ -3,23 +3,24 @@ import { randomUUID } from "node:crypto";
 import type { AppId, AppUserId } from "../identity/identity.types.js";
 import type { NotificationPage, NotificationPort, NotificationPreference, ConversationReadState } from "./notifications.types.js";
 import { InvalidNotificationInputError } from "./notifications.types.js";
+import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
 
 export interface NotificationsServiceOptions {
   readonly now?: () => Date;
-  readonly maxPageSize?: number;
+  readonly maxPageSize?: number;\n  readonly capabilities?: AppCapabilityChecker;
 }
 
 export class NotificationsService {
   private readonly now: () => Date;
-  private readonly maxPageSize: number;
+  private readonly maxPageSize: number;\n  private readonly capabilities?: AppCapabilityChecker;
 
   constructor(private readonly port: NotificationPort, options: NotificationsServiceOptions = {}) {
     this.now = options.now ?? (() => new Date());
-    this.maxPageSize = options.maxPageSize ?? 100;
+    this.maxPageSize = options.maxPageSize ?? 100;\n    this.capabilities = options.capabilities;
   }
 
   async list(input: { appId: AppId; userId: AppUserId; before?: string | null; limit?: number }): Promise<NotificationPage> {
-    this.validateIdentity(input.appId, input.userId);
+    this.validateIdentity(input.appId, input.userId);\n    await this.capabilities?.assertEnabled(input.appId, "notifications");
     const limit = input.limit ?? 50;
     if (!Number.isInteger(limit) || limit < 1 || limit > this.maxPageSize) throw new InvalidNotificationInputError("Invalid notification page size.");
     const before = input.before ?? null;
@@ -52,13 +53,13 @@ export class NotificationsService {
   }
 
   markConversationRead(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<string> {
-    this.validateIdentity(input.appId, input.userId);
+    this.validateIdentity(input.appId, input.userId);\n    await this.capabilities?.assertEnabled(input.appId, "notifications.readReceipts");
     if (!input.conversationId?.trim()) throw new InvalidNotificationInputError("conversationId is required.");
     return this.port.markConversationRead(input);
   }
 
   conversationReadState(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<readonly ConversationReadState[]> {
-    this.validateIdentity(input.appId, input.userId);
+    this.validateIdentity(input.appId, input.userId);\n    await this.capabilities?.assertEnabled(input.appId, "notifications.readReceipts");
     if (!input.conversationId?.trim()) throw new InvalidNotificationInputError("conversationId is required.");
     return this.port.getConversationReadState(input);
   }

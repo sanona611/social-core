@@ -1,15 +1,16 @@
-import type { AppId, AppUserId } from "../identity/identity.types.js";
+i    await this.capabilities?.assertEnabled(input.appId, "friendships");\n    await this.capabilities?.assertEnabled(input.appId, "friendships");\n    await this.capabilities?.assertEnabled(input.appId, "friendships");\n    await this.capabilities?.assertEnabled(input.appId, "friendships");\n    await this.capabilities?.assertEnabled(input.appId, "friendships");\n    await this.capabilities?.assertEnabled(input.appId, "friendships");\n    await this.capabilities?.assertEnabled(input.appId, "friendships");\n    await this.capabilities?.assertEnabled(input.appId, "friendships");\n    await this.capabilities?.assertEnabled(input.appId, "friendships");\n    await this.capabilities?.assertEnabled(input.appId, "friendships");\nmport type { AppId, AppUserId } from "../identity/identity.types.js";
 import type { FriendshipPort, FriendshipRecord } from "./friendship.types.js";
 import { InvalidFriendshipInputError } from "./friendship.types.js";
+import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
 
-export interface FriendshipServiceOptions { readonly now?: () => Date; readonly maxPageSize?: number; }
+export interface FriendshipServiceOptions { readonly now?: () => Date; readonly maxPageSize?: number; readonly capabilities?: AppCapabilityChecker; }
 
 export class FriendshipService {
   private readonly now: () => Date;
-  private readonly maxPageSize: number;
+  private readonly maxPageSize: number;\n  private readonly capabilities?: AppCapabilityChecker;
   constructor(private readonly port: FriendshipPort, options: FriendshipServiceOptions = {}) {
     this.now = options.now ?? (() => new Date());
-    this.maxPageSize = options.maxPageSize ?? 100;
+    this.maxPageSize = options.maxPageSize ?? 100; this.capabilities = options.capabilities;
   }
 
   async sendRequest(input: { appId: AppId; requesterId: AppUserId; addresseeId: AppUserId }): Promise<FriendshipRecord> {
