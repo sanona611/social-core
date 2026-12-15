@@ -21,7 +21,6 @@ CREATE TABLE social_moderation_reports (
   ),
   FOREIGN KEY (app_id,reporter_id) REFERENCES social_app_accounts(app_id,app_user_id) ON DELETE CASCADE,
   FOREIGN KEY (app_id,target_user_id) REFERENCES social_app_accounts(app_id,app_user_id) ON DELETE CASCADE,
-  FOREIGN KEY (app_id,reviewer_id) REFERENCES social_app_accounts(app_id,app_user_id) ON DELETE SET NULL
 );
 
 CREATE INDEX social_moderation_reports_queue_idx

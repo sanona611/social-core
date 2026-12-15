@@ -1140,7 +1140,14 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     return result.rows.map(row => this.mapModerationReport(row));
   }
 
-  async listQueue(input: { appId: AppId; status: "open" | "reviewing"; limit: number; offset: number }): Promise<readonly ModerationReport[]> {
+  async listQueue(input: { appId: AppId; reviewerId: AppUserId; status: "open" | "reviewing"; limit: number; offset: number }): Promise<readonly ModerationReport[]> {
+    const permission = await this.pool.query(
+      `SELECT 1 FROM social_user_roles ur
+       JOIN social_role_permissions rp ON rp.app_id=ur.app_id AND rp.role_id=ur.role_id
+       WHERE ur.app_id=$1 AND ur.app_user_id=$2 AND rp.permission='reports.review' LIMIT 1`,
+      [input.appId,input.reviewerId],
+    );
+    if (!permission.rowCount) throw new ModerationPermissionError();
     const result = await this.pool.query(
       "SELECT * FROM social_moderation_reports WHERE app_id=$1 AND status=$2 ORDER BY created_at,report_id LIMIT $3 OFFSET $4",
       [input.appId,input.status,input.limit,input.offset],
@@ -1150,6 +1157,13 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
 
   async reviewReport(input: { appId: AppId; reportId: string; reviewerId: AppUserId; status: "reviewing" | "resolved" | "dismissed"; resolutionCode: string | null; resolutionNote: string | null; now: Date }): Promise<ModerationReport> {
     return inTransaction(this.pool, async (client) => {
+      const permission = await client.query(
+        `SELECT 1 FROM social_user_roles ur
+         JOIN social_role_permissions rp ON rp.app_id=ur.app_id AND rp.role_id=ur.role_id
+         WHERE ur.app_id=$1 AND ur.app_user_id=$2 AND rp.permission='reports.review' LIMIT 1`,
+        [input.appId,input.reviewerId],
+      );
+      if (!permission.rowCount) throw new ModerationPermissionError();
       const current = await client.query(
         "SELECT * FROM social_moderation_reports WHERE app_id=$1 AND report_id=$2 FOR UPDATE",
         [input.appId,input.reportId],
