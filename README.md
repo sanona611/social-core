@@ -293,3 +293,23 @@ Migration 017 adds the PostgreSQL-backed one-time nonce store. By default, the r
 ## Session management
 
 The runtime session manager can list a user's active sessions within one app and revoke every other session while preserving the currently authenticated session. Always derive `appId`, `appUserId`, and `currentSessionId` from trusted server routing and the verified access-token session; never accept them as authoritative client input. The listing excludes revoked or expired sessions and returns only session identifiers and lifecycle timestamps—no token hashes, refresh-token data, IP addresses, or user-agent strings. Revocation updates the session and all its refresh tokens in one transaction. The count returned is the number of sessions newly revoked.
+
+## Framework-neutral request guard
+
+The runtime exposes `requestGuard` for HTTP adapters without depending on Express, Fastify, or NestJS. Pass the app ID selected by trusted server routing and the raw Authorization header; the guard accepts a Bearer token, resolves a principal through access-token authentication, and can enforce an app-scoped permission in one call:
+
+```ts
+const context = await social.requestGuard.authenticateAndAuthorize({
+  appId: routedAppId, // trusted host routing/configuration
+  authorizationHeader: request.headers.authorization,
+  permission: "reports.review",
+});
+if (!context) {
+  // Respond with 401 for missing/invalid authentication or 403 for denied permission,
+  // if the host needs that distinction, call authenticate() then authorize() separately.
+  return;
+}
+const { appId, appUserId, sessionId } = context.principal;
+```
+
+The guard never accepts actor IDs from the request. Use the returned principal for domain service inputs. Keep resource ownership checks in the domain operation. The host HTTP adapter remains responsible for status codes, header normalization, rate limiting, CSRF policy where applicable, and attaching context to its own request object.

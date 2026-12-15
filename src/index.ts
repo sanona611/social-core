@@ -45,3 +45,6 @@ export { SocialCoreRuntime, createSocialCore, createSocialCoreFromConnectionStri
 export type { SocialCoreOptions, SocialCoreConnectionOptions } from "./runtime/index.js";
 export { RequestContextFactory } from "./runtime/request-context.js";
 export type { AuthenticatedPrincipal, SocialCoreRequestContext } from "./runtime/request-context.js";
+
+export { SocialCoreRequestGuard } from "./runtime/request-guard.js";
+export type { RequestAuthenticationInput, RequestAuthorizationPort } from "./runtime/request-guard.js";

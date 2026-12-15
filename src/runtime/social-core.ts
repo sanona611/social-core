@@ -27,6 +27,7 @@ import type { CredentialNonceStore, CredentialProviderRegistration, CredentialVe
 import type { TelegramMiniAppVerifier } from "../authentication/telegram-mini-app-verifier.js";
 import type { AppId, AppUserId, IdentityProvider } from "../identity/identity.types.js";
 import { RequestContextFactory, type SocialCoreRequestContext } from "./request-context.js";
+import { SocialCoreRequestGuard } from "./request-guard.js";
 
 export interface SocialCoreOptions {
   /** A shared pg Pool. The runtime does not close it unless ownsPool is true. */
@@ -66,6 +67,7 @@ export class SocialCoreRuntime {
   readonly authentication: AuthenticationService;
   readonly accessTokens: AccessTokenAuthenticator;
   readonly requestContexts: RequestContextFactory;
+  readonly requestGuard: SocialCoreRequestGuard;
   readonly authorization: AuthorizationService;
   readonly profiles: ProfileService;
   readonly friendships: FriendshipService;
@@ -109,6 +111,7 @@ export class SocialCoreRuntime {
     );
     this.accessTokens = new AccessTokenAuthenticator(this.persistence, { now }, this.capabilities, this.appRegistry);
     this.requestContexts = new RequestContextFactory(this.accessTokens, now);
+    this.requestGuard = new SocialCoreRequestGuard(this.requestContexts, this.authorization);
     this.authorization = new AuthorizationService(this.persistence, { now });
     this.profiles = new ProfileService(this.persistence, { now, capabilities: this.capabilities });
     this.friendships = new FriendshipService(this.persistence, { now, capabilities: this.capabilities });
