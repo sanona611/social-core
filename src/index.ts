@@ -20,3 +20,5 @@ export type {
   CredentialNonceStore, CredentialProviderRegistration, CredentialVerificationOptions, CredentialVerificationPort,
   ProviderTokenVerifier, VerifyCredentialInput, VerifiedProviderClaims,
 } from "./authentication/index.js";
+export { ProfileService, InvalidProfileInputError, ProfileUsernameConflictError } from "./profile/index.js";
+export type { AppProfile, ProfileRepository, SaveProfileInput } from "./profile/index.js";
