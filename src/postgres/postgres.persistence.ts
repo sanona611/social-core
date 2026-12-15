@@ -501,7 +501,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
   async revokeSessionAtomically(input: { readonly appId: AppId; readonly appUserId: AppUserId; readonly sessionId: string; readonly revokedAt: Date }): Promise<void> {
     await inTransaction(this.pool, async (client) => {
       const result = await client.query(
-        `UPDATE social_sessions SET revoked_at=COALESCE(revoked_at,$3)
+        `UPDATE social_sessions SET revoked_at=COALESCE(revoked_at,$4)
          WHERE session_id=$1 AND app_id=$2 AND app_user_id=$3 RETURNING session_id`,
         [input.sessionId,input.appId,input.appUserId,input.revokedAt],
       );
