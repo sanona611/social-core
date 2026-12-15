@@ -2,22 +2,47 @@
 
 Game-agnostic, multi-application social platform core.
 
-## Current foundation
+## Foundation
 
-- App registry contracts and service.
+- App registry and app-local account identity contracts.
 - Optional cross-app identity linking with paired, single-use ownership proofs.
-- Explicit, permission-scoped consent engine (default deny).
-- Append-only audit domain service and tamper-evident persistence contract.
+- Explicit permission-scoped consent (default deny).
+- Append-only audit service with per-app SHA-256 hash chaining.
+- PostgreSQL persistence adapters for app registry, identity linking, consent, and audit.
 
-## Audit adapter requirements
+## PostgreSQL setup
 
-Audit events are app-scoped and require an actor, action, outcome, resource type, and correlation ID. Do not put credentials, tokens, request bodies, message contents, or moderation evidence in audit metadata.
+Requires PostgreSQL 14+ and Node.js 20+.
 
-A production adapter must append events only, enforce tenant scope in the database, and maintain a per-app cryptographic hash chain using canonical serialization and a modern hash (for example SHA-256). Sequence allocation, previous-hash lookup, event insert, and chain-head update must be one serialized transaction. Restrict database permissions so the runtime role cannot update or delete audit rows. Export/backup and retention controls must preserve verifiability.
+Apply the initial schema using a migration role:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/001_initial_social_core.sql
+```
+
+Create a `pg.Pool` in the consuming backend and pass it to `PostgresPersistence`:
+
+```ts
+import { Pool } from "pg";
+import { PostgresPersistence } from "@social-core/core/postgres";
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const persistence = new PostgresPersistence(pool);
+```
+
+The consuming application must create its app-local account rows in `social_app_accounts` as part of its account provisioning transaction. Identity linking only links existing app accounts; it does not create game accounts.
+
+Use a separate migration/owner role and a restricted runtime role. The runtime role needs only the operations required by the adapter. In particular, do not grant UPDATE or DELETE on `social_audit_events`; audit events are protected by a database trigger and should be append-only. Protect database credentials, backups, and migration execution separately.
+
+## Important boundaries
+
+- Run migrations before using the persistence adapter.
+- The adapter does not implement authentication or ownership-proof verification. Supply a production proof verifier separately.
+- Authorization and app-status checks remain server responsibilities and must be applied before invoking cross-app operations.
+- Hash chains are tamper-evident, not tamper-proof. Protect backups and periodically verify/export chain checkpoints independently.
+- Audit metadata must never contain credentials, tokens, request bodies, message contents, or moderation evidence.
 
 ## Development
-
-Requires Node.js 20+.
 
 ```bash
 npm install
@@ -26,4 +51,4 @@ npm test
 npm run build
 ```
 
-The current tests compile contract assertions; they are not yet runtime integration or database security tests.
+The current test command compiles contract assertions. Runtime PostgreSQL integration and concurrency tests are still required before production.

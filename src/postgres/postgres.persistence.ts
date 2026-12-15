@@ -12,7 +12,7 @@ interface AppRow extends QueryResultRow {
   app_id: string; slug: string; display_name: string; status: "active" | "suspended";
   created_at: Date; updated_at: Date;
 }
-interface ConsentRow extends QueryResultRow {
+interface ChainHeadRow extends QueryResultRow { sequence: string; last_hash: string; }\ninterface ConsentRow extends QueryResultRow {
   id: string; global_user_id: string; source_app_id: string; target_app_id: string;
   permission: SharingConsent["permission"]; granted_at: Date; revoked_at: Date | null; policy_version: string;
 }
@@ -28,7 +28,7 @@ function mapConsent(row: ConsentRow): SharingConsent {
     policyVersion: row.policy_version };
 }
 function stableJson(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
   const object = value as Record<string, unknown>;
   return `{${Object.keys(object).sort().map((key) => `${JSON.stringify(key)}:${stableJson(object[key])}`).join(",")}}`;
@@ -170,7 +170,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         `UPDATE social_consents SET revoked_at=$7
          WHERE id=$1 AND global_user_id=$2 AND source_app_id=$3 AND target_app_id=$4 AND permission=$5 AND revoked_at IS NULL
          RETURNING *`,
-        [input.consentId,input.globalUserId,input.sourceAppId,input.targetAppId,input.permission,input.revokedAt,input.revokedAt],
+        [input.consentId,input.globalUserId,input.sourceAppId,input.targetAppId,input.permission,input.revokedAt],
       );
       if (!result.rows[0]) return null;
       const e=input.auditEvent;
@@ -185,7 +185,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
   async appendAtomically(event: AuditEvent): Promise<AuditEvent> {
     return inTransaction(this.pool, async (client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [event.appId]);
-      const head = await client.query<{ sequence: string; last_hash: string }>(
+      const head = await client.query<ChainHeadRow>(
         "SELECT sequence,last_hash FROM social_audit_chain_heads WHERE app_id=$1 FOR UPDATE", [event.appId],
       );
       const sequence = head.rows[0] ? BigInt(head.rows[0].sequence) + 1n : 1n;
