@@ -344,8 +344,18 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         clientMessageId:`notify-client-2-${suffix}`,body:"muted notification",now:new Date(now.getTime()+1),
       });
       assert.equal((await persistence.listNotifications({appId:appA,userId:bob,before:null,limit:10})).notifications.length,1);
+      const claimNow = new Date(now.getTime()+1000);
+      // The outbox is global across apps; earlier integration runs may leave
+      // unrelated pending events ahead of this app's event in the ordered batch.
+      const pendingOutbox = await pool.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM social_notification_outbox
+         WHERE dispatched_at IS NULL AND available_at <= $1
+           AND (locked_until IS NULL OR locked_until <= $1)`,
+        [claimNow],
+      );
       const claimed = await persistence.claimNotificationOutbox({
-        now:new Date(now.getTime()+1000),lockUntil:new Date(now.getTime()+60000),limit:10,
+        now:claimNow,lockUntil:new Date(now.getTime()+60000),
+        limit:Math.max(1,Number(pendingOutbox.rows[0]?.count ?? 0)),
       });
       assert.equal(claimed.filter(event => event.eventKey.includes(first.messageId)).length,1);
       const ownEvent = claimed.find(event => event.eventKey.includes(first.messageId));
