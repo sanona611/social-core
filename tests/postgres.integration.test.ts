@@ -178,6 +178,30 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       }), null);
     });
 
+
+    await t.test("app profiles persist atomically with app-scoped usernames", async () => {
+      const userA = `profile-a-${suffix}` as AppUserId;
+      const userB = `profile-b-${suffix}` as AppUserId;
+      await pool.query(
+        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($4,$3)",
+        [appA,userA,userB,appB],
+      );
+      const profile = (appId: AppId, appUserId: AppUserId, displayName: string) => ({
+        appId, appUserId, username: "same_profile_name", displayName, bio: null, avatarUrl: null,
+        createdAt: now, updatedAt: now,
+      });
+      const first = await persistence.saveAtomically(profile(appA,userA,"Profile A"));
+      assert.equal(first.username,"same_profile_name");
+      assert.equal((await persistence.findByAccount({appId:appA,appUserId:userA}))?.displayName,"Profile A");
+      assert.equal((await persistence.findByUsername({appId:appA,username:"same_profile_name"}))?.appUserId,userA);
+      await assert.rejects(persistence.saveAtomically(profile(appA,userB,"Duplicate")));
+      const otherTenant = await persistence.saveAtomically(profile(appB,userB,"Profile B"));
+      assert.equal(otherTenant.username,"same_profile_name");
+      const updated = await persistence.saveAtomically({...first,displayName:"Updated",updatedAt:new Date(now.getTime()+1000)});
+      assert.equal(updated.displayName,"Updated");
+      assert.equal(updated.createdAt.getTime(),first.createdAt.getTime());
+    });
+
     await t.test("authorization changes and hash-chain audit records commit atomically", async () => {
       const appUserId = `it-authz-user-${suffix}` as AppUserId;
       await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)", [appB, appUserId]);

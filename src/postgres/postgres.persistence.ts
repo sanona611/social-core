@@ -13,6 +13,8 @@ import type { TelegramInitDataReplayStore } from "../authentication/telegram-min
 import type { AuthorizationPort, AppRole, RoleAssignment } from "../authorization/authorization.service.js";
 import type { ExternalIdentityRepository } from "../external-identity/index.js";
 import type { ExternalIdentityRecord, IdentityId, IdentityProvider } from "../identity/identity.types.js";
+import type { AppProfile, ProfileRepository } from "../profile/profile.types.js";
+import { ProfileUsernameConflictError } from "../profile/profile.types.js";
 
 interface AppRow extends QueryResultRow {
   app_id: string; slug: string; display_name: string; status: "active" | "suspended";
@@ -24,6 +26,10 @@ interface RefreshTokenRow extends QueryResultRow {
   consumed_at: Date | null; revoked_at: Date | null; app_id: string; app_user_id: string;
   session_revoked_at: Date | null;
 }
+interface ProfileRow extends QueryResultRow {
+  app_id: string; app_user_id: string; username: string | null; display_name: string;
+  bio: string | null; avatar_url: string | null; created_at: Date; updated_at: Date;
+}
 interface ConsentRow extends QueryResultRow {
   id: string; global_user_id: string; source_app_id: string; target_app_id: string;
   permission: SharingConsent["permission"]; granted_at: Date; revoked_at: Date | null; policy_version: string;
@@ -32,6 +38,13 @@ interface ConsentRow extends QueryResultRow {
 function mapApp(row: AppRow): AppRegistration {
   return { appId: row.app_id as AppId, slug: row.slug, displayName: row.display_name,
     status: row.status, createdAt: row.created_at, updatedAt: row.updated_at };
+}
+function mapProfile(row: ProfileRow): AppProfile {
+  return {
+    appId: row.app_id as AppId, appUserId: row.app_user_id as AppUserId,
+    username: row.username, displayName: row.display_name, bio: row.bio,
+    avatarUrl: row.avatar_url, createdAt: row.created_at, updatedAt: row.updated_at,
+  };
 }
 function mapConsent(row: ConsentRow): SharingConsent {
   return { id: row.id, globalUserId: row.global_user_id as GlobalUserId,
@@ -71,7 +84,7 @@ function translateUnique(error: unknown): never {
  * PostgreSQL adapter for the initial SocialCore persistence ports.
  * Run migrations before constructing services that use this adapter.
  */
-export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository, AuthorizationPort {
+export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository, AuthorizationPort, ProfileRepository {
   constructor(private readonly pool: Pool) {}
 
   async findById(appId: AppId): Promise<AppRegistration | null> {
@@ -435,6 +448,47 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
   }
   async detachAtomically(input: { appId: AppId; appUserId: AppUserId; identityId: IdentityId }): Promise<boolean> {
     const r=await this.pool.query(`DELETE FROM social_external_identities WHERE identity_id=$1 AND app_id=$2 AND app_user_id=$3`,[input.identityId,input.appId,input.appUserId]); return r.rowCount===1;
+  }
+
+
+  async findByAccount(input: { readonly appId: AppId; readonly appUserId: AppUserId }): Promise<AppProfile | null> {
+    const result = await this.pool.query<ProfileRow>(
+      "SELECT app_id,app_user_id,username,display_name,bio,avatar_url,created_at,updated_at FROM social_app_profiles WHERE app_id=$1 AND app_user_id=$2",
+      [input.appId,input.appUserId],
+    );
+    return result.rows[0] ? mapProfile(result.rows[0]) : null;
+  }
+
+  async findByUsername(input: { readonly appId: AppId; readonly username: string }): Promise<AppProfile | null> {
+    const result = await this.pool.query<ProfileRow>(
+      "SELECT app_id,app_user_id,username,display_name,bio,avatar_url,created_at,updated_at FROM social_app_profiles WHERE app_id=$1 AND username=$2",
+      [input.appId,input.username],
+    );
+    return result.rows[0] ? mapProfile(result.rows[0]) : null;
+  }
+
+  async saveAtomically(profile: AppProfile): Promise<AppProfile> {
+    try {
+      const result = await this.pool.query<ProfileRow>(
+        `INSERT INTO social_app_profiles
+         (app_id,app_user_id,username,display_name,bio,avatar_url,created_at,updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+         ON CONFLICT (app_id,app_user_id) DO UPDATE SET
+           username=EXCLUDED.username, display_name=EXCLUDED.display_name,
+           bio=EXCLUDED.bio, avatar_url=EXCLUDED.avatar_url, updated_at=EXCLUDED.updated_at
+         RETURNING app_id,app_user_id,username,display_name,bio,avatar_url,created_at,updated_at`,
+        [profile.appId,profile.appUserId,profile.username,profile.displayName,profile.bio,
+          profile.avatarUrl,profile.createdAt,profile.updatedAt],
+      );
+      if (!result.rows[0]) throw new Error("PROFILE_SAVE_FAILED");
+      return mapProfile(result.rows[0]);
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "constraint" in error &&
+          (error as { constraint?: string }).constraint === "social_app_profiles_username_unique") {
+        throw new ProfileUsernameConflictError();
+      }
+      throw error;
+    }
   }
 
   async consumeOnce(input: { readonly digest: string; readonly expiresAt: Date; readonly now: Date }): Promise<boolean> {
