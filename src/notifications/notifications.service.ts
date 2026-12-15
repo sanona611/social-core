@@ -18,7 +18,7 @@ export class NotificationsService {
     this.maxPageSize = options.maxPageSize ?? 100;
   }
 
-  list(input: { appId: AppId; userId: AppUserId; before?: string | null; limit?: number }): Promise<NotificationPage> {
+  async list(input: { appId: AppId; userId: AppUserId; before?: string | null; limit?: number }): Promise<NotificationPage> {
     this.validateIdentity(input.appId, input.userId);
     const limit = input.limit ?? 50;
     if (!Number.isInteger(limit) || limit < 1 || limit > this.maxPageSize) throw new InvalidNotificationInputError("Invalid notification page size.");

@@ -607,10 +607,10 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         await client.query(
           `INSERT INTO social_notifications
            (notification_id,app_id,recipient_id,event_key,notification_type,title,body,payload,created_at)
-           SELECT $1,$2,$3,$4,'message.received','پیام جدید','یک پیام جدید دریافت کردید',$5::jsonb,$6
+           SELECT $1,$2::varchar(128),$3::varchar(128),$4::varchar(200),'message.received','پیام جدید','یک پیام جدید دریافت کردید',$5::jsonb,$6
            WHERE NOT EXISTS (
              SELECT 1 FROM social_notification_preferences
-             WHERE app_id=$2 AND app_user_id=$3 AND notification_type='message.received' AND enabled=false
+             WHERE app_id=$2::varchar(128) AND app_user_id=$3::varchar(128) AND notification_type='message.received' AND enabled=false
            )
            ON CONFLICT (app_id,recipient_id,event_key) DO NOTHING`,
           [notificationId,input.appId,input.recipientId,eventKey,notificationPayload,input.now],
@@ -618,10 +618,10 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         await client.query(
           `INSERT INTO social_notification_outbox
            (event_id,app_id,event_key,recipient_id,event_type,payload,created_at,available_at)
-           SELECT $1,$2,$3,$4,'message.received',$5::jsonb,$6,$6
+           SELECT $1,$2::varchar(128),$3::varchar(200),$4::varchar(128),'message.received',$5::jsonb,$6,$6
            WHERE NOT EXISTS (
              SELECT 1 FROM social_notification_preferences
-             WHERE app_id=$2 AND app_user_id=$4 AND notification_type='message.received' AND enabled=false
+             WHERE app_id=$2::varchar(128) AND app_user_id=$4::varchar(128) AND notification_type='message.received' AND enabled=false
            )
            ON CONFLICT (app_id,event_key) DO NOTHING`,
           [eventId,input.appId,eventKey,input.recipientId,notificationPayload,input.now],
