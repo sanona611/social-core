@@ -65,3 +65,32 @@ test("guarded API execution redacts unknown errors and maps permission errors", 
   assert.equal(denied.status, "error");
   if (denied.status === "error") assert.equal(denied.error.status, 403);
 });
+
+test("integrated rate limit denies before invoking the protected operation", async () => {
+  let called = false;
+  let subject = "";
+  const guard = new SocialCoreRequestGuard({ create: async () => context }, { authorize: async () => true });
+  const limiter = new (await import("../src/rate-limit/rate-limit.service.js")).RateLimitService({
+    consume: async (input) => { subject = input.subjectHash; return { tokens: 0, updatedAt: new Date(), allowed: false }; },
+  });
+  const result = await executeSocialCoreApiRequest(
+    guard, input, () => { called = true; }, createSocialCoreApiErrorMapper(),
+    { service: limiter, policy: { key: "messages.send", capacity: 5, refillPerSecond: 1 } },
+  );
+  assert.equal(result.status, "rate_limited");
+  if (result.status === "rate_limited") assert.equal(result.retryAfterSeconds, 5);
+  assert.notEqual(subject, "");
+  assert.equal(called, false);
+});
+
+test("integrated rate limit permits operation when token bucket allows", async () => {
+  const guard = new SocialCoreRequestGuard({ create: async () => context }, { authorize: async () => true });
+  const limiter = new (await import("../src/rate-limit/rate-limit.service.js")).RateLimitService({
+    consume: async () => ({ tokens: 4, updatedAt: new Date(), allowed: true }),
+  });
+  const result = await executeSocialCoreApiRequest(
+    guard, input, (trusted) => trusted.principal.appUserId, createSocialCoreApiErrorMapper(),
+    { service: limiter, policy: { key: "messages.send", capacity: 5, refillPerSecond: 1 } },
+  );
+  assert.deepEqual(result, { status: "success", context, value: "user" });
+});
