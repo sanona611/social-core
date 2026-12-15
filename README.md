@@ -102,7 +102,7 @@ The resulting `VerifiedExternalIdentity` is a verified provider identity, not a 
 
 ## External identity registry
 
-After verifying a provider credential on the server, attach its `VerifiedExternalIdentity` to an existing app-local account using `ExternalIdentityRegistryService`. The unique key is `(app_id, provider, issuer, subject)`: one account can have multiple providers, while one provider identity cannot belong to two accounts in the same app. The same provider identity can exist independently in another app. Account resolution is app-scoped. No account merging or email/display-name matching occurs. Apply migration 005 before using this adapter.
+After verifying a provider credential on the server, attach its `VerifiedExternalIdentity` to an existing app-local account using `ExternalIdentityRegistryService`. The unique key is `(app_id, provider, issuer, subject)`: one account can have multiple providers, while one provider identity cannot belong to two accounts in the same app. The same provider identity can exist independently in another app. Account resolution is app-scoped. Tenant database roles receive read-only visibility through RLS; attach and detach operations must run through the trusted SocialCore service connection. No account merging or email/display-name matching occurs. Apply migration 005 before using this adapter.
 
 ## Tenant database security
 

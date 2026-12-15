@@ -14,6 +14,4 @@ CREATE TABLE IF NOT EXISTS social_external_identities (
 CREATE INDEX IF NOT EXISTS social_external_identities_account_idx ON social_external_identities(app_id, app_user_id, created_at);
 ALTER TABLE social_external_identities ENABLE ROW LEVEL SECURITY;
 CREATE POLICY social_external_identities_tenant_select ON social_external_identities FOR SELECT USING (app_id = social_current_app_id());
-CREATE POLICY social_external_identities_tenant_insert ON social_external_identities FOR INSERT WITH CHECK (app_id = social_current_app_id());
-CREATE POLICY social_external_identities_tenant_delete ON social_external_identities FOR DELETE USING (app_id = social_current_app_id());
 COMMIT;
