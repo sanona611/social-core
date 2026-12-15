@@ -9,6 +9,8 @@ Game-agnostic, multi-application social platform core.
 - Explicit permission-scoped consent (default deny).
 - Append-only audit service with per-app SHA-256 hash chaining.
 - PostgreSQL persistence adapters for app registry, identity linking, consent, and audit.
+- Provider-agnostic external credential verification with app-scoped issuer/audience and nonce validation.
+- Session management with refresh-token rotation and reuse detection.
 
 ## PostgreSQL setup
 
@@ -32,18 +34,43 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const persistence = new PostgresPersistence(pool);
 ```
 
-The consuming application must create its app-local account rows in `social_app_accounts` as part of its account provisioning transaction. Identity linking only links existing app accounts; it does not create game accounts.
+## External credential verification
 
-Use a separate migration/owner role and a restricted runtime role. The runtime role needs only the operations required by the adapter. In particular, do not grant UPDATE or DELETE on `social_audit_events`; audit events are protected by a database trigger and should be append-only. Protect database credentials, backups, and migration execution separately.
+Register a verifier for each allowed app/provider pair. The verifier adapter is a security boundary: it must validate the provider's cryptographic signature, permitted signing algorithm, trusted key source, and token format before returning claims. SocialCore independently checks the configured issuer, audience, one-time nonce, subject, issue time, and expiration.
+
+```ts
+import { CredentialVerificationService } from "@social-core/core";
+import type { AppId } from "@social-core/core";
+
+const credentials = new CredentialVerificationService([{
+  appId: "shelemkadeh" as AppId,
+  provider: "google",
+  issuer: "https://accounts.google.com",
+  audiences: [process.env.GOOGLE_CLIENT_ID!],
+  verifier: googleIdTokenVerifier,
+}]);
+
+const identity = await credentials.verify({
+  appId: "shelemkadeh" as AppId,
+  provider: "google",
+  token: providerIdToken,
+  expectedNonce: authenticationAttemptNonce,
+});
+```
+
+The example's `googleIdTokenVerifier` is an application-supplied adapter; it is not included or implicitly trusted by SocialCore. Generate a cryptographically random nonce for every authentication attempt, bind it to that attempt, and consume it after successful verification. Never accept a provider subject, issuer, audience, or verified timestamp supplied directly by a client.
+
+The resulting `VerifiedExternalIdentity` is a verified provider identity, not a SocialCore user ID. Resolve or provision an app-local account through a separate authenticated workflow. Never automatically merge accounts based on email or display name.
 
 ## Tenant database security
 
-Per-application PostgreSQL row-level security and role provisioning are documented in [Tenant database security](docs/tenant-security.md). Apply migrations 002 and 003 after the initial schema. Migration 003 creates the authentication session and refresh-token tables. Provision a distinct restricted LOGIN role for each app. Keep the SocialCore service connection separate and trusted.
+Per-application PostgreSQL row-level security and role provisioning are documented in [Tenant database security](docs/tenant-security.md). Apply migrations 002 and 003 after the initial schema. Provision a distinct restricted LOGIN role for each app. Keep the SocialCore service connection separate and trusted.
 
 ## Important boundaries
 
 - Run migrations before using the persistence adapter.
-- The adapter does not implement authentication or ownership-proof verification. Supply a production proof verifier separately.
+- Authentication provider adapters must verify signatures and key trust; claim validation alone is not cryptographic verification.
+- The adapter does not implement ownership-proof verification. Supply a production proof verifier separately.
 - Authorization and app-status checks remain server responsibilities and must be applied before invoking cross-app operations.
 - Hash chains are tamper-evident, not tamper-proof. Protect backups and periodically verify/export chain checkpoints independently.
 - Audit metadata must never contain credentials, tokens, request bodies, message contents, or moderation evidence.
