@@ -15,7 +15,11 @@ function fixture(allowed=true) {
   async reviewReport(input){calls.push("review");return {...input,reporterId:reporter,targetUserId:null,messageId:"m1",reason:"spam",description:"",status:input.status,createdAt:now,updatedAt:input.now,reviewedAt:input.now};},
   async executeAction(input){calls.push("act");return {...input,actionId:"a1",createdAt:input.now,revokedAt:null};},
   async revokeAction(){calls.push("revoke");return true;}, async listActions(){calls.push("actions");return [];},
-  async expireRestrictions(){calls.push("expire");return 0;}
+  async expireRestrictions(){calls.push("expire");return 0;},
+  async createAppeal(input){calls.push("appeal");return {...input,appealId:"ap1",status:"pending" as const,reviewerId:null,decisionNote:null,createdAt:input.now,updatedAt:input.now,decidedAt:null};},
+  async listOwnAppeals(){calls.push("myAppeals");return [];}, async listAppealQueue(){calls.push("appealQueue");return [];},
+  async decideAppeal(input){calls.push("decideAppeal");return {...input,appealId:input.appealId,status:input.decision,appellantId:reporter,statement:"Appeal statement",createdAt:now,updatedAt:input.now,decidedAt:input.now};},
+  async withdrawAppeal(){calls.push("withdrawAppeal");return true;}
  };
  const auth={authorize:async()=>allowed} as unknown as AuthorizationService;
  return {service:new ModerationService(port,auth,{now:()=>now}),calls};
@@ -41,4 +45,25 @@ test("moderation actions require a separate permission and enforce action-specif
 test("moderation actions deny users without execute permission",async()=>{
  const {service}=fixture(false);
  await assert.rejects(service.act({appId,actorId:moderator,targetUserId:reporter,type:"warn",reasonCode:"warning"}),ModerationPermissionError);
+});
+
+
+test("appeals validate statements and create an appeal for the appellant",async()=>{
+ const {service,calls}=fixture();
+ const appeal=await service.appeal({appId,actionId:"a1",appellantId:reporter,statement:"I believe this action is incorrect."});
+ assert.equal(appeal.status,"pending"); assert.deepEqual(calls,["appeal"]);
+ await assert.rejects(service.appeal({appId,actionId:"a1",appellantId:reporter,statement:"short"}),InvalidModerationInputError);
+});
+test("appeal review requires its dedicated permission",async()=>{
+ const {service,calls}=fixture(false);
+ await assert.rejects(service.appealQueue({appId,reviewerId:moderator}),ModerationPermissionError);
+ await assert.rejects(service.decideAppeal({appId,appealId:"ap1",reviewerId:moderator,decision:"overturned"}),ModerationPermissionError);
+ assert.deepEqual(calls,[]);
+});
+test("appeal decisions and withdrawal are delegated with server timestamps",async()=>{
+ const {service,calls}=fixture();
+ const decision=await service.decideAppeal({appId,appealId:"ap1",reviewerId:moderator,decision:"overturned",decisionNote:"Evidence supports the appeal."});
+ assert.equal(decision.status,"overturned");
+ assert.equal(await service.withdrawAppeal({appId,appealId:"ap2",appellantId:reporter}),true);
+ assert.deepEqual(calls,["decideAppeal","withdrawAppeal"]);
 });
