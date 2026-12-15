@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import type { AppId, AppUserId, GlobalUserId, GlobalIdentity } from "../identity/identity.types.js";
 import type { AppRegistration, AppRegistryPort } from "../app-registry/app-registry.types.js";
@@ -10,6 +10,7 @@ import type { AuditEvent, AuditLogPort } from "../audit/audit.types.js";
 import type { SessionManagementPort, CreateSessionInput, RotateRefreshTokenInput, RefreshRotationResult } from "../authentication/session.types.js";
 import type { AccessTokenAuthenticationPort } from "../authentication/access-token-authenticator.service.js";
 import type { TelegramInitDataReplayStore } from "../authentication/telegram-mini-app-verifier.js";
+import type { AuthorizationPort, AppRole, RoleAssignment } from "../authorization/authorization.service.js";
 import type { ExternalIdentityRepository } from "../external-identity/index.js";
 import type { ExternalIdentityRecord, IdentityId, IdentityProvider } from "../identity/identity.types.js";
 
@@ -70,7 +71,7 @@ function translateUnique(error: unknown): never {
  * PostgreSQL adapter for the initial SocialCore persistence ports.
  * Run migrations before constructing services that use this adapter.
  */
-export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository {
+export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository, AuthorizationPort {
   constructor(private readonly pool: Pool) {}
 
   async findById(appId: AppId): Promise<AppRegistration | null> {
@@ -194,7 +195,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
   }
 
 
-  async defineRoleAtomically(input: { appId: AppId; roleId: string; name: string; permissions: readonly string[]; createdAt: Date }): Promise<import("../authorization/authorization.service.js").AppRole> {
+  async defineRoleAtomically(input: { appId: AppId; roleId: string; name: string; permissions: readonly string[]; createdAt: Date }): Promise<AppRole> {
     return inTransaction(this.pool, async (client) => {
       const inserted = await client.query(
         "INSERT INTO social_app_roles(app_id,role_id,role_name,created_at) VALUES($1,$2,$3,$4) RETURNING created_at",
@@ -206,23 +207,64 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
           [input.appId,input.roleId,permission],
         );
       }
+      await this.appendAuthorizationAudit(client, {
+        appId: input.appId, action: "authorization.role_defined", resourceType: "app_role",
+        resourceId: input.roleId, occurredAt: input.createdAt,
+        metadata: { roleName: input.name, permissionCount: input.permissions.length },
+      });
       return { appId: input.appId, roleId: input.roleId, name: input.name, permissions: input.permissions, createdAt: inserted.rows[0].created_at };
     });
   }
 
-  async assignRoleAtomically(input: import("../authorization/authorization.service.js").RoleAssignment): Promise<void> {
-    await this.pool.query(
-      "INSERT INTO social_user_roles(app_id,app_user_id,role_id,assigned_at,assigned_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT(app_id,app_user_id,role_id) DO NOTHING",
-      [input.appId,input.appUserId,input.roleId,input.assignedAt,input.assignedBy],
-    );
+  async assignRoleAtomically(input: RoleAssignment): Promise<void> {
+    await inTransaction(this.pool, async (client) => {
+      const result = await client.query(
+        "INSERT INTO social_user_roles(app_id,app_user_id,role_id,assigned_at,assigned_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT(app_id,app_user_id,role_id) DO NOTHING",
+        [input.appId,input.appUserId,input.roleId,input.assignedAt,input.assignedBy],
+      );
+      if (result.rowCount === 1) {
+        await this.appendAuthorizationAudit(client, {
+          appId: input.appId, action: "authorization.role_assigned", resourceType: "app_user_role",
+          resourceId: input.appUserId, occurredAt: input.assignedAt,
+          actorId: input.assignedBy, metadata: { roleId: input.roleId },
+        });
+      }
+    });
   }
 
   async revokeRoleAtomically(input: { appId: AppId; appUserId: AppUserId; roleId: string }): Promise<boolean> {
-    const result = await this.pool.query(
-      "DELETE FROM social_user_roles WHERE app_id=$1 AND app_user_id=$2 AND role_id=$3",
-      [input.appId,input.appUserId,input.roleId],
-    );
-    return result.rowCount === 1;
+    return inTransaction(this.pool, async (client) => {
+      const result = await client.query(
+        "DELETE FROM social_user_roles WHERE app_id=$1 AND app_user_id=$2 AND role_id=$3",
+        [input.appId,input.appUserId,input.roleId],
+      );
+      if (result.rowCount === 1) {
+        await this.appendAuthorizationAudit(client, {
+          appId: input.appId, action: "authorization.role_revoked", resourceType: "app_user_role",
+          resourceId: input.appUserId, occurredAt: new Date(),
+          metadata: { roleId: input.roleId },
+        });
+      }
+      return result.rowCount === 1;
+    });
+  }
+
+  private async appendAuthorizationAudit(
+    client: PoolClient,
+    input: {
+      appId: AppId; action: string; resourceType: string; resourceId: string;
+      occurredAt: Date; actorId?: string; metadata: Readonly<Record<string, string | number | boolean>>;
+    },
+  ): Promise<void> {
+    const id = randomUUID();
+    const event: AuditEvent = {
+      id, appId: input.appId,
+      actor: { type: "service", id: input.actorId ?? "social-core" },
+      action: input.action, resourceType: input.resourceType, resourceId: input.resourceId,
+      outcome: "success", correlationId: id, occurredAt: input.occurredAt,
+      metadata: input.metadata,
+    };
+    await this.appendAuditEventWithClient(client, event);
   }
 
   async hasPermission(input: { appId: AppId; appUserId: AppUserId; permission: string }): Promise<boolean> {
@@ -409,34 +451,36 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
   }
 
   async appendAtomically(event: AuditEvent): Promise<AuditEvent> {
-    return inTransaction(this.pool, async (client) => {
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [event.appId]);
-      const head = await client.query<ChainHeadRow>(
-        "SELECT sequence,last_hash FROM social_audit_chain_heads WHERE app_id=$1 FOR UPDATE", [event.appId],
-      );
-      const sequence = head.rows[0] ? BigInt(head.rows[0].sequence) + 1n : 1n;
-      const previousHash = head.rows[0]?.last_hash ?? "0".repeat(64);
-      const payload = {
-        id:event.id, appId:event.appId, actor:event.actor, action:event.action,
-        resourceType:event.resourceType, resourceId:event.resourceId ?? null,
-        outcome:event.outcome, reasonCode:event.reasonCode ?? null,
-        correlationId:event.correlationId, metadata:event.metadata, occurredAt:event.occurredAt.toISOString(),
-      };
-      const hash = createHash("sha256").update(previousHash).update(stableJson(payload)).digest("hex");
-      await client.query(
-        `INSERT INTO social_audit_events
-         (id,app_id,sequence,actor_type,actor_id,action,resource_type,resource_id,outcome,reason_code,correlation_id,metadata,occurred_at,previous_hash,event_hash)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15)`,
-        [event.id,event.appId,sequence.toString(),event.actor.type,event.actor.id,event.action,event.resourceType,
-          event.resourceId ?? null,event.outcome,event.reasonCode ?? null,event.correlationId,
-          JSON.stringify(event.metadata),event.occurredAt,previousHash,hash],
-      );
-      await client.query(
-        `INSERT INTO social_audit_chain_heads (app_id,sequence,last_hash) VALUES ($1,$2,$3)
-         ON CONFLICT (app_id) DO UPDATE SET sequence=EXCLUDED.sequence,last_hash=EXCLUDED.last_hash`,
-        [event.appId,sequence.toString(),hash],
-      );
-      return event;
-    });
+    return inTransaction(this.pool, async (client) => this.appendAuditEventWithClient(client, event));
+  }
+
+  private async appendAuditEventWithClient(client: PoolClient, event: AuditEvent): Promise<AuditEvent> {
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [event.appId]);
+    const head = await client.query<ChainHeadRow>(
+      "SELECT sequence,last_hash FROM social_audit_chain_heads WHERE app_id=$1 FOR UPDATE", [event.appId],
+    );
+    const sequence = head.rows[0] ? BigInt(head.rows[0].sequence) + 1n : 1n;
+    const previousHash = head.rows[0]?.last_hash ?? "0".repeat(64);
+    const payload = {
+      id:event.id, appId:event.appId, actor:event.actor, action:event.action,
+      resourceType:event.resourceType, resourceId:event.resourceId ?? null,
+      outcome:event.outcome, reasonCode:event.reasonCode ?? null,
+      correlationId:event.correlationId, metadata:event.metadata, occurredAt:event.occurredAt.toISOString(),
+    };
+    const hash = createHash("sha256").update(previousHash).update(stableJson(payload)).digest("hex");
+    await client.query(
+      `INSERT INTO social_audit_events
+       (id,app_id,sequence,actor_type,actor_id,action,resource_type,resource_id,outcome,reason_code,correlation_id,metadata,occurred_at,previous_hash,event_hash)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15)`,
+      [event.id,event.appId,sequence.toString(),event.actor.type,event.actor.id,event.action,event.resourceType,
+        event.resourceId ?? null,event.outcome,event.reasonCode ?? null,event.correlationId,
+        JSON.stringify(event.metadata),event.occurredAt,previousHash,hash],
+    );
+    await client.query(
+      `INSERT INTO social_audit_chain_heads (app_id,sequence,last_hash) VALUES ($1,$2,$3)
+       ON CONFLICT (app_id) DO UPDATE SET sequence=EXCLUDED.sequence,last_hash=EXCLUDED.last_hash`,
+      [event.appId,sequence.toString(),hash],
+    );
+    return event;
   }
 }
