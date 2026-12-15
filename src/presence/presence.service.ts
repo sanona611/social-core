@@ -1,0 +1,89 @@
+import type { AppId, AppUserId } from "../identity/identity.types.js";
+import type { PresencePort, PresencePrivacy, UserPresence } from "./presence.types.js";
+import { InvalidPresenceInputError } from "./presence.types.js";
+
+export interface PresenceServiceOptions {
+  readonly now?: () => Date;
+  readonly leaseTtlSeconds?: number;
+  readonly maxFriendsPageSize?: number;
+}
+
+export interface PresenceHeartbeat {
+  readonly sessionId: string;
+  readonly expiresAt: Date;
+}
+
+export class PresenceService {
+  private readonly now: () => Date;
+  private readonly leaseTtlSeconds: number;
+  private readonly maxFriendsPageSize: number;
+
+  constructor(private readonly port: PresencePort, options: PresenceServiceOptions = {}) {
+    this.now = options.now ?? (() => new Date());
+    this.leaseTtlSeconds = options.leaseTtlSeconds ?? 90;
+    this.maxFriendsPageSize = options.maxFriendsPageSize ?? 100;
+    if (!Number.isInteger(this.leaseTtlSeconds) || this.leaseTtlSeconds < 15 || this.leaseTtlSeconds > 300) {
+      throw new InvalidPresenceInputError("leaseTtlSeconds must be an integer between 15 and 300");
+    }
+    if (!Number.isInteger(this.maxFriendsPageSize) || this.maxFriendsPageSize < 1 || this.maxFriendsPageSize > 500) {
+      throw new InvalidPresenceInputError("maxFriendsPageSize must be an integer between 1 and 500");
+    }
+  }
+
+  async heartbeat(input: { appId: AppId; userId: AppUserId; sessionId: string }): Promise<PresenceHeartbeat> {
+    this.validateIdentity(input.appId, input.userId);
+    const sessionId = input.sessionId;
+    if (typeof sessionId !== "string" || sessionId.length < 8 || sessionId.length > 128) {
+      throw new InvalidPresenceInputError("sessionId must contain between 8 and 128 characters");
+    }
+    const now = this.now();
+    const expiresAt = new Date(now.getTime() + this.leaseTtlSeconds * 1000);
+    await this.port.heartbeat({ appId: input.appId, userId: input.userId, sessionId, now, expiresAt });
+    return { sessionId, expiresAt };
+  }
+
+  async disconnect(input: { appId: AppId; userId: AppUserId; sessionId: string }): Promise<boolean> {
+    this.validateIdentity(input.appId, input.userId);
+    if (typeof input.sessionId !== "string" || input.sessionId.length < 8 || input.sessionId.length > 128) {
+      throw new InvalidPresenceInputError("sessionId must contain between 8 and 128 characters");
+    }
+    return this.port.disconnect(input);
+  }
+
+  async setPrivacy(input: {
+    appId: AppId; userId: AppUserId; visibility: PresencePrivacy["visibility"]; showLastSeen: boolean;
+  }): Promise<PresencePrivacy> {
+    this.validateIdentity(input.appId, input.userId);
+    if (!["everyone", "friends", "nobody"].includes(input.visibility) || typeof input.showLastSeen !== "boolean") {
+      throw new InvalidPresenceInputError("Invalid presence privacy settings");
+    }
+    return this.port.setPrivacy({
+      appId: input.appId,
+      userId: input.userId,
+      privacy: { visibility: input.visibility, showLastSeen: input.showLastSeen },
+      now: this.now(),
+    });
+  }
+
+  async get(input: { appId: AppId; viewerId: AppUserId; targetId: AppUserId }): Promise<UserPresence | null> {
+    this.validateIdentity(input.appId, input.viewerId);
+    this.validateIdentity(input.appId, input.targetId);
+    return this.port.getPresence({ ...input, now: this.now() });
+  }
+
+  async friends(input: { appId: AppId; viewerId: AppUserId; limit?: number }): Promise<readonly UserPresence[]> {
+    this.validateIdentity(input.appId, input.viewerId);
+    const limit = input.limit ?? 50;
+    if (!Number.isInteger(limit) || limit < 1 || limit > this.maxFriendsPageSize) {
+      throw new InvalidPresenceInputError(`limit must be an integer between 1 and ${this.maxFriendsPageSize}`);
+    }
+    return this.port.listFriendsPresence({ appId: input.appId, viewerId: input.viewerId, limit, now: this.now() });
+  }
+
+  private validateIdentity(appId: AppId, userId: AppUserId): void {
+    if (typeof appId !== "string" || appId.length < 1 || appId.length > 128 ||
+        typeof userId !== "string" || userId.length < 1 || userId.length > 128) {
+      throw new InvalidPresenceInputError("appId and userId are required");
+    }
+  }
+}

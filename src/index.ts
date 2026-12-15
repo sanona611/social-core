@@ -34,3 +34,6 @@ export type { NotificationsServiceOptions, NotificationRecord, NotificationPrefe
 
 export { ModerationService, createModerationReportId, InvalidModerationInputError, ModerationPermissionError } from "./moderation/index.js";
 export type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence, ModerationAction, ModerationActionType, ModerationActionPort, ModerationAppeal, ModerationAppealStatus, ModerationAppealPort } from "./moderation/index.js";
+
+export { PresenceService, InvalidPresenceInputError } from "./presence/index.js";
+export type { PresencePort, PresencePrivacy, PresenceStatus, PresenceVisibility, UserPresence, PresenceServiceOptions, PresenceHeartbeat } from "./presence/index.js";

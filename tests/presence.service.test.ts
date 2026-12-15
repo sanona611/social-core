@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import testCase from "node:test";
+import type { AppId, AppUserId } from "../src/identity/identity.types.js";
+import { PresenceService } from "../src/presence/index.js";
+import type { PresencePort, PresencePrivacy, UserPresence } from "../src/presence/index.js";
+
+class MemoryPresence implements PresencePort {
+  readonly leases = new Map<string, Date>();
+  readonly privacy = new Map<string, PresencePrivacy>();
+  readonly records = new Map<string, UserPresence>();
+  async heartbeat(input: { appId: AppId; userId: AppUserId; sessionId: string; now: Date; expiresAt: Date }): Promise<void> {
+    this.leases.set(`${input.appId}:${input.userId}:${input.sessionId}`, input.expiresAt);
+    this.records.set(`${input.appId}:${input.userId}`, {
+      appId: input.appId, userId: input.userId, status: "online", lastSeenAt: null,
+    });
+  }
+  async disconnect(input: { appId: AppId; userId: AppUserId; sessionId: string }): Promise<boolean> {
+    return this.leases.delete(`${input.appId}:${input.userId}:${input.sessionId}`);
+  }
+  async setPrivacy(input: { appId: AppId; userId: AppUserId; privacy: PresencePrivacy }): Promise<PresencePrivacy> {
+    this.privacy.set(`${input.appId}:${input.userId}`, input.privacy);
+    return input.privacy;
+  }
+  async getPresence(input: { appId: AppId; viewerId: AppUserId; targetId: AppUserId }): Promise<UserPresence | null> {
+    return this.records.get(`${input.appId}:${input.targetId}`) ?? null;
+  }
+  async listFriendsPresence(): Promise<readonly UserPresence[]> { return [...this.records.values()]; }
+}
+
+const appId = "presence-test" as AppId;
+const userId = "user-1" as AppUserId;
+const fixedNow = new Date("2026-12-15T12:00:00.000Z");
+
+testCase("presence heartbeat creates an expiring app-local session lease", async () => {
+  const port = new MemoryPresence();
+  const service = new PresenceService(port, { now: () => fixedNow, leaseTtlSeconds: 60 });
+  const result = await service.heartbeat({ appId, userId, sessionId: "session-123456" });
+  assert.equal(result.sessionId, "session-123456");
+  assert.equal(result.expiresAt.toISOString(), "2026-12-15T12:01:00.000Z");
+  assert.equal(port.leases.size, 1);
+});
+
+testCase("presence disconnect removes only the authenticated session lease", async () => {
+  const port = new MemoryPresence();
+  const service = new PresenceService(port, { now: () => fixedNow });
+  await service.heartbeat({ appId, userId, sessionId: "session-123456" });
+  await service.heartbeat({ appId, userId, sessionId: "session-abcdef" });
+  assert.equal(await service.disconnect({ appId, userId, sessionId: "session-123456" }), true);
+  assert.equal(port.leases.size, 1);
+  assert.equal(await service.disconnect({ appId, userId, sessionId: "session-123456" }), false);
+});
+
+testCase("presence privacy settings are validated and persisted", async () => {
+  const port = new MemoryPresence();
+  const service = new PresenceService(port, { now: () => fixedNow });
+  const privacy = await service.setPrivacy({ appId, userId, visibility: "nobody", showLastSeen: false });
+  assert.deepEqual(privacy, { visibility: "nobody", showLastSeen: false });
+  await assert.rejects(
+    () => service.setPrivacy({ appId, userId, visibility: "invalid" as never, showLastSeen: false }),
+    { code: "INVALID_PRESENCE_INPUT" },
+  );
+});
+
+testCase("presence rejects unsafe lease and pagination configuration", async () => {
+  const port = new MemoryPresence();
+  assert.throws(() => new PresenceService(port, { leaseTtlSeconds: 5 }), { code: "INVALID_PRESENCE_INPUT" });
+  const service = new PresenceService(port, { maxFriendsPageSize: 10 });
+  await assert.rejects(() => service.friends({ appId, viewerId: userId, limit: 11 }), { code: "INVALID_PRESENCE_INPUT" });
+});

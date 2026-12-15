@@ -17,7 +17,7 @@ Game-agnostic, multi-application social platform core.
 - App-scoped role-based authorization with explicit permissions and default-deny evaluation.
 - Private direct messaging restricted to accepted friends, with per-user history clearing and idempotent sends.
 - App-scoped notification inbox and preferences, transactional message notification outbox, and per-conversation read receipts.
-- Moderation reports with immutable message evidence, reviewer alerts, audited enforcement actions, reversible restrictions, and account-level access enforcement.
+- Moderation reports with immutable message evidence, reviewer alerts, audited enforcement actions, reversible restrictions, and account-level access enforcement.\n- App-scoped presence leases with multi-session online state, friend-aware visibility, and configurable last-seen privacy.
 
 ## PostgreSQL setup
 
@@ -26,7 +26,7 @@ Requires PostgreSQL 14+ and Node.js 20+.
 Apply all schema migrations in order using a migration role:
 
 ```bash
-for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql migrations/011_moderation_reports.sql migrations/012_moderation_evidence_and_alerts.sql migrations/013_moderation_actions.sql migrations/014_moderation_appeals.sql; do
+for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql migrations/011_moderation_reports.sql migrations/012_moderation_evidence_and_alerts.sql migrations/013_moderation_actions.sql migrations/014_moderation_appeals.sql migrations/015_presence.sql; do
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" || exit 1
 done
 ```
@@ -123,6 +123,21 @@ Clearing history advances only that member's cleared_through_sequence watermark.
 The messaging port is a backend persistence boundary, not a client authorization boundary. Resolve actorId/senderId from a verified SocialCore session on the server; never accept those identifiers as authoritative client claims. Keep the PostgreSQL service connection private. App-level RLS prevents cross-app access; membership checks in the adapter prevent access by non-participants. No message content is shared through the cross-app consent engine. Subscription or premium message quotas are intentionally not enforced by this foundation and can be added as a separate policy before calling sendMessage.
 
 Apply migration 009 after migration 008 before using the messaging adapter.
+
+## Presence
+
+Apply migration 015 before using `PresenceService`. Heartbeats create per-session leases (90 seconds by default); multiple active sessions keep the account online until all leases expire or disconnect. Run `PostgresPresencePersistence.pruneExpiredLeases({ now, limit })` from a trusted scheduled worker to remove expired rows in bounded batches. Presence visibility defaults to accepted friends, with `everyone` and `nobody` options. Last-seen timestamps are hidden by default and can be enabled independently. Blocks in either direction suppress presence visibility. All records and friendship checks are app-scoped.
+
+Resolve `appId` and `userId` from the verified server session. The heartbeat `sessionId` must be the SocialCore session identifier, not a client-generated identity; disconnect only the matching authenticated session. Keep the persistence adapter behind trusted backend code because RLS scopes data to an app, while viewer-specific privacy is enforced by the presence adapter query.
+
+```ts
+import { PresenceService } from "@social-core/core";
+import { PostgresPresencePersistence } from "@social-core/core/postgres";
+
+const presence = new PresenceService(new PostgresPresencePersistence(pool));
+const lease = await presence.heartbeat({ appId, userId, sessionId: authenticatedSession.id });
+const friends = await presence.friends({ appId, viewerId: userId });
+```
 
 ## Important boundaries
 
