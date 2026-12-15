@@ -94,6 +94,7 @@ export class SocialCoreRuntime {
   readonly identityLinking: IdentityLinkingService | null;
 
   private closed = false;
+  private closePromise: Promise<void> | null = null;
 
   constructor(private readonly options: SocialCoreOptions) {
     if (!options?.pool || typeof options.pool.query !== "function" || typeof options.pool.end !== "function") {
@@ -204,11 +205,14 @@ export class SocialCoreRuntime {
     return this.authentication.authenticateTelegram({ ...input, replayStore: this.persistence });
   }
 
-  /** Closes only a pool explicitly transferred to runtime ownership; safe to call repeatedly. */
-  async close(): Promise<void> {
-    if (this.closed) return;
+  /** Closes only an owned pool; concurrent callers await the same shutdown operation. */
+  close(): Promise<void> {
+    if (this.closePromise) return this.closePromise;
     this.closed = true;
-    if (this.options.ownsPool) await this.options.pool.end();
+    this.closePromise = this.options.ownsPool
+      ? Promise.resolve().then(() => this.options.pool.end())
+      : Promise.resolve();
+    return this.closePromise;
   }
 }
 

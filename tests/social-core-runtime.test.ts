@@ -103,3 +103,28 @@ test("runtime health marks database failures as not ready and redacts errors", a
   });
   await runtime.close();
 });
+
+test("concurrent close calls await the same owned-pool shutdown", async () => {
+  let endCalls = 0;
+  let releaseEnd!: () => void;
+  const endGate = new Promise<void>((resolve) => { releaseEnd = resolve; });
+  const runtime = createSocialCore({
+    pool: fakePool(async () => { endCalls += 1; await endGate; }),
+    ownsPool: true,
+  });
+
+  const first = runtime.close();
+  const second = runtime.close();
+  await Promise.resolve();
+  assert.equal(endCalls, 1);
+
+  let secondSettled = false;
+  void second.then(() => { secondSettled = true; });
+  await Promise.resolve();
+  assert.equal(secondSettled, false, "later callers must wait for the in-flight shutdown");
+
+  releaseEnd();
+  await Promise.all([first, second]);
+  assert.equal(secondSettled, true);
+  assert.equal(endCalls, 1);
+});
