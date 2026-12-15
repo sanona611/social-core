@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { Pool, type PoolConfig } from "pg";
 import type { Pool as PgPool } from "pg";
 import type { GlobalUserId, IdentityId } from "../identity/identity.types.js";
@@ -94,7 +94,7 @@ export class SocialCoreRuntime {
     this.sessions = new SessionManagerService(this.persistence, options.session);
     this.credentialVerification = new CredentialVerificationService(
       options.credentialProviders ?? [],
-      options.credentialNonceStore ?? { consume: async () => false },
+      options.credentialNonceStore ?? this.persistence,
       options.credentialVerification ?? { now },
     );
     this.authentication = new AuthenticationService(
@@ -120,6 +120,22 @@ export class SocialCoreRuntime {
       ? new IdentityLinkingService(options.accountProofVerifier, this.persistence,
           { generate: () => randomUUID() as GlobalUserId }, now, this.capabilities)
       : null;
+  }
+
+  /** Issue a one-time OIDC nonce. Persist it before redirecting the user to the identity provider. */
+  async createCredentialNonce(appId: AppId, ttlSeconds = 300): Promise<{ nonce: string; expiresAt: Date }> {
+    if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 60 || ttlSeconds > 900) {
+      throw new TypeError("Credential nonce TTL must be between 60 and 900 seconds.");
+    }
+    await this.appRegistry.assertActive(appId);
+    await this.capabilities.assertEnabled(appId, "identity");
+    const store = this.options.credentialNonceStore ?? this.persistence;
+    if (!store.issue) throw new Error("The configured credential nonce store does not support issuance.");
+    const now = this.options.now?.() ?? new Date();
+    const nonce = randomBytes(32).toString("base64url");
+    const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
+    await store.issue(appId, nonce, expiresAt, now);
+    return { nonce, expiresAt };
   }
 
   /** Authenticate credentials using the configured app/provider verifier registry. */

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import type { AppId, AppUserId, GlobalUserId, GlobalIdentity } from "../identity/identity.types.js";
 import type { AppRegistration, AppRegistryPort } from "../app-registry/app-registry.types.js";
@@ -950,6 +950,33 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       }
       throw error;
     }
+  }
+
+  async issue(appId: AppId, nonce: string, expiresAt: Date, now: Date): Promise<void> {
+    if (!appId || typeof nonce !== "string" || nonce.length < 16 || nonce.length > 512 ||
+        !(expiresAt instanceof Date) || !Number.isFinite(expiresAt.getTime()) ||
+        !(now instanceof Date) || !Number.isFinite(now.getTime()) || expiresAt <= now) {
+      throw new TypeError("Invalid credential nonce issuance request.");
+    }
+    const digest = createHash("sha256").update(nonce, "utf8").digest("hex");
+    await this.pool.query("DELETE FROM social_credential_nonces WHERE expires_at <= $1", [now]);
+    await this.pool.query(
+      "INSERT INTO social_credential_nonces (app_id, digest, expires_at, created_at) VALUES ($1,$2,$3,$4)",
+      [appId, digest, expiresAt, now],
+    );
+  }
+
+  async consume(appId: AppId, nonce: string): Promise<boolean> {
+    if (!appId || typeof nonce !== "string" || nonce.length < 16 || nonce.length > 512) return false;
+    const digest = createHash("sha256").update(nonce, "utf8").digest("hex");
+    const now = new Date();
+    const result = await this.pool.query(
+      `UPDATE social_credential_nonces SET consumed_at=$3
+       WHERE app_id=$1 AND digest=$2 AND consumed_at IS NULL AND expires_at>$3
+       RETURNING digest`,
+      [appId, digest, now],
+    );
+    return result.rowCount === 1;
   }
 
   async consumeOnce(input: { readonly digest: string; readonly expiresAt: Date; readonly now: Date }): Promise<boolean> {

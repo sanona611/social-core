@@ -35,6 +35,8 @@ export interface VerifyCredentialInput {
 
 /** Must atomically consume a nonce previously issued and stored by the relying application. */
 export interface CredentialNonceStore {
+  /** Optional issuer capability; runtime nonce issuance fails closed when absent. */
+  issue?(appId: AppId, nonce: string, expiresAt: Date, now: Date): Promise<void>;
   consume(appId: AppId, nonce: string): Promise<boolean>;
 }
 
