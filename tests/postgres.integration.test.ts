@@ -449,6 +449,8 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       await assert.rejects(persistence.sendMessage({appId:appA,senderId:target,recipientId:friend,messageId:`restricted-msg-${suffix}`,
         clientMessageId:`restricted-client-${suffix}`,body:"blocked",now}));
       assert.equal((await persistence.listActions({appId:appA,targetUserId:target,limit:10,offset:0}))[0]?.actionId,restriction.actionId);
+      const actionInbox=await persistence.listNotifications({appId:appA,userId:target,before:null,limit:10});
+      assert.ok(actionInbox.notifications.some(item=>item.type==="moderation.action.created" && item.payload.actionId===restriction.actionId));
       assert.equal(await persistence.revokeAction({appId:appA,actorId:reviewer,actionId:restriction.actionId,reasonCode:"appeal_accepted",now}),true);
       assert.equal(await persistence.revokeAction({appId:appA,actorId:reviewer,actionId:restriction.actionId,reasonCode:"appeal_accepted",now}),false);
       const message=await persistence.sendMessage({appId:appA,senderId:target,recipientId:friend,messageId:`after-revoke-${suffix}`,
@@ -457,6 +459,8 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         type:"remove_message",reasonCode:"policy_violation",note:"removed from user view",expiresAt:null,now:new Date(now.getTime()+2)});
       const page=await persistence.listMessages({appId:appA,conversationId:message.conversationId,actorId:target,beforeSequence:null,limit:10});
       assert.equal(page.messages.find(item=>item.messageId===message.messageId)?.body,"[پیام حذف شده]");
+      const conversationList=await persistence.listConversations({appId:appA,userId:target,limit:10,offset:0});
+      assert.equal(conversationList.find(item=>item.conversationId===message.conversationId)?.lastMessage?.body,"[پیام حذف شده]");
       assert.equal((await pool.query("SELECT moderation_removed_at FROM social_messages WHERE app_id=$1 AND message_id=$2",[appA,message.messageId])).rows[0].moderation_removed_at instanceof Date,true);
       assert.equal((await pool.query("SELECT action FROM social_audit_events WHERE app_id=$1 AND resource_id=$2",[appA,removal.actionId])).rows[0].action,"moderation.action_executed");
       const removedHistory=await persistence.listActions({appId:appA,targetUserId:target,limit:10,offset:0});
