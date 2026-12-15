@@ -19,7 +19,7 @@ export class ExternalIdentityRegistryService {
   constructor(private readonly repository: ExternalIdentityRepository, private readonly ids: ExternalIdentityIdGenerator) {}
   async attach(input: { appId: AppId; appUserId: AppUserId; identity: VerifiedExternalIdentity }): Promise<ExternalIdentityRecord> {
     const v = input.identity;
-    if (!input.appId || !input.appUserId || !v || typeof v.provider !== "string" || !v.provider.trim() ||
+    if (!input.appId || !input.appUserId || !v || typeof v.provider !== "string" || !v.provider.trim() || v.provider.length > 64 ||
         typeof v.issuer !== "string" || !v.issuer.trim() || v.issuer.length > 512 ||
         typeof v.subject !== "string" || !v.subject.trim() || v.subject.length > 1024 ||
         !(v.verifiedAt instanceof Date) || !Number.isFinite(v.verifiedAt.getTime())) throw new InvalidExternalIdentityError();
