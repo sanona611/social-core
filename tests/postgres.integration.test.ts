@@ -141,6 +141,69 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal(tokens.rows[0].count, 2);
     });
 
+    await t.test("session listing and revoke-other are account-scoped and revoke refresh credentials atomically", async () => {
+      const user = `session-management-user-${suffix}` as AppUserId;
+      const otherUser = `session-management-other-${suffix}` as AppUserId;
+      await pool.query(
+        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($4,$2)",
+        [appA,user,otherUser,appB],
+      );
+      const create = async (appId: AppId, appUserId: AppUserId, label: string, expiresInMs = 60_000) => {
+        const sessionId = randomUUID();
+        const familyId = randomUUID();
+        const tokenId = randomUUID();
+        await persistence.createSessionAtomically({
+          session: {
+            id: sessionId, appId, appUserId, accessTokenHash: uniqueHash(`session-access-${label}`),
+            createdAt: now, accessExpiresAt: new Date(now.getTime() + expiresInMs), revokedAt: null,
+          },
+          refreshToken: {
+            id: tokenId, sessionId, familyId, tokenHash: uniqueHash(`session-refresh-${label}`),
+            issuedAt: now, expiresAt: new Date(now.getTime() + expiresInMs),
+            consumedAt: null, replacedByTokenId: null, revokedAt: null,
+          },
+        });
+        return { sessionId, tokenId };
+      };
+      const current = await create(appA,user,"current");
+      const oldOne = await create(appA,user,"old-one");
+      const oldTwo = await create(appA,user,"old-two");
+      await create(appA,otherUser,"other-user");
+      await create(appB,user,"other-app");
+
+      const listed = await persistence.listActiveSessions({appId:appA,appUserId:user,now});
+      assert.deepEqual(new Set(listed.map(item=>item.sessionId)),new Set([current.sessionId,oldOne.sessionId,oldTwo.sessionId]));
+      assert.equal(listed.length,3);
+
+      assert.equal(await persistence.revokeOtherSessionsAtomically({
+        appId:appA,appUserId:user,exceptSessionId:current.sessionId,revokedAt:new Date(now.getTime()+1000),
+      }),2);
+      const remaining = await persistence.listActiveSessions({appId:appA,appUserId:user,now:new Date(now.getTime()+2000)});
+      assert.deepEqual(remaining.map(item=>item.sessionId),[current.sessionId]);
+
+      const tokenRows = await pool.query(
+        "SELECT token_id,revoked_at FROM social_refresh_tokens WHERE token_id = ANY($1::uuid[])",
+        [[current.tokenId,oldOne.tokenId,oldTwo.tokenId]],
+      );
+      const tokenById = new Map(tokenRows.rows.map(row=>[row.token_id,row.revoked_at]));
+      assert.equal(tokenById.get(current.tokenId),null);
+      assert.ok(tokenById.get(oldOne.tokenId));
+      assert.ok(tokenById.get(oldTwo.tokenId));
+
+      await assert.rejects(
+        persistence.revokeOtherSessionsAtomically({
+          appId:appA,appUserId:otherUser,exceptSessionId:current.sessionId,revokedAt:new Date(now.getTime()+3000),
+        }),
+        /CURRENT_SESSION_NOT_OWNED_OR_REVOKED/,
+      );
+      await assert.rejects(
+        persistence.revokeOtherSessionsAtomically({
+          appId:appB,appUserId:user,exceptSessionId:current.sessionId,revokedAt:new Date(now.getTime()+3000),
+        }),
+        /CURRENT_SESSION_NOT_OWNED_OR_REVOKED/,
+      );
+    });
+
     await t.test("concurrent consent grants create one active consent and one audit event", async () => {
       const globalUserId = `it-user-${suffix}` as GlobalUserId;
       await pool.query(
