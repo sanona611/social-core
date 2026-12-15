@@ -27,7 +27,7 @@
     "build": "npm run clean && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsc -p tsconfig.test.json && npm run test:runtime",
-    "test:runtime": "npm run clean:test && tsc -p tsconfig.runtime-test.json && node --test dist-tests/tests/*.js",
+    "test:runtime": "npm run clean:test && tsc -p tsconfig.runtime-test.json && node --test dist-tests/tests/*.test.js",
     "clean:test": "node -e \"import('node:fs').then(fs => fs.rmSync('dist-tests', { recursive: true, force: true }))\"",
     "test:postgres": "npm run clean:test && tsc -p tsconfig.runtime-test.json && node --test dist-tests/tests/postgres.integration.test.js"
   },
