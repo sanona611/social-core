@@ -409,7 +409,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
          JOIN social_sessions s ON s.session_id=r.session_id
          WHERE r.token_hash=$1
          FOR UPDATE OF r,s`,
-        [input.presentedTokenHash],
+        [input.presentedTokenHash,input.now],
       );
       const previous = found.rows[0];
       if (!previous) return { status: "not_found" };
