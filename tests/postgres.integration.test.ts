@@ -199,6 +199,18 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.ok(tokenById.get(oldOne.tokenId));
       assert.ok(tokenById.get(oldTwo.tokenId));
 
+      await persistence.revokeSessionAtomically({
+        appId:appA,appUserId:user,sessionId:current.sessionId,revokedAt:new Date(now.getTime()+2600),
+      });
+      const revokedCurrent = await pool.query(
+        "SELECT revoked_at FROM social_sessions WHERE session_id=$1", [current.sessionId],
+      );
+      assert.ok(revokedCurrent.rows[0].revoked_at);
+      const revokedCurrentToken = await pool.query(
+        "SELECT revoked_at FROM social_refresh_tokens WHERE token_id=$1", [current.tokenId],
+      );
+      assert.ok(revokedCurrentToken.rows[0].revoked_at);
+
       await assert.rejects(
         persistence.revokeOtherSessionsAtomically({
           appId:appA,appUserId:otherUser,exceptSessionId:current.sessionId,revokedAt:new Date(now.getTime()+3000),
