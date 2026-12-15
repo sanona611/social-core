@@ -11,7 +11,7 @@ Game-agnostic, multi-application social platform core.
 - PostgreSQL persistence adapters for app registry, identity linking, consent, and audit.
 - Provider-agnostic external credential verification with app-scoped issuer/audience and nonce validation.
 - Native Google OpenID Connect ID-token verifier using RS256 and Google's rotating JWKS.
-- Telegram Mini App initData verifier using Telegram's HMAC-SHA-256 scheme and auth_date freshness checks.
+- Telegram Mini App initData verifier with HMAC-SHA-256 validation, freshness checks, and atomic replay prevention.
 - Session management with refresh-token rotation and reuse detection.
 
 ## PostgreSQL setup
@@ -101,7 +101,7 @@ The resulting `VerifiedExternalIdentity` is a verified provider identity, not a 
 
 ## Tenant database security
 
-Per-application PostgreSQL row-level security and role provisioning are documented in [Tenant database security](docs/tenant-security.md). Apply migrations 002 and 003 after the initial schema. Provision a distinct restricted LOGIN role for each app. Keep the SocialCore service connection separate and trusted.
+Per-application PostgreSQL row-level security and role provisioning are documented in [Tenant database security](docs/tenant-security.md). Apply migrations 002, 003, and 004 after the initial schema. Provision a distinct restricted LOGIN role for each app. Keep the SocialCore service connection separate and trusted.
 
 ## Important boundaries
 

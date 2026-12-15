@@ -53,7 +53,10 @@ export class TelegramMiniAppVerifier {
   async verifyOnce(initData: string, replayStore: TelegramInitDataReplayStore): Promise<VerifiedTelegramMiniAppData> {
     const verified = this.verify(initData);
     const now = this.now();
-    const expiresAt = new Date(verified.authDate.getTime() + this.maxAuthAge * 1000);
+    const expiresAt = new Date(Math.max(
+      verified.authDate.getTime() + this.maxAuthAge * 1000,
+      now.getTime() + 1_000,
+    ));
     const hash = new URLSearchParams(initData).get("hash");
     if (!hash) throw new TypeError("Telegram initData signature is missing.");
     const digest = createHash("sha256").update(hash, "utf8").digest("hex");
