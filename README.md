@@ -328,3 +328,8 @@ switch (result.status) {
 ## Framework-neutral API error mapping
 
 ApiErrorMapper lets the host explicitly register domain error classes with stable status codes, categories, and safe public messages. It does not infer status from error names or message text. Unknown errors are redacted to a generic 500 response; original messages and stacks are never serialized. The host remains responsible for registering domain errors and translating the result into its HTTP framework. Keep request-guard authentication and permission outcomes explicit.
+
+
+### Default SocialCore error registry
+
+Use `createSocialCoreApiErrorMapper()` to get the built-in explicit mappings for the domain errors currently exported by SocialCore. It maps validation to 400, authentication failures to 401, permission/capability denials to 403, missing resources to 404, and state conflicts to 409. Unknown errors still become a redacted 500 response. Host applications can create a separate `ApiErrorMapper` when they need custom public messages or additional domain error classes.

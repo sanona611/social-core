@@ -51,3 +51,5 @@ export type { RequestAuthenticationInput, RequestAuthorizationPort, RequestGuard
 
 export { ApiErrorMapper } from "./api-errors/api-error-mapper.js";
 export type { ApiErrorCategory, ApiErrorDefinition, MappedApiError, ErrorConstructor } from "./api-errors/api-error-mapper.js";
+
+export { createSocialCoreApiErrorMapper } from "./api-errors/default-social-core-errors.js";
