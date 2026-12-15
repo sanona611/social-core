@@ -1157,6 +1157,20 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
            VALUES($1,$2,$3,$4,$5,$6,$7)`,
           [randomUUID(),input.appId,targetUserId,actionId,input.type==="restrict_messaging"?"messaging":"account",input.now,input.expiresAt]);
       }
+      const eventKey=`moderation.action:${actionId}`;
+      const notificationPayload=JSON.stringify({actionId,type:input.type,reasonCode:input.reasonCode,expiresAt:input.expiresAt?.toISOString()??null});
+      await client.query(
+        `INSERT INTO social_notifications
+         (notification_id,app_id,recipient_id,event_key,notification_type,title,body,payload,created_at)
+         VALUES($1,$2,$3,$4,'moderation.action.created','اقدام مدیریتی','یک اقدام مدیریتی درباره حساب شما ثبت شده است.',$5::jsonb,$6)
+         ON CONFLICT(app_id,recipient_id,event_key) DO NOTHING`,
+        [randomUUID(),input.appId,targetUserId,eventKey,notificationPayload,input.now]);
+      await client.query(
+        `INSERT INTO social_notification_outbox
+         (event_id,app_id,event_key,recipient_id,event_type,payload,created_at,available_at)
+         VALUES($1,$2,$3,$4,'moderation.action.created',$5::jsonb,$6,$6)
+         ON CONFLICT(app_id,event_key) DO NOTHING`,
+        [randomUUID(),input.appId,eventKey,targetUserId,notificationPayload,input.now]);
       await this.appendAuditEventWithClient(client,{id:randomUUID(),appId:input.appId,actor:{type:"admin",id:input.actorId},
         action:"moderation.action_executed",resourceType:"moderation_action",resourceId:actionId,outcome:"success",
         correlationId:actionId,occurredAt:input.now,metadata:{type:input.type,targetUserId,messageId:input.messageId,
