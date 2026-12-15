@@ -4,4 +4,4 @@ export { RequestContextFactory } from "./request-context.js";
 export type { AuthenticatedPrincipal, SocialCoreRequestContext } from "./request-context.js";
 
 export { SocialCoreRequestGuard } from "./request-guard.js";
-export type { RequestAuthenticationInput, RequestAuthorizationPort } from "./request-guard.js";
+export type { RequestAuthenticationInput, RequestAuthorizationPort, RequestGuardResult } from "./request-guard.js";

@@ -18,6 +18,11 @@ export interface RequestAuthorizationPort {
   }): Promise<boolean>;
 }
 
+export type RequestGuardResult =
+  | { readonly status: "unauthenticated" }
+  | { readonly status: "forbidden" }
+  | { readonly status: "authorized"; readonly context: SocialCoreRequestContext };
+
 export class SocialCoreRequestGuard {
   constructor(
     private readonly contexts: Pick<RequestContextFactory, "create">,
@@ -41,11 +46,21 @@ export class SocialCoreRequestGuard {
     });
   }
 
+  /** Returns a distinct outcome so HTTP adapters can map 401 and 403 without guessing. */
+  async authorizeRequest(
+    input: RequestAuthenticationInput & { readonly permission: string },
+  ): Promise<RequestGuardResult> {
+    const context = await this.authenticate(input);
+    if (!context) return { status: "unauthenticated" };
+    if (!(await this.authorize(context, input.permission))) return { status: "forbidden" };
+    return { status: "authorized", context };
+  }
+
+  /** Compatibility helper for callers that only need success or failure. */
   async authenticateAndAuthorize(
     input: RequestAuthenticationInput & { readonly permission: string },
   ): Promise<SocialCoreRequestContext | null> {
-    const context = await this.authenticate(input);
-    if (!context || !(await this.authorize(context, input.permission))) return null;
-    return context;
+    const result = await this.authorizeRequest(input);
+    return result.status === "authorized" ? result.context : null;
   }
 }

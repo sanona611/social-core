@@ -296,20 +296,26 @@ The runtime session manager can list a user's active sessions within one app and
 
 ## Framework-neutral request guard
 
-The runtime exposes `requestGuard` for HTTP adapters without depending on Express, Fastify, or NestJS. Pass the app ID selected by trusted server routing and the raw Authorization header; the guard accepts a Bearer token, resolves a principal through access-token authentication, and can enforce an app-scoped permission in one call:
+The runtime exposes `requestGuard` for HTTP adapters without depending on Express, Fastify, or NestJS. Pass the app ID selected by trusted server routing and the raw Authorization header. Use `authorizeRequest` when the adapter needs an unambiguous distinction between authentication and permission failures:
 
 ```ts
-const context = await social.requestGuard.authenticateAndAuthorize({
+const result = await social.requestGuard.authorizeRequest({
   appId: routedAppId, // trusted host routing/configuration
   authorizationHeader: request.headers.authorization,
   permission: "reports.review",
 });
-if (!context) {
-  // Respond with 401 for missing/invalid authentication or 403 for denied permission,
-  // if the host needs that distinction, call authenticate() then authorize() separately.
-  return;
+
+switch (result.status) {
+  case "unauthenticated":
+    return reply.code(401).send({ error: "unauthenticated" });
+  case "forbidden":
+    return reply.code(403).send({ error: "forbidden" });
+  case "authorized": {
+    const { appId, appUserId, sessionId } = result.context.principal;
+    // Use only this verified principal for domain service inputs.
+    break;
+  }
 }
-const { appId, appUserId, sessionId } = context.principal;
 ```
 
-The guard never accepts actor IDs from the request. Use the returned principal for domain service inputs. Keep resource ownership checks in the domain operation. The host HTTP adapter remains responsible for status codes, header normalization, rate limiting, CSRF policy where applicable, and attaching context to its own request object.
+The guard never accepts actor IDs from the request. Use the returned principal for domain service inputs. Keep resource ownership checks in the domain operation. The compatibility helper `authenticateAndAuthorize` still returns a context or `null` when callers do not need to distinguish 401 from 403. The host HTTP adapter remains responsible for status codes, header normalization, rate limiting, CSRF policy where applicable, and attaching context to its own request object.

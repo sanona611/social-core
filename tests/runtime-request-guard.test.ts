@@ -45,14 +45,14 @@ test("request guard rejects missing, malformed, and non-bearer headers", async (
 test("request guard authorizes only the principal embedded in trusted context", async () => {
   let received: unknown;
   const guard = new SocialCoreRequestGuard(
-    { create: async () => context },
+    { create: async (input) => { void input; return context; } },
     { authorize: async (input: Parameters<RequestAuthorizationPort["authorize"]>[0]) => { received = input; return true; } },
   );
-  assert.equal(await guard.authenticateAndAuthorize({
+  assert.deepEqual(await guard.authorizeRequest({
     appId: "trusted-app" as AppId,
     authorizationHeader: "Bearer abc123",
     permission: "reports.review",
-  }), context);
+  }), { status: "authorized", context });
   assert.deepEqual(received, {
     appId: "trusted-app",
     appUserId: "trusted-user",
@@ -60,7 +60,29 @@ test("request guard authorizes only the principal embedded in trusted context", 
   });
 });
 
-test("request guard fails closed when permission is denied", async () => {
+test("request guard distinguishes unauthenticated from forbidden requests", async () => {
+  const unauthenticated = new SocialCoreRequestGuard(
+    { create: async () => null },
+    { authorize: async () => true },
+  );
+  assert.deepEqual(await unauthenticated.authorizeRequest({
+    appId: "trusted-app" as AppId,
+    authorizationHeader: "Bearer abc123",
+    permission: "reports.review",
+  }), { status: "unauthenticated" });
+
+  const forbidden = new SocialCoreRequestGuard(
+    { create: async () => context },
+    { authorize: async () => false },
+  );
+  assert.deepEqual(await forbidden.authorizeRequest({
+    appId: "trusted-app" as AppId,
+    authorizationHeader: "Bearer abc123",
+    permission: "reports.review",
+  }), { status: "forbidden" });
+});
+
+test("compatibility helper returns null when permission is denied", async () => {
   const guard = new SocialCoreRequestGuard(
     { create: async () => context },
     { authorize: async () => false },
