@@ -21,7 +21,7 @@ import type { ConversationRecord, ConversationListItem, MessageRecord, MessagePa
 import type { NotificationPort, NotificationRecord, NotificationPreference, NotificationPage, NotificationOutboxEvent, ConversationReadState } from "../notifications/notifications.types.js";
 import { NotificationNotFoundError } from "../notifications/notifications.types.js";
 import { MessagingConflictError, MessagingNotFoundError, MessagingPermissionError } from "../messaging/messaging.types.js";
-import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence } from "../moderation/moderation.types.js";
+import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence, ModerationAction, ModerationActionType } from "../moderation/moderation.types.js";
 import { ModerationPermissionError } from "../moderation/moderation.types.js";
 
 
@@ -45,7 +45,7 @@ interface ConversationRow extends QueryResultRow {
 }
 interface MessageRow extends QueryResultRow {
   message_id: string; message_sequence: string; app_id: string; conversation_id: string;
-  sender_id: string; client_message_id: string; body: string; created_at: Date;
+  sender_id: string; client_message_id: string; body: string; created_at: Date; moderation_removed_at?: Date | null;
 }
 interface ProfileRow extends QueryResultRow {
   app_id: string; app_user_id: string; username: string | null; display_name: string;
@@ -73,7 +73,7 @@ function mapMessage(row: MessageRow): MessageRecord {
   return { messageId: row.message_id, messageSequence: String(row.message_sequence),
     appId: row.app_id as AppId, conversationId: row.conversation_id,
     senderId: row.sender_id as AppUserId, clientMessageId: row.client_message_id,
-    body: row.body, createdAt: row.created_at };
+    body: row.moderation_removed_at ? "[پیام حذف شده]" : row.body, createdAt: row.created_at };
 }
 function mapApp(row: AppRow): AppRegistration {
   return { appId: row.app_id as AppId, slug: row.slug, displayName: row.display_name,
@@ -507,7 +507,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
 
 
 
-  private async assertMessagingAllowed(client: PoolClient, appId: AppId, first: AppUserId, second: AppUserId): Promise<void> {
+  private async assertMessagingAllowed(client: PoolClient, appId: AppId, first: AppUserId, second: AppUserId, now: Date): Promise<void> {
     const accounts = await client.query(
       "SELECT app_user_id FROM social_app_accounts WHERE app_id=$1 AND app_user_id=ANY($2::varchar[]) ORDER BY app_user_id FOR UPDATE",
       [appId,[first,second]],
@@ -552,7 +552,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     if (input.participantOneId === input.participantTwoId) throw new MessagingPermissionError("A user cannot open a conversation with themselves.");
     return inTransaction(this.pool, async (client) => {
       await this.lockFriendshipPair(client,input.appId,input.participantOneId,input.participantTwoId);
-      await this.assertMessagingAllowed(client,input.appId,input.participantOneId,input.participantTwoId);
+      await this.assertMessagingAllowed(client,input.appId,input.participantOneId,input.participantTwoId,input.now);
       const row = await this.ensureConversation(client,{
         appId:input.appId,first:input.participantOneId,second:input.participantTwoId,
         conversationId:input.conversationId,now:input.now,
@@ -584,7 +584,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         return mapMessage(previous);
       }
 
-      await this.assertMessagingAllowed(client,input.appId,input.senderId,input.recipientId);
+      await this.assertMessagingAllowed(client,input.appId,input.senderId,input.recipientId,input.now);
       const conversation = await this.ensureConversation(client,{
         appId:input.appId,first:input.senderId,second:input.recipientId,
         conversationId:input.messageId + "-conversation",now:input.now,
@@ -1093,6 +1093,96 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     return result.rowCount === 1;
   }
 
+
+  private mapModerationAction(row: QueryResultRow): ModerationAction {
+    return {actionId:row.action_id,appId:row.app_id as AppId,actorId:row.actor_id as AppUserId,
+      targetUserId:row.target_user_id as AppUserId|null,messageId:row.message_id,type:row.action_type as ModerationActionType,
+      reasonCode:row.reason_code,note:row.note,createdAt:row.created_at,expiresAt:row.expires_at,revokedAt:row.revoked_at};
+  }
+
+  async executeAction(input: {appId:AppId;actorId:AppUserId;targetUserId:AppUserId|null;messageId:string|null;
+    type:ModerationActionType;reasonCode:string;note:string;expiresAt:Date|null;now:Date}): Promise<ModerationAction> {
+    return inTransaction(this.pool,async client=>{
+      const permission=await client.query(
+        `SELECT 1 FROM social_user_roles ur JOIN social_role_permissions rp ON rp.app_id=ur.app_id AND rp.role_id=ur.role_id
+         WHERE ur.app_id=$1 AND ur.app_user_id=$2 AND rp.permission='moderation.actions.execute' LIMIT 1`,[input.appId,input.actorId]);
+      if(!permission.rowCount) throw new ModerationPermissionError();
+      let targetUserId=input.targetUserId;
+      if(input.messageId){
+        const message=await client.query("SELECT sender_id,moderation_removed_at FROM social_messages WHERE app_id=$1 AND message_id=$2 FOR UPDATE",[input.appId,input.messageId]);
+        if(!message.rows[0]) throw new MessagingNotFoundError("Message was not found in this application.");
+        if(message.rows[0].moderation_removed_at) throw new Error("MODERATION_MESSAGE_ALREADY_REMOVED");
+        targetUserId=message.rows[0].sender_id as AppUserId;
+      }
+      if(!targetUserId) throw new Error("MODERATION_TARGET_REQUIRED");
+      const actionId=randomUUID();
+      const inserted=await client.query(
+        `INSERT INTO social_moderation_actions
+         (action_id,app_id,actor_id,target_user_id,message_id,action_type,reason_code,note,created_at,expires_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+        [actionId,input.appId,input.actorId,input.messageId?null:targetUserId,input.messageId,input.type,input.reasonCode,input.note,input.now,input.expiresAt]);
+      if(input.type==="remove_message"){
+        await client.query("UPDATE social_messages SET moderation_removed_at=$3,moderation_removed_by=$4,moderation_action_id=$5 WHERE app_id=$1 AND message_id=$2 AND moderation_removed_at IS NULL",
+          [input.appId,input.messageId,input.now,input.actorId,actionId]);
+      } else if(["restrict_messaging","suspend_account","ban_account"].includes(input.type)){
+        await client.query(
+          `INSERT INTO social_moderation_restrictions(restriction_id,app_id,target_user_id,action_id,restriction_type,starts_at,expires_at)
+           VALUES($1,$2,$3,$4,$5,$6,$7)`,
+          [randomUUID(),input.appId,targetUserId,actionId,input.type==="restrict_messaging"?"messaging":"account",input.now,input.expiresAt]);
+      }
+      await this.appendAuditEventWithClient(client,{id:randomUUID(),appId:input.appId,actor:{type:"admin",id:input.actorId},
+        action:"moderation.action_executed",resourceType:"moderation_action",resourceId:actionId,outcome:"success",
+        correlationId:actionId,occurredAt:input.now,metadata:{type:input.type,targetUserId,messageId:input.messageId,
+          reasonCode:input.reasonCode,expiresAt:input.expiresAt?.toISOString()??null}});
+      return this.mapModerationAction(inserted.rows[0]);
+    });
+  }
+
+  async revokeAction(input:{appId:AppId;actorId:AppUserId;actionId:string;reasonCode:string;now:Date}):Promise<boolean>{
+    return inTransaction(this.pool,async client=>{
+      const permission=await client.query(
+        `SELECT 1 FROM social_user_roles ur JOIN social_role_permissions rp ON rp.app_id=ur.app_id AND rp.role_id=ur.role_id
+         WHERE ur.app_id=$1 AND ur.app_user_id=$2 AND rp.permission='moderation.actions.execute' LIMIT 1`,[input.appId,input.actorId]);
+      if(!permission.rowCount) throw new ModerationPermissionError();
+      const current=await client.query("SELECT * FROM social_moderation_actions WHERE app_id=$1 AND action_id=$2 FOR UPDATE",[input.appId,input.actionId]);
+      const row=current.rows[0];
+      if(!row) throw new MessagingNotFoundError("Moderation action was not found.");
+      if(row.revoked_at) return false;
+      if(row.action_type==="remove_message") throw new Error("MODERATION_MESSAGE_REMOVAL_IS_NOT_REVERSIBLE");
+      const changed=await client.query(
+        "UPDATE social_moderation_actions SET revoked_at=$3,revoked_by=$4,revoke_reason_code=$5 WHERE app_id=$1 AND action_id=$2 AND revoked_at IS NULL RETURNING action_id",
+        [input.appId,input.actionId,input.now,input.actorId,input.reasonCode]);
+      await client.query("UPDATE social_moderation_restrictions SET revoked_at=$3 WHERE app_id=$1 AND action_id=$2 AND revoked_at IS NULL",
+        [input.appId,input.actionId,input.now]);
+      if(changed.rowCount) await this.appendAuditEventWithClient(client,{id:randomUUID(),appId:input.appId,
+        actor:{type:"admin",id:input.actorId},action:"moderation.action_revoked",resourceType:"moderation_action",
+        resourceId:input.actionId,outcome:"success",correlationId:input.actionId,occurredAt:input.now,metadata:{reasonCode:input.reasonCode}});
+      return changed.rowCount===1;
+    });
+  }
+
+  async listActions(input:{appId:AppId;targetUserId:AppUserId;limit:number;offset:number}):Promise<readonly ModerationAction[]>{
+    const result=await this.pool.query("SELECT * FROM social_moderation_actions WHERE app_id=$1 AND target_user_id=$2 ORDER BY created_at DESC,action_id LIMIT $3 OFFSET $4",
+      [input.appId,input.targetUserId,input.limit,input.offset]);
+    return result.rows.map(row=>this.mapModerationAction(row));
+  }
+
+  async expireRestrictions(input:{now:Date;limit:number}):Promise<number>{
+    return inTransaction(this.pool,async client=>{
+      const expired=await client.query(
+        `WITH candidates AS (
+           SELECT restriction_id,app_id,action_id,target_user_id FROM social_moderation_restrictions
+           WHERE expired_at IS NULL AND revoked_at IS NULL AND expires_at IS NOT NULL AND expires_at<=$1
+           ORDER BY expires_at FOR UPDATE SKIP LOCKED LIMIT $2
+         )
+         UPDATE social_moderation_restrictions r SET expired_at=$1 FROM candidates c
+         WHERE r.restriction_id=c.restriction_id RETURNING r.app_id,r.action_id,r.target_user_id`,[input.now,input.limit]);
+      for(const row of expired.rows) await this.appendAuditEventWithClient(client,{id:randomUUID(),appId:row.app_id as AppId,
+        actor:{type:"system",id:"moderation-expiry-worker"},action:"moderation.restriction_expired",resourceType:"moderation_action",
+        resourceId:row.action_id,outcome:"success",correlationId:row.action_id,occurredAt:input.now,metadata:{targetUserId:row.target_user_id}});
+      return expired.rowCount??0;
+    });
+  }
 
   private mapModerationReport(row: QueryResultRow): ModerationReport {
     return {

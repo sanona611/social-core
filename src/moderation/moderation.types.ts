@@ -11,7 +11,23 @@ export interface ModerationReport {
   readonly createdAt: Date; readonly updatedAt: Date; readonly reviewedAt: Date | null;
 }
 export interface ModerationEvidence { readonly reportId: string; readonly message: { readonly messageId: string; readonly conversationId: string; readonly senderId: AppUserId; readonly body: string; readonly createdAt: Date }; readonly context: readonly { readonly messageId: string; readonly senderId: AppUserId; readonly body: string; readonly createdAt: Date }[]; }
-export interface ModerationPort {
+
+export type ModerationActionType = "warn" | "remove_message" | "restrict_messaging" | "suspend_account" | "ban_account";
+export interface ModerationAction {
+  readonly actionId: string; readonly appId: AppId; readonly actorId: AppUserId;
+  readonly targetUserId: AppUserId | null; readonly messageId: string | null;
+  readonly type: ModerationActionType; readonly reasonCode: string; readonly note: string;
+  readonly createdAt: Date; readonly expiresAt: Date | null; readonly revokedAt: Date | null;
+}
+export interface ModerationActionPort {
+  executeAction(input: { appId: AppId; actorId: AppUserId; targetUserId: AppUserId | null; messageId: string | null;
+    type: ModerationActionType; reasonCode: string; note: string; expiresAt: Date | null; now: Date }): Promise<ModerationAction>;
+  revokeAction(input: { appId: AppId; actorId: AppUserId; actionId: string; reasonCode: string; now: Date }): Promise<boolean>;
+  listActions(input: { appId: AppId; targetUserId: AppUserId; limit: number; offset: number }): Promise<readonly ModerationAction[]>;
+  expireRestrictions(input: { now: Date; limit: number }): Promise<number>;
+}
+
+export interface ModerationPort extends ModerationActionPort {
   createReport(input: { appId: AppId; reporterId: AppUserId; targetUserId: AppUserId | null; messageId: string | null; reason: ModerationReportReason; description: string; now: Date }): Promise<ModerationReport>;
   listOwnReports(input: { appId: AppId; reporterId: AppUserId; limit: number; offset: number }): Promise<readonly ModerationReport[]>;
   listQueue(input: { appId: AppId; reviewerId: AppUserId; status: "open" | "reviewing"; limit: number; offset: number }): Promise<readonly ModerationReport[]>;

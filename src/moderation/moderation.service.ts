@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AppId, AppUserId } from "../identity/identity.types.js";
 import type { AuthorizationService } from "../authorization/authorization.service.js";
-import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationEvidence } from "./moderation.types.js";
+import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationEvidence, ModerationAction, ModerationActionType } from "./moderation.types.js";
 import { InvalidModerationInputError, ModerationPermissionError } from "./moderation.types.js";
 
 export interface ModerationServiceOptions { readonly now?: () => Date; readonly maxPageSize?: number; }
@@ -45,6 +45,37 @@ export class ModerationService {
     if (input.status !== "reviewing" && !input.resolutionCode) throw new InvalidModerationInputError("A resolutionCode is required when closing a report.");
     return this.port.reviewReport({ ...input, resolutionCode:input.resolutionCode ?? null,
       resolutionNote:input.resolutionNote?.trim() ?? null, now:this.now() });
+  }
+
+  async act(input: { appId: AppId; actorId: AppUserId; targetUserId?: AppUserId | null; messageId?: string | null;
+    type: ModerationActionType; reasonCode: string; note?: string; expiresAt?: Date | null }): Promise<ModerationAction> {
+    const targetUserId = input.targetUserId ?? null, messageId = input.messageId ?? null;
+    const userAction = ["warn","restrict_messaging","suspend_account","ban_account"].includes(input.type);
+    const messageAction = input.type === "remove_message";
+    const expiresAt = input.expiresAt ?? null;
+    if (!input.appId || !input.actorId || !["warn","remove_message","restrict_messaging","suspend_account","ban_account"].includes(input.type) ||
+      (userAction && (!targetUserId || messageId !== null)) || (messageAction && (!messageId || targetUserId !== null)) ||
+      !/^[a-z][a-z0-9_.-]{1,31}$/.test(input.reasonCode) ||
+      (input.note !== undefined && (typeof input.note !== "string" || input.note.length > 500)) ||
+      (["restrict_messaging","suspend_account"].includes(input.type) && (!expiresAt || !Number.isFinite(expiresAt.getTime()) || expiresAt <= this.now())) ||
+      (["warn","remove_message","ban_account"].includes(input.type) && expiresAt !== null)) {
+      throw new InvalidModerationInputError("Invalid moderation action input.");
+    }
+    if (!await this.authorization.authorize({appId:input.appId,appUserId:input.actorId,permission:"moderation.actions.execute"})) throw new ModerationPermissionError();
+    return this.port.executeAction({appId:input.appId,actorId:input.actorId,targetUserId,messageId,type:input.type,
+      reasonCode:input.reasonCode,note:input.note?.trim() ?? "",expiresAt,now:this.now()});
+  }
+  async revokeAction(input: { appId: AppId; actorId: AppUserId; actionId: string; reasonCode: string }): Promise<boolean> {
+    if (!input.appId || !input.actorId || !input.actionId?.trim() || !/^[a-z][a-z0-9_.-]{1,31}$/.test(input.reasonCode))
+      throw new InvalidModerationInputError("Invalid moderation action reversal.");
+    if (!await this.authorization.authorize({appId:input.appId,appUserId:input.actorId,permission:"moderation.actions.execute"})) throw new ModerationPermissionError();
+    return this.port.revokeAction({...input,now:this.now()});
+  }
+  async actions(input: { appId: AppId; actorId: AppUserId; targetUserId: AppUserId; limit?: number; offset?: number }): Promise<readonly ModerationAction[]> {
+    this.validatePage(input.appId,input.actorId,input.limit,input.offset);
+    if (!input.targetUserId) throw new InvalidModerationInputError("A target account is required.");
+    if (!await this.authorization.authorize({appId:input.appId,appUserId:input.actorId,permission:"moderation.actions.execute"})) throw new ModerationPermissionError();
+    return this.port.listActions({appId:input.appId,targetUserId:input.targetUserId,limit:input.limit??50,offset:input.offset??0});
   }
   private validatePage(appId: AppId, userId: AppUserId, limit?: number, offset?: number): void {
     if (!appId || !userId || (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > this.maxPageSize)) ||

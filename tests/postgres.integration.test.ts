@@ -432,6 +432,36 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal(audit.rows.length, 1);
     });
 
+
+    await t.test("moderation actions are app-scoped, audited, reversible, and enforce messaging restrictions", async () => {
+      const target = `moderation-action-target-${suffix}` as AppUserId;
+      const friend = `moderation-action-friend-${suffix}` as AppUserId;
+      const reviewer = `moderation-action-reviewer-${suffix}` as AppUserId;
+      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($1,$4)",[appA,target,friend,reviewer]);
+      const roleId=`moderation-action-role-${suffix}`;
+      await persistence.defineRoleAtomically({appId:appA,roleId,name:"Action executor",permissions:["moderation.actions.execute"],createdAt:now});
+      await persistence.assignRoleAtomically({appId:appA,appUserId:reviewer,roleId,assignedAt:now,assignedBy:"integration-test"});
+      const request=await persistence.sendFriendRequest({appId:appA,requesterId:target,addresseeId:friend,now});
+      await persistence.respondToFriendRequest({appId:appA,requestId:request.requestId,actorId:friend,accept:true,now});
+      const restriction=await persistence.executeAction({appId:appA,actorId:reviewer,targetUserId:target,messageId:null,
+        type:"restrict_messaging",reasonCode:"spam_repeat",note:"temporary restriction",
+        expiresAt:new Date(now.getTime()+60_000),now});
+      await assert.rejects(persistence.sendMessage({appId:appA,senderId:target,recipientId:friend,messageId:`restricted-msg-${suffix}`,
+        clientMessageId:`restricted-client-${suffix}`,body:"blocked",now}));
+      assert.equal((await persistence.listActions({appId:appA,targetUserId:target,limit:10,offset:0}))[0]?.actionId,restriction.actionId);
+      assert.equal(await persistence.revokeAction({appId:appA,actorId:reviewer,actionId:restriction.actionId,reasonCode:"appeal_accepted",now}),true);
+      assert.equal(await persistence.revokeAction({appId:appA,actorId:reviewer,actionId:restriction.actionId,reasonCode:"appeal_accepted",now}),false);
+      const message=await persistence.sendMessage({appId:appA,senderId:target,recipientId:friend,messageId:`after-revoke-${suffix}`,
+        clientMessageId:`after-revoke-client-${suffix}`,body:"allowed after reversal",now:new Date(now.getTime()+1)});
+      const removal=await persistence.executeAction({appId:appA,actorId:reviewer,targetUserId:null,messageId:message.messageId,
+        type:"remove_message",reasonCode:"policy_violation",note:"removed from user view",expiresAt:null,now:new Date(now.getTime()+2)});
+      const page=await persistence.listMessages({appId:appA,conversationId:message.conversationId,actorId:target,beforeSequence:null,limit:10});
+      assert.equal(page.messages.find(item=>item.messageId===message.messageId)?.body,"[پیام حذف شده]");
+      assert.equal((await pool.query("SELECT moderation_removed_at FROM social_messages WHERE app_id=$1 AND message_id=$2",[appA,message.messageId])).rows[0].moderation_removed_at instanceof Date,true);
+      assert.equal((await pool.query("SELECT action FROM social_audit_events WHERE app_id=$1 AND resource_id=$2",[appA,removal.actionId])).rows[0].action,"moderation.action_executed");
+      assert.deepEqual(await persistence.listActions({appId:appB,targetUserId:target,limit:10,offset:0}),[]);
+    });
+
     await t.test("authorization changes and hash-chain audit records commit atomically", async () => {
       const appUserId = `it-authz-user-${suffix}` as AppUserId;
       await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)", [appB, appUserId]);

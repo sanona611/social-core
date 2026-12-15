@@ -12,7 +12,10 @@ function fixture(allowed=true) {
   async createReport(input){calls.push("create");return {...input,reportId:"r1",status:"open",reviewerId:null,resolutionCode:null,resolutionNote:null,createdAt:input.now,updatedAt:input.now,reviewedAt:null};},
   async listOwnReports(){calls.push("own");return [];}, async listQueue(){calls.push("queue");return [];},
   async getEvidence(){calls.push("evidence");return null;},
-  async reviewReport(input){calls.push("review");return {...input,reporterId:reporter,targetUserId:null,messageId:"m1",reason:"spam",description:"",status:input.status,createdAt:now,updatedAt:input.now,reviewedAt:input.now};}
+  async reviewReport(input){calls.push("review");return {...input,reporterId:reporter,targetUserId:null,messageId:"m1",reason:"spam",description:"",status:input.status,createdAt:now,updatedAt:input.now,reviewedAt:input.now};},
+  async executeAction(input){calls.push("act");return {...input,actionId:"a1",createdAt:input.now,revokedAt:null};},
+  async revokeAction(){calls.push("revoke");return true;}, async listActions(){calls.push("actions");return [];},
+  async expireRestrictions(){calls.push("expire");return 0;}
  };
  const auth={authorize:async()=>allowed} as unknown as AuthorizationService;
  return {service:new ModerationService(port,auth,{now:()=>now}),calls};
@@ -26,4 +29,16 @@ test("moderation rejects ambiguous targets and unauthorized review",async()=>{
  const {service}=fixture(false);
  await assert.rejects(service.report({appId,reporterId:reporter,reason:"spam"}),InvalidModerationInputError);
  await assert.rejects(service.queue({appId,reviewerId:moderator}),ModerationPermissionError);
+});
+
+test("moderation actions require a separate permission and enforce action-specific targets and durations",async()=>{
+ const {service,calls}=fixture();
+ const action=await service.act({appId,actorId:moderator,targetUserId:reporter,type:"restrict_messaging",reasonCode:"repeat_spam",expiresAt:new Date("2026-01-02T00:00:00Z")});
+ assert.equal(action.actionId,"a1"); assert.deepEqual(calls,["act"]);
+ await assert.rejects(service.act({appId,actorId:moderator,targetUserId:reporter,type:"ban_account",reasonCode:"abuse",expiresAt:new Date("2026-01-02T00:00:00Z")}),InvalidModerationInputError);
+ await assert.rejects(service.act({appId,actorId:moderator,targetUserId:reporter,type:"suspend_account",reasonCode:"abuse"}),InvalidModerationInputError);
+});
+test("moderation actions deny users without execute permission",async()=>{
+ const {service}=fixture(false);
+ await assert.rejects(service.act({appId,actorId:moderator,targetUserId:reporter,type:"warn",reasonCode:"warning"}),ModerationPermissionError);
 });
