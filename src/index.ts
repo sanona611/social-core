@@ -59,3 +59,6 @@ export type { SocialCoreApiExecution } from "./api-errors/guarded-api-execution.
 
 export { RateLimitService, InvalidRateLimitInputError } from "./rate-limit/index.js";
 export type { TokenBucketPolicy, ConsumeRateLimitInput, RateLimitDecision, RateLimitPersistence } from "./rate-limit/index.js";
+
+export { SocialCoreMaintenance } from "./runtime/maintenance.js";
+export type { MaintenanceBatchOptions, MaintenanceBatchResult } from "./runtime/maintenance.js";

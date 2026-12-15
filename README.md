@@ -411,3 +411,18 @@ if (!decision.allowed) {
 ```
 
 The token bucket allows a burst up to `capacity`, then replenishes at `refillPerSecond`. A denied attempt does not consume tokens. Policies with the same app and key must use consistent capacity/refill settings across all application instances. The host HTTP adapter remains responsible for choosing the correct policy, deriving trusted subjects, setting response headers, and deciding whether to rate-limit before or after authentication. Never use client-supplied app IDs or user IDs as rate-limit scope. The trusted maintenance adapter exposes `rateLimitPersistence.prune({ olderThan, limit })`; run it periodically to remove stale buckets in bounded batches.
+
+
+## Background maintenance
+
+The runtime exposes a trusted maintenance facade for bounded cleanup batches. Run it from a server-side scheduler or worker, never from tenant-facing requests. Presence leases are pruned against the current clock; rate-limit buckets are pruned only when older than the retention cutoff you explicitly provide. Both operations support bounded batches and use PostgreSQL row locking with `SKIP LOCKED`, so multiple workers can run concurrently.
+
+```ts
+const presenceRows = await socialCore.maintenance.prunePresence({ limit: 1000 });
+const rateLimitRows = await socialCore.maintenance.pruneRateLimits({
+  olderThan: new Date(Date.now() - 24 * 60 * 60 * 1000),
+  limit: 1000,
+});
+```
+
+Keep retention policy under host-application control. Cleanup does not delete user content, audit events, moderation evidence, or account records.

@@ -5,3 +5,6 @@ export type { AuthenticatedPrincipal, SocialCoreRequestContext } from "./request
 
 export { SocialCoreRequestGuard } from "./request-guard.js";
 export type { RequestAuthenticationInput, RequestAuthorizationPort, RequestGuardResult, AuthorizedRequestExecution } from "./request-guard.js";
+
+export { SocialCoreMaintenance } from "./maintenance.js";
+export type { MaintenanceBatchOptions, MaintenanceBatchResult } from "./maintenance.js";
