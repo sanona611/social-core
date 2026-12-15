@@ -168,12 +168,18 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       const current = await create(appA,user,"current");
       const oldOne = await create(appA,user,"old-one");
       const oldTwo = await create(appA,user,"old-two");
+      const consumedOnly = await create(appA,user,"consumed-only");
+      await pool.query(
+        "UPDATE social_refresh_tokens SET consumed_at=$2 WHERE token_id=$1",
+        [consumedOnly.tokenId,now],
+      );
       await create(appA,otherUser,"other-user");
       await create(appB,user,"other-app");
 
       const listed = await persistence.listActiveSessions({appId:appA,appUserId:user,now});
       assert.deepEqual(new Set(listed.map(item=>item.sessionId)),new Set([current.sessionId,oldOne.sessionId,oldTwo.sessionId]));
       assert.equal(listed.length,3);
+      assert.ok(!listed.some(item=>item.sessionId===consumedOnly.sessionId));
 
       assert.equal(await persistence.revokeOtherSessionsAtomically({
         appId:appA,appUserId:user,exceptSessionId:current.sessionId,revokedAt:new Date(now.getTime()+1000),

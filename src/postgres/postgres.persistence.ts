@@ -458,7 +458,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
        FROM social_sessions s
        JOIN social_refresh_tokens r ON r.session_id=s.session_id
        WHERE s.app_id=$1 AND s.app_user_id=$2 AND s.revoked_at IS NULL
-         AND s.access_expires_at>$3 AND r.revoked_at IS NULL AND r.expires_at>$3
+         AND s.access_expires_at>$3 AND r.revoked_at IS NULL AND r.consumed_at IS NULL AND r.expires_at>$3
        GROUP BY s.session_id, s.created_at, s.access_expires_at
        ORDER BY s.created_at DESC, s.session_id`,
       [input.appId,input.appUserId,input.now],
