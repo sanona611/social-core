@@ -34,6 +34,7 @@ interface RefreshTokenRow extends QueryResultRow {
   id: string; session_id: string; family_id: string; expires_at: Date;
   consumed_at: Date | null; revoked_at: Date | null; app_id: string; app_user_id: string;
   session_revoked_at: Date | null;
+  account_restricted?: boolean;
 }
 interface FriendshipRow extends QueryResultRow {
   request_id: string; app_id: string; requester_id: string; addressee_id: string; status: FriendshipStatus;
@@ -397,7 +398,13 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     return inTransaction(this.pool, async (client) => {
       const found = await client.query<RefreshTokenRow>(
         `SELECT r.token_id AS id,r.session_id,r.family_id,r.expires_at,r.consumed_at,r.revoked_at,
-                s.app_id,s.app_user_id,s.revoked_at AS session_revoked_at
+                s.app_id,s.app_user_id,s.revoked_at AS session_revoked_at,
+                EXISTS (
+                  SELECT 1 FROM social_moderation_restrictions mr
+                  WHERE mr.app_id=s.app_id AND mr.target_user_id=s.app_user_id AND mr.restriction_type='account'
+                    AND mr.revoked_at IS NULL AND mr.expired_at IS NULL
+                    AND (mr.expires_at IS NULL OR mr.expires_at>$2)
+                ) AS account_restricted
          FROM social_refresh_tokens r
          JOIN social_sessions s ON s.session_id=r.session_id
          WHERE r.token_hash=$1
@@ -417,7 +424,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         );
         return { status: "reuse_detected" };
       }
-      if (previous.revoked_at || previous.session_revoked_at) return { status: "revoked" };
+      if (previous.revoked_at || previous.session_revoked_at || previous.account_restricted) return { status: "revoked" };
       if (previous.expires_at.getTime() <= input.now.getTime()) return { status: "expired" };
 
       const next = input.nextRefreshToken;
