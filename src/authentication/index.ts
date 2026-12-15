@@ -1,4 +1,6 @@
 export { InvalidRefreshTokenError, InvalidSessionRequestError, RefreshTokenReuseError, SessionManagerService } from "./session-manager.service.js";
+export { AuthenticationService } from "./authentication.service.js";
+export type { AppUserIdGenerator, AuthenticationResult } from "./authentication.service.js";
 export { CredentialVerificationService } from "./credential-verification.service.js";
 export { GoogleIdTokenVerifier } from "./google-id-token-verifier.js";
 export { TelegramMiniAppVerifier, TelegramInitDataReplayError } from "./telegram-mini-app-verifier.js";

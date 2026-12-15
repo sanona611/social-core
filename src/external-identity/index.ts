@@ -1,7 +1,18 @@
 import type { AppId, AppUserId, IdentityId, IdentityProvider, VerifiedExternalIdentity, ExternalIdentityRecord } from "../identity/identity.types.js";
 
+export interface ResolveOrCreateAccountResult {
+  readonly appUserId: AppUserId;
+  readonly created: boolean;
+}
+export interface ResolveOrCreateAccountInput {
+  readonly appId: AppId;
+  readonly appUserId: AppUserId;
+  readonly identityId: IdentityId;
+  readonly identity: VerifiedExternalIdentity;
+}
 export interface ExternalIdentityRepository {
   attachAtomically(record: ExternalIdentityRecord): Promise<void>;
+  resolveOrCreateAccountAtomically(input: ResolveOrCreateAccountInput): Promise<ResolveOrCreateAccountResult>;
   findByProviderIdentity(input: { appId: AppId; provider: IdentityProvider; issuer: string; subject: string }): Promise<ExternalIdentityRecord | null>;
   listForAccount(input: { appId: AppId; appUserId: AppUserId }): Promise<readonly ExternalIdentityRecord[]>;
   detachAtomically(input: { appId: AppId; appUserId: AppUserId; identityId: IdentityId }): Promise<boolean>;
@@ -31,6 +42,22 @@ export class ExternalIdentityRegistryService {
       throw error;
     }
     return record;
+  }
+  async resolveOrCreateAccount(input: { appId: AppId; identity: VerifiedExternalIdentity; appUserId: AppUserId }): Promise<ResolveOrCreateAccountResult> {
+    const v=input.identity;
+    if (!input.appId || !input.appUserId || !v || typeof v.provider!=="string" || !v.provider.trim() || v.provider.length>64 ||
+        typeof v.issuer!=="string" || !v.issuer.trim() || v.issuer.length>512 ||
+        typeof v.subject!=="string" || !v.subject.trim() || v.subject.length>1024 ||
+        !(v.verifiedAt instanceof Date) || !Number.isFinite(v.verifiedAt.getTime())) throw new InvalidExternalIdentityError();
+    try {
+      return await this.repository.resolveOrCreateAccountAtomically({
+        appId:input.appId, appUserId:input.appUserId, identityId:this.ids.generate(), identity:v,
+      });
+    } catch (error) {
+      if (typeof error==="object" && error!==null && "code" in error &&
+          (error as {code?:string}).code==="23505") throw new ExternalIdentityConflictError();
+      throw error;
+    }
   }
   findAccount(input: { appId: AppId; provider: IdentityProvider; issuer: string; subject: string }) {
     return this.repository.findByProviderIdentity(input);

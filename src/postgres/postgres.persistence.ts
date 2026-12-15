@@ -278,6 +278,44 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     });
   }
 
+  async resolveOrCreateAccountAtomically(input: { appId: AppId; appUserId: AppUserId; identityId: IdentityId; identity: import("../identity/identity.types.js").VerifiedExternalIdentity }): Promise<{ appUserId: AppUserId; created: boolean }> {
+    const identity=input.identity;
+    const findExisting=async () => {
+      const existing=await this.pool.query(
+        "SELECT app_user_id FROM social_external_identities WHERE app_id=$1 AND provider=$2 AND issuer=$3 AND subject=$4",
+        [input.appId,identity.provider,identity.issuer,identity.subject],
+      );
+      return existing.rows[0] ? existing.rows[0].app_user_id as AppUserId : null;
+    };
+    const known=await findExisting();
+    if (known) return {appUserId:known,created:false};
+    try {
+      return await inTransaction(this.pool,async(client)=>{
+        const app=await client.query("SELECT status FROM social_apps WHERE app_id=$1 FOR SHARE",[input.appId]);
+        if (!app.rows[0] || app.rows[0].status!=="active") throw new Error("APPLICATION_NOT_ACTIVE");
+        const existing=await client.query(
+          "SELECT app_user_id FROM social_external_identities WHERE app_id=$1 AND provider=$2 AND issuer=$3 AND subject=$4",
+          [input.appId,identity.provider,identity.issuer,identity.subject],
+        );
+        if (existing.rows[0]) return {appUserId:existing.rows[0].app_user_id as AppUserId,created:false};
+        await client.query("INSERT INTO social_app_accounts(app_id,app_user_id,global_user_id,created_at) VALUES($1,$2,NULL,$3)",
+          [input.appId,input.appUserId,identity.verifiedAt]);
+        await client.query(
+          "INSERT INTO social_external_identities(identity_id,app_id,app_user_id,provider,issuer,subject,verified_at) VALUES($1,$2,$3,$4,$5,$6,$7)",
+          [input.identityId,input.appId,input.appUserId,identity.provider,identity.issuer,identity.subject,identity.verifiedAt],
+        );
+        return {appUserId:input.appUserId,created:true};
+      });
+    } catch(error) {
+      if (typeof error==="object" && error!==null && "constraint" in error &&
+          (error as {constraint?:string}).constraint==="social_external_identities_provider_subject_unique") {
+        const winner=await findExisting();
+        if (winner) return {appUserId:winner,created:false};
+      }
+      throw error;
+    }
+  }
+
   async attachAtomically(record: ExternalIdentityRecord): Promise<void> {
     await this.pool.query(`INSERT INTO social_external_identities (identity_id,app_id,app_user_id,provider,issuer,subject,verified_at) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
       [record.id,record.appId,record.appUserId,record.provider,record.issuer,record.subject,record.verifiedAt]);

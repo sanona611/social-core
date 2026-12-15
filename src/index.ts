@@ -1,6 +1,6 @@
 export type { AppAccount, AppId, AppUserId, ExternalIdentityRecord, GlobalIdentity, GlobalUserId, IdentityId, IdentityProvider, VerifiedExternalIdentity } from "./identity/identity.types.js";
 export { ExternalIdentityConflictError, InvalidExternalIdentityError, ExternalIdentityRegistryService } from "./external-identity/index.js";
-export type { ExternalIdentityIdGenerator, ExternalIdentityRepository } from "./external-identity/index.js";
+export type { ExternalIdentityIdGenerator, ExternalIdentityRepository, ResolveOrCreateAccountInput, ResolveOrCreateAccountResult } from "./external-identity/index.js";
 export type { ConsentDecision, ShareablePermission, SharingConsent } from "./consent/consent.types.js";
 export { AppNotFoundError, AppRegistryConflictError, InvalidAppRegistrationError, AppRegistryService } from "./app-registry/index.js";
 export type { AppRegistration, AppRegistryPort, AppStatus, RegisterAppInput } from "./app-registry/index.js";
@@ -10,8 +10,8 @@ export { ConsentNotFoundError, InvalidConsentRequestError, ConsentEngineService 
 export type { ConsentAuditEvent, ConsentEnginePort, ConsentIdGenerator, GrantConsentInput, RevokeConsentInput } from "./consent/consent-engine.index.js";
 export { AuditService, InvalidAuditEventError, SENSITIVE_AUDIT_METADATA_KEYS } from "./audit/index.js";
 export type { AppendAuditEventInput, AuditActor, AuditActorType, AuditEvent, AuditEventIdGenerator, AuditLogPort, AuditOutcome, AuditValue } from "./audit/index.js";
-export { InvalidRefreshTokenError, InvalidSessionRequestError, RefreshTokenReuseError, SessionManagerService, CredentialVerificationService, CredentialVerificationError, GoogleIdTokenVerifier, TelegramMiniAppVerifier, TelegramInitDataReplayError } from "./authentication/index.js";
-export type { GoogleIdTokenVerifierOptions, TelegramInitDataReplayStore, TelegramMiniAppVerifierOptions, TelegramMiniAppUser, VerifiedTelegramMiniAppData } from "./authentication/index.js";
+export { AuthenticationService, InvalidRefreshTokenError, InvalidSessionRequestError, RefreshTokenReuseError, SessionManagerService, CredentialVerificationService, CredentialVerificationError, GoogleIdTokenVerifier, TelegramMiniAppVerifier, TelegramInitDataReplayError } from "./authentication/index.js";
+export type { AppUserIdGenerator, AuthenticationResult, GoogleIdTokenVerifierOptions, TelegramInitDataReplayStore, TelegramMiniAppVerifierOptions, TelegramMiniAppUser, VerifiedTelegramMiniAppData } from "./authentication/index.js";
 export type {
   AuthenticatedCredential, CreateSessionInput, RefreshRotationResult, RefreshTokenRecord,
   RotateRefreshTokenInput, SessionManagementPort, SessionManagerOptions, SessionRecord, SessionTokenPair,
