@@ -84,6 +84,25 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal(linked?.appUserId,outcomes[0].appUserId);
     });
 
+    await t.test("account, external identity, and initial session are provisioned atomically", async () => {
+      const subject = `atomic-provision-${suffix}`, appUserId = `atomic-user-${suffix}` as AppUserId;
+      const sessionId = randomUUID(), familyId = randomUUID(), tokenId = randomUUID();
+      const identity = { provider: "google" as const, issuer: "https://accounts.google.com", subject, verifiedAt: now };
+      const session = { id: sessionId, appId: appA, appUserId, accessTokenHash: uniqueHash("atomic-access"), createdAt: now, accessExpiresAt: new Date(now.getTime()+900_000), revokedAt: null };
+      const refreshToken = { id: tokenId, sessionId, familyId, tokenHash: uniqueHash("atomic-refresh"), issuedAt: now, expiresAt: new Date(now.getTime()+30*86_400_000), consumedAt: null, replacedByTokenId: null, revokedAt: null };
+      const result = await persistence.provisionAccountAndSessionAtomically({ appId: appA, proposedAppUserId: appUserId, identityId: `atomic-identity-${suffix}` as IdentityId, identity, session: { session, refreshToken } });
+      assert.deepEqual(result, { appUserId, created: true });
+      const stored = await pool.query("SELECT a.app_user_id,i.subject,s.session_id,r.token_id FROM social_app_accounts a JOIN social_external_identities i ON i.app_id=a.app_id AND i.app_user_id=a.app_user_id JOIN social_sessions s ON s.app_id=a.app_id AND s.app_user_id=a.app_user_id JOIN social_refresh_tokens r ON r.session_id=s.session_id WHERE a.app_id=$1 AND a.app_user_id=$2", [appA,appUserId]);
+      assert.equal(stored.rowCount,1); assert.equal(stored.rows[0].subject,subject); assert.equal(stored.rows[0].session_id,sessionId); assert.equal(stored.rows[0].token_id,tokenId);
+      const nextSessionId = randomUUID(), nextUser = `unused-account-${suffix}` as AppUserId;
+      const existingResult = await persistence.provisionAccountAndSessionAtomically({ appId: appA, proposedAppUserId: nextUser, identityId: `unused-identity-${suffix}` as IdentityId, identity, session: { session: { ...session, id: nextSessionId, appUserId: nextUser }, refreshToken: { ...refreshToken, id: randomUUID(), sessionId: nextSessionId, familyId: randomUUID(), tokenHash: uniqueHash("atomic-refresh-second") } } });
+      assert.deepEqual(existingResult,{appUserId,created:false});
+      const rollbackSubject = `atomic-rollback-${suffix}`;
+      await assert.rejects(() => persistence.provisionAccountAndSessionAtomically({ appId: appA, proposedAppUserId: `rollback-user-${suffix}` as AppUserId, identityId: `rollback-identity-${suffix}` as IdentityId, identity: { ...identity, subject: rollbackSubject }, session: { session, refreshToken: { ...refreshToken, id: randomUUID(), tokenHash: uniqueHash("atomic-rollback-refresh") } } }));
+      const rolledBack = await pool.query("SELECT 1 FROM social_external_identities WHERE app_id=$1 AND provider='google' AND issuer=$2 AND subject=$3", [appA,identity.issuer,rollbackSubject]);
+      assert.equal(rolledBack.rowCount,0);
+    });
+
     await t.test("session refresh rotation is atomic and reuse revokes the family", async () => {
       const appUserId = `it-session-user-${suffix}` as AppUserId;
       await pool.query(

@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import type { AppId, AppUserId } from "../identity/identity.types.js";
+import type { AppId, AppUserId, IdentityId, VerifiedExternalIdentity } from "../identity/identity.types.js";
 import type { SessionManagementPort, SessionManagerOptions, SessionTokenPair, SessionRecord, RefreshTokenRecord } from "./session.types.js";
 
 export class InvalidSessionRequestError extends Error {
@@ -55,6 +55,19 @@ export class SessionManagerService {
     };
     await this.persistence.createSessionAtomically({ session, refreshToken: refresh });
     return { sessionId, accessToken, refreshToken, accessExpiresAt, refreshExpiresAt };
+  }
+
+
+  async createSessionForIdentity(input: { readonly appId: AppId; readonly proposedAppUserId: AppUserId; readonly identityId: IdentityId; readonly identity: VerifiedExternalIdentity }): Promise<{ readonly appUserId: AppUserId; readonly accountCreated: boolean; readonly session: SessionTokenPair }> {
+    if (!input.appId || !input.proposedAppUserId || !input.identityId) throw new InvalidSessionRequestError("appId, proposedAppUserId, and identityId are required.");
+    const provision = this.persistence.provisionAccountAndSessionAtomically;
+    if (!provision) throw new Error("ATOMIC_AUTHENTICATION_PROVISIONING_NOT_SUPPORTED");
+    const now = this.now(), sessionId = this.id(), familyId = this.id(), accessToken = this.token(), refreshToken = this.token();
+    const accessExpiresAt = new Date(now.getTime() + this.accessTtl * 1000), refreshExpiresAt = new Date(now.getTime() + this.refreshTtl * 1000);
+    const session: SessionRecord = { id: sessionId, appId: input.appId, appUserId: input.proposedAppUserId, accessTokenHash: hashToken(accessToken), createdAt: now, accessExpiresAt, revokedAt: null };
+    const refresh: RefreshTokenRecord = { id: this.id(), sessionId, familyId, tokenHash: hashToken(refreshToken), issuedAt: now, expiresAt: refreshExpiresAt, consumedAt: null, replacedByTokenId: null, revokedAt: null };
+    const resolved = await provision.call(this.persistence, { appId: input.appId, proposedAppUserId: input.proposedAppUserId, identityId: input.identityId, identity: input.identity, session: { session, refreshToken: refresh } });
+    return { appUserId: resolved.appUserId, accountCreated: resolved.created, session: { sessionId, accessToken, refreshToken, accessExpiresAt, refreshExpiresAt } };
   }
 
   async rotateRefreshToken(presentedToken: string): Promise<SessionTokenPair> {

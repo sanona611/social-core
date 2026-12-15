@@ -50,10 +50,6 @@ export class AuthenticationService {
   }
 
   private async completeAuthentication(appId: AppId, identity: VerifiedExternalIdentity): Promise<AuthenticationResult> {
-    const resolved = await this.identities.resolveOrCreateAccount({
-      appId, appUserId: this.userIds.generate(), identity,
-    });
-    const session = await this.sessions.createSession({ appId, appUserId: resolved.appUserId });
-    return { appUserId: resolved.appUserId, accountCreated: resolved.created, session };
+    return this.sessions.createSessionForIdentity({ appId, proposedAppUserId: this.userIds.generate(), identityId: this.identities.generateIdentityId(), identity });
   }
 }

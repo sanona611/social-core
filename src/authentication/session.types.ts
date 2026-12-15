@@ -1,4 +1,4 @@
-import type { AppId, AppUserId, IdentityProvider } from "../identity/identity.types.js";
+import type { AppId, AppUserId, IdentityId, IdentityProvider, VerifiedExternalIdentity } from "../identity/identity.types.js";
 
 export interface AuthenticatedCredential {
   readonly appId: AppId;
@@ -54,10 +54,13 @@ export interface SessionListItem {
   readonly refreshExpiresAt: Date;
 }
 
+export interface ProvisionAccountAndSessionInput { readonly appId: AppId; readonly proposedAppUserId: AppUserId; readonly identityId: IdentityId; readonly identity: VerifiedExternalIdentity; readonly session: CreateSessionInput; }
+
 export interface SessionManagementPort {
   listActiveSessions(input: { readonly appId: AppId; readonly appUserId: AppUserId; readonly now: Date }): Promise<readonly SessionListItem[]>;
   revokeOtherSessionsAtomically(input: { readonly appId: AppId; readonly appUserId: AppUserId; readonly exceptSessionId: string; readonly revokedAt: Date }): Promise<number>;
   createSessionAtomically(input: CreateSessionInput): Promise<void>;
+  provisionAccountAndSessionAtomically?(input: ProvisionAccountAndSessionInput): Promise<{ readonly appUserId: AppUserId; readonly created: boolean }>;
   /** Must consume the presented token and insert its replacement in one transaction.
    * If a consumed token is presented again, revoke the entire token family atomically.
    */

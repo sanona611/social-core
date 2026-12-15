@@ -16,17 +16,17 @@ test("authentication verifies provider identity, provisions one app account and 
   async findByProviderIdentity(){return null;},async listForAccount(){return [];},async detachAtomically(){return false;},
  };
  const credentials={async verify(){return identity;}};
- const sessions={async createSession(input:{appId:AppId;appUserId:AppUserId}){sessionAccount=input.appUserId;return {
+ const sessions={async createSessionForIdentity(input:{proposedAppUserId:AppUserId}){sessionAccount=input.proposedAppUserId;return { appUserId: input.proposedAppUserId, accountCreated: true, session: {
   sessionId:"session",accessToken:"access",refreshToken:"refresh",
   accessExpiresAt:new Date(Date.now()+60_000),refreshExpiresAt:new Date(Date.now()+3_600_000),
- };}};
+ }};}};
  const service=new AuthenticationService(credentials as never,
   new (await import("../src/external-identity/index.js")).ExternalIdentityRegistryService(repository,{generate:()=>"identity" as IdentityId}) ,
   sessions as never,{generate:()=>"new-account" as AppUserId},allowCapabilities, { async assertActive() {} });
  const result=await service.authenticate({appId,provider:"google",token:"signed-token",expectedNonce:"a-long-enough-one-time-nonce"});
  assert.equal(result.appUserId,"new-account");
  assert.equal(result.accountCreated,true);
- assert.equal(attached,"new-account");
+ assert.equal(attached,null);
  assert.equal(sessionAccount,"new-account");
 });
 
@@ -52,7 +52,7 @@ test("Telegram authentication consumes initData once and creates a session for t
   async resolveOrCreateAccountAtomically(input:{appUserId:AppUserId}){resolvedUser=input.appUserId;return {appUserId:input.appUserId,created:false};},
   async findByProviderIdentity(){return null;},async listForAccount(){return [];},async detachAtomically(){return false;},
  };
- const sessions={async createSession(input:{appId:AppId;appUserId:AppUserId}){sessionUser=input.appUserId;return {
+ const sessions={async createSessionForIdentity(input:{proposedAppUserId:AppUserId}){sessionUser=input.proposedAppUserId;return { appUserId: input.proposedAppUserId, accountCreated: false, session: {
   sessionId:"telegram-session",accessToken:"access",refreshToken:"refresh",
   accessExpiresAt:new Date(Date.now()+60_000),refreshExpiresAt:new Date(Date.now()+3_600_000),
  };}};
@@ -63,7 +63,7 @@ test("Telegram authentication consumes initData once and creates a session for t
  const result=await service.authenticateTelegram({appId,initData:"raw-init-data",verifier:verifier as never,replayStore:{} as never});
  assert.equal(result.appUserId,"existing-account");
  assert.equal(result.accountCreated,false);
- assert.equal(resolvedUser,"existing-account");
+ assert.equal(resolvedUser,null);
  assert.equal(sessionUser,"existing-account");
 });
 
