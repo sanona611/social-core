@@ -47,7 +47,16 @@ export type RefreshRotationResult =
   | { readonly status: "rotated"; readonly sessionId: string }
   | { readonly status: "reuse_detected" | "not_found" | "expired" | "revoked" };
 
+export interface SessionListItem {
+  readonly sessionId: string;
+  readonly createdAt: Date;
+  readonly accessExpiresAt: Date;
+  readonly refreshExpiresAt: Date;
+}
+
 export interface SessionManagementPort {
+  listActiveSessions(input: { readonly appId: AppId; readonly appUserId: AppUserId; readonly now: Date }): Promise<readonly SessionListItem[]>;
+  revokeOtherSessionsAtomically(input: { readonly appId: AppId; readonly appUserId: AppUserId; readonly exceptSessionId: string; readonly revokedAt: Date }): Promise<number>;
   createSessionAtomically(input: CreateSessionInput): Promise<void>;
   /** Must consume the presented token and insert its replacement in one transaction.
    * If a consumed token is presented again, revoke the entire token family atomically.

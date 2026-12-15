@@ -451,6 +451,46 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     });
   }
 
+  async listActiveSessions(input: { readonly appId: AppId; readonly appUserId: AppUserId; readonly now: Date }): Promise<readonly import("../authentication/session.types.js").SessionListItem[]> {
+    const result = await this.pool.query(
+      `SELECT s.session_id, s.created_at, s.access_expires_at,
+              max(r.expires_at) AS refresh_expires_at
+       FROM social_sessions s
+       JOIN social_refresh_tokens r ON r.session_id=s.session_id
+       WHERE s.app_id=$1 AND s.app_user_id=$2 AND s.revoked_at IS NULL
+         AND s.access_expires_at>$3 AND r.revoked_at IS NULL AND r.expires_at>$3
+       GROUP BY s.session_id, s.created_at, s.access_expires_at
+       ORDER BY s.created_at DESC, s.session_id`,
+      [input.appId,input.appUserId,input.now],
+    );
+    return result.rows.map((row) => ({
+      sessionId: row.session_id as string,
+      createdAt: row.created_at as Date,
+      accessExpiresAt: row.access_expires_at as Date,
+      refreshExpiresAt: row.refresh_expires_at as Date,
+    }));
+  }
+
+  async revokeOtherSessionsAtomically(input: { readonly appId: AppId; readonly appUserId: AppUserId; readonly exceptSessionId: string; readonly revokedAt: Date }): Promise<number> {
+    return inTransaction(this.pool, async (client) => {
+      const revoked = await client.query(
+        `UPDATE social_sessions
+         SET revoked_at=COALESCE(revoked_at,$4)
+         WHERE app_id=$1 AND app_user_id=$2 AND session_id<>$3 AND revoked_at IS NULL
+         RETURNING session_id`,
+        [input.appId,input.appUserId,input.exceptSessionId,input.revokedAt],
+      );
+      if (revoked.rowCount) {
+        await client.query(
+          `UPDATE social_refresh_tokens SET revoked_at=COALESCE(revoked_at,$2)
+           WHERE session_id = ANY($1::uuid[])`,
+          [revoked.rows.map((row) => row.session_id),input.revokedAt],
+        );
+      }
+      return revoked.rowCount ?? 0;
+    });
+  }
+
   async revokeSessionAtomically(input: { readonly appId: AppId; readonly sessionId: string; readonly revokedAt: Date }): Promise<void> {
     await inTransaction(this.pool, async (client) => {
       const result = await client.query(

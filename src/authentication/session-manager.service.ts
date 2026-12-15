@@ -85,6 +85,23 @@ export class SessionManagerService {
     };
   }
 
+  async listSessions(input: { readonly appId: AppId; readonly appUserId: AppUserId; readonly currentSessionId?: string }): Promise<readonly (import("./session.types.js").SessionListItem & { readonly current: boolean })[]> {
+    if (!input.appId || !input.appUserId) throw new InvalidSessionRequestError("appId and appUserId are required.");
+    const sessions = await this.persistence.listActiveSessions({ appId: input.appId, appUserId: input.appUserId, now: this.now() });
+    return sessions.map((session) => ({ ...session, current: session.sessionId === input.currentSessionId }));
+  }
+
+  /** Revoke every other active session belonging to this app-local account. */
+  async revokeOtherSessions(input: { readonly appId: AppId; readonly appUserId: AppUserId; readonly currentSessionId: string }): Promise<number> {
+    if (!input.appId || !input.appUserId || !input.currentSessionId) {
+      throw new InvalidSessionRequestError("appId, appUserId, and currentSessionId are required.");
+    }
+    return this.persistence.revokeOtherSessionsAtomically({
+      appId: input.appId, appUserId: input.appUserId,
+      exceptSessionId: input.currentSessionId, revokedAt: this.now(),
+    });
+  }
+
   async revokeSession(appId: AppId, sessionId: string): Promise<void> {
     if (!appId || !sessionId) throw new InvalidSessionRequestError("appId and sessionId are required.");
     await this.persistence.revokeSessionAtomically({ appId, sessionId, revokedAt: this.now() });

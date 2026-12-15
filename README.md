@@ -270,3 +270,8 @@ Telegram login takes a server-configured `TelegramMiniAppVerifier` and the origi
 ## One-time OIDC nonce issuance
 
 Migration 017 adds the PostgreSQL-backed one-time nonce store. By default, the runtime uses this store automatically; no external nonce adapter is needed. Before redirecting to Google/OIDC, call `await runtime.createCredentialNonce(appId)`, retain the returned nonce in the server-side login transaction, and pass that exact value as `expectedNonce` to `runtime.authenticate` after the provider returns. Nonces are 256-bit random values, stored only as SHA-256 digests, scoped to an app, expire after five minutes by default (configurable from 60 to 900 seconds), and are consumed atomically once. Never expose a nonce as an authorization credential or reuse it across login attempts. Apply migration 017 before using the default nonce store. A custom `credentialNonceStore` must implement both `consume` and `issue` to use the runtime issuance helper; otherwise issuance fails closed.
+
+
+## Session management
+
+The runtime session manager can list a user's active sessions within one app and revoke every other session while preserving the currently authenticated session. Always derive `appId`, `appUserId`, and `currentSessionId` from trusted server routing and the verified access-token session; never accept them as authoritative client input. The listing excludes revoked or expired sessions and returns only session identifiers and lifecycle timestamps—no token hashes, refresh-token data, IP addresses, or user-agent strings. Revocation updates the session and all its refresh tokens in one transaction. The count returned is the number of sessions newly revoked.
