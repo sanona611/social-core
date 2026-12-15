@@ -51,6 +51,9 @@ export class ConsentEngineService {
     if (!input.consentId.trim()) {
       throw new InvalidConsentRequestError("consentId is required.");
     }
+    if (!input.policyVersion.trim()) {
+      throw new InvalidConsentRequestError("policyVersion is required.");
+    }
 
     const revokedAt = this.now();
     const auditEvent: ConsentAuditEvent = {
@@ -60,7 +63,7 @@ export class ConsentEngineService {
       sourceAppId: input.sourceAppId,
       targetAppId: input.targetAppId,
       permission: input.permission,
-      policyVersion: "revocation",
+      policyVersion: input.policyVersion.trim(),
       occurredAt: revokedAt,
     };
     const revoked = await this.repository.revokeAtomically({

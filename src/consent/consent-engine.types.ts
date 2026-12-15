@@ -15,6 +15,7 @@ export interface RevokeConsentInput {
   readonly sourceAppId: AppId;
   readonly targetAppId: AppId;
   readonly permission: ShareablePermission;
+  readonly policyVersion: string;
 }
 
 export interface ConsentAuditEvent {
