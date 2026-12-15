@@ -24,7 +24,7 @@ export class NotificationsService {
   }
 
   async list(input: { appId: AppId; userId: AppUserId; before?: string | null; limit?: number }): Promise<NotificationPage> {
-    await this.capabilities?.assertEnabled(input.appId, "notifications");
+    await this.capabilities.assertEnabled(input.appId, "notifications");
     this.validateIdentity(input.appId, input.userId);
     const limit = input.limit ?? 50;
     if (!Number.isInteger(limit) || limit < 1 || limit > this.maxPageSize) throw new InvalidNotificationInputError("Invalid notification page size.");
@@ -35,20 +35,20 @@ export class NotificationsService {
   }
 
   async unreadCount(input: { appId: AppId; userId: AppUserId }): Promise<number> {
-    await this.capabilities?.assertEnabled(input.appId, "notifications");
+    await this.capabilities.assertEnabled(input.appId, "notifications");
     this.validateIdentity(input.appId, input.userId);
     return this.port.unreadNotificationCount(input);
   }
 
   async markRead(input: { appId: AppId; userId: AppUserId; notificationId: string }): Promise<boolean> {
-    await this.capabilities?.assertEnabled(input.appId, "notifications");
+    await this.capabilities.assertEnabled(input.appId, "notifications");
     this.validateIdentity(input.appId, input.userId);
     if (!input.notificationId?.trim()) throw new InvalidNotificationInputError("notificationId is required.");
     return this.port.markNotificationRead({ ...input, now: this.now() });
   }
 
   async setPreference(input: { appId: AppId; userId: AppUserId; notificationType: string; enabled: boolean }): Promise<NotificationPreference> {
-    await this.capabilities?.assertEnabled(input.appId, "notifications");
+    await this.capabilities.assertEnabled(input.appId, "notifications");
     this.validateIdentity(input.appId, input.userId);
     if (!/^[a-z][a-z0-9_.-]{1,63}$/.test(input.notificationType) || typeof input.enabled !== "boolean") {
       throw new InvalidNotificationInputError("Invalid notification preference.");
@@ -57,24 +57,24 @@ export class NotificationsService {
   }
 
   async listPreferences(input: { appId: AppId; userId: AppUserId }): Promise<readonly NotificationPreference[]> {
-    await this.capabilities?.assertEnabled(input.appId, "notifications");
+    await this.capabilities.assertEnabled(input.appId, "notifications");
     this.validateIdentity(input.appId, input.userId);
     return this.port.listNotificationPreferences(input);
   }
 
   async markConversationRead(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<string> {
-    await this.capabilities?.assertEnabled(input.appId, "notifications");
+    await this.capabilities.assertEnabled(input.appId, "notifications");
     this.validateIdentity(input.appId, input.userId);
     if (!input.conversationId?.trim()) throw new InvalidNotificationInputError("conversationId is required.");
-    await this.capabilities?.assertEnabled(input.appId, "notifications.readReceipts");
+    await this.capabilities.assertEnabled(input.appId, "notifications.readReceipts");
     return this.port.markConversationRead(input);
   }
 
   async conversationReadState(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<readonly ConversationReadState[]> {
-    await this.capabilities?.assertEnabled(input.appId, "notifications");
+    await this.capabilities.assertEnabled(input.appId, "notifications");
     this.validateIdentity(input.appId, input.userId);
     if (!input.conversationId?.trim()) throw new InvalidNotificationInputError("conversationId is required.");
-    await this.capabilities?.assertEnabled(input.appId, "notifications.readReceipts");
+    await this.capabilities.assertEnabled(input.appId, "notifications.readReceipts");
     return this.port.getConversationReadState(input);
   }
 

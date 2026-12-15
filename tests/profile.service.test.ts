@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { ProfileService, InvalidProfileInputError, ProfileUsernameConflictError } from "../src/profile/index.js";
 import type { AppId, AppUserId } from "../src/identity/identity.types.js";
 import type { AppProfile, ProfileRepository } from "../src/profile/index.js";
+import { allowAllCapabilities } from "./helpers/app-capabilities.js";
 
 const appId = "test-app" as AppId;
 const userA = "user-a" as AppUserId;
@@ -18,7 +19,7 @@ function fixture() {
     },
     async saveAtomically(profile) { profiles.set(key(profile.appId, profile.appUserId), profile); return profile; },
   };
-  return { service: new ProfileService(repo, { now: () => new Date("2026-01-01T00:00:00Z") }), profiles };
+  return { service: new ProfileService(repo, { now: () => new Date("2026-01-01T00:00:00Z"), capabilities: allowAllCapabilities }), profiles };
 }
 
 test("profile save normalizes username and preserves original creation time", async () => {

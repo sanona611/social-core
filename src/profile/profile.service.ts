@@ -1,24 +1,30 @@
 import type { AppId, AppUserId } from "../identity/identity.types.js";
 import type { AppProfile, ProfileRepository, SaveProfileInput } from "./profile.types.js";
 import { InvalidProfileInputError, ProfileUsernameConflictError } from "./profile.types.js";
+import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
 
 const USERNAME_PATTERN = /^[a-z0-9](?:[a-z0-9._-]{1,28}[a-z0-9])$/;
 const RESERVED_USERNAMES = new Set(["admin", "administrator", "api", "root", "support", "system", "null", "undefined"]);
 
-export interface ProfileServiceOptions { readonly now?: () => Date; }
+export interface ProfileServiceOptions { readonly now?: () => Date; readonly capabilities: AppCapabilityChecker; }
 
 export class ProfileService {
   private readonly now: () => Date;
-  constructor(private readonly repository: ProfileRepository, options: ProfileServiceOptions = {}) {
+  private readonly capabilities: AppCapabilityChecker;
+  constructor(private readonly repository: ProfileRepository, options: ProfileServiceOptions) {
     this.now = options.now ?? (() => new Date());
+    if (!options.capabilities) throw new TypeError("ProfileService requires an AppCapabilityChecker.");
+    this.capabilities = options.capabilities;
   }
 
   async get(input: { readonly appId: AppId; readonly appUserId: AppUserId }): Promise<AppProfile | null> {
+    await this.capabilities.assertEnabled(input.appId, "profiles");
     if (!input.appId || !input.appUserId) throw new InvalidProfileInputError("appId and appUserId are required.");
     return this.repository.findByAccount(input);
   }
 
   async save(input: SaveProfileInput): Promise<AppProfile> {
+    await this.capabilities.assertEnabled(input.appId, "profiles");
     if (!input.appId || !input.appUserId || typeof input.displayName !== "string") {
       throw new InvalidProfileInputError("appId, appUserId, and displayName are required.");
     }

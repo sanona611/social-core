@@ -17,53 +17,53 @@ export class FriendshipService {
   }
 
   async sendRequest(input: { appId: AppId; requesterId: AppUserId; addresseeId: AppUserId }): Promise<FriendshipRecord> {
-    await this.capabilities?.assertEnabled(input.appId, "friendships");
+    await this.capabilities.assertEnabled(input.appId, "friendships");
     this.validatePair(input.appId,input.requesterId,input.addresseeId);
     return this.port.sendFriendRequest({...input,now:this.now()});
   }
   async acceptRequest(input: { appId: AppId; requestId: string; actorId: AppUserId }): Promise<FriendshipRecord> {
-    await this.capabilities?.assertEnabled(input.appId, "friendships");
+    await this.capabilities.assertEnabled(input.appId, "friendships");
     this.validateRequest(input.appId,input.requestId,input.actorId);
     return this.port.respondToFriendRequest({...input,accept:true,now:this.now()});
   }
   async rejectRequest(input: { appId: AppId; requestId: string; actorId: AppUserId }): Promise<FriendshipRecord> {
-    await this.capabilities?.assertEnabled(input.appId, "friendships");
+    await this.capabilities.assertEnabled(input.appId, "friendships");
     this.validateRequest(input.appId,input.requestId,input.actorId);
     return this.port.respondToFriendRequest({...input,accept:false,now:this.now()});
   }
   async cancelRequest(input: { appId: AppId; requestId: string; actorId: AppUserId }): Promise<boolean> {
-    await this.capabilities?.assertEnabled(input.appId, "friendships");
+    await this.capabilities.assertEnabled(input.appId, "friendships");
     this.validateRequest(input.appId,input.requestId,input.actorId);
     return this.port.cancelFriendRequest({...input,now:this.now()});
   }
   async removeFriend(input: { appId: AppId; userId: AppUserId; friendId: AppUserId }): Promise<boolean> {
-    await this.capabilities?.assertEnabled(input.appId, "friendships");
+    await this.capabilities.assertEnabled(input.appId, "friendships");
     this.validatePair(input.appId,input.userId,input.friendId);
     return this.port.removeFriendship({...input,now:this.now()});
   }
   async block(input: { appId: AppId; blockerId: AppUserId; blockedId: AppUserId }): Promise<void> {
-    await this.capabilities?.assertEnabled(input.appId, "friendships");
+    await this.capabilities.assertEnabled(input.appId, "friendships");
     this.validatePair(input.appId,input.blockerId,input.blockedId);
     return this.port.blockUser({...input,now:this.now()});
   }
   async unblock(input: { appId: AppId; blockerId: AppUserId; blockedId: AppUserId }): Promise<boolean> {
-    await this.capabilities?.assertEnabled(input.appId, "friendships");
+    await this.capabilities.assertEnabled(input.appId, "friendships");
     this.validatePair(input.appId,input.blockerId,input.blockedId);
     return this.port.unblockUser(input);
   }
   async listFriends(input: { appId: AppId; userId: AppUserId; limit?: number; offset?: number }): Promise<readonly AppUserId[]> {
-    await this.capabilities?.assertEnabled(input.appId, "friendships");
+    await this.capabilities.assertEnabled(input.appId, "friendships");
     this.validatePage(input.appId,input.userId,input.limit,input.offset);
     return this.port.listFriends({...input,limit:input.limit ?? 50,offset:input.offset ?? 0});
   }
   async listRequests(input: { appId: AppId; userId: AppUserId; direction: "incoming" | "outgoing"; limit?: number; offset?: number }): Promise<readonly FriendshipRecord[]> {
-    await this.capabilities?.assertEnabled(input.appId, "friendships");
+    await this.capabilities.assertEnabled(input.appId, "friendships");
     this.validatePage(input.appId,input.userId,input.limit,input.offset);
     if (input.direction !== "incoming" && input.direction !== "outgoing") throw new InvalidFriendshipInputError("Invalid request direction.");
     return this.port.listFriendRequests({...input,limit:input.limit ?? 50,offset:input.offset ?? 0});
   }
   async isBlocked(input: { appId: AppId; blockerId: AppUserId; blockedId: AppUserId }): Promise<boolean> {
-    await this.capabilities?.assertEnabled(input.appId, "friendships");
+    await this.capabilities.assertEnabled(input.appId, "friendships");
     this.validatePair(input.appId,input.blockerId,input.blockedId);
     return this.port.isBlocked(input);
   }
