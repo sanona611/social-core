@@ -40,6 +40,19 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
     });
 
 
+    await t.test("OIDC credential nonces are app-scoped and consumed exactly once", async () => {
+      const nonce = `oidc-nonce-${suffix}-${randomUUID()}`;
+      const expiresAt = new Date(now.getTime() + 5 * 60_000);
+      await persistence.issue(appA, nonce, expiresAt, now);
+      assert.equal(await persistence.consume(appA, nonce), true);
+      assert.equal(await persistence.consume(appA, nonce), false);
+
+      const appScopedNonce = `oidc-app-scope-${suffix}-${randomUUID()}`;
+      await persistence.issue(appA, appScopedNonce, expiresAt, now);
+      assert.equal(await persistence.consume(appB, appScopedNonce), false);
+      assert.equal(await persistence.consume(appA, appScopedNonce), true);
+    });
+
     await t.test("external identity is unique per app and provider identity", async () => {
       const u1=`ext-1-${suffix}` as AppUserId, u2=`ext-2-${suffix}` as AppUserId, ub=`ext-b-${suffix}` as AppUserId;
       await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($4,$5)",[appA,u1,u2,appB,ub]);
