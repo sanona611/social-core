@@ -7,6 +7,7 @@ export interface PresenceServiceOptions {
   readonly now?: () => Date;
   readonly leaseTtlSeconds?: number;
   readonly maxFriendsPageSize?: number;
+  readonly capabilities: AppCapabilityChecker;
 }
 
 export interface PresenceHeartbeat {
@@ -18,11 +19,14 @@ export class PresenceService {
   private readonly now: () => Date;
   private readonly leaseTtlSeconds: number;
   private readonly maxFriendsPageSize: number;
+  private readonly capabilities: AppCapabilityChecker;
 
-  constructor(private readonly port: PresencePort, options: PresenceServiceOptions = {}, private readonly capabilities?: AppCapabilityChecker) {
+  constructor(private readonly port: PresencePort, options: PresenceServiceOptions) {
     this.now = options.now ?? (() => new Date());
     this.leaseTtlSeconds = options.leaseTtlSeconds ?? 90;
     this.maxFriendsPageSize = options.maxFriendsPageSize ?? 100;
+    if (!options.capabilities) throw new TypeError("PresenceService requires an AppCapabilityChecker.");
+    this.capabilities = options.capabilities;
     if (!Number.isInteger(this.leaseTtlSeconds) || this.leaseTtlSeconds < 15 || this.leaseTtlSeconds > 300) {
       throw new InvalidPresenceInputError("leaseTtlSeconds must be an integer between 15 and 300");
     }
@@ -33,7 +37,7 @@ export class PresenceService {
 
   async heartbeat(input: { appId: AppId; userId: AppUserId; sessionId: string }): Promise<PresenceHeartbeat> {
     this.validateIdentity(input.appId, input.userId);
-    await this.capabilities?.assertEnabled(input.appId, "presence");
+    await this.capabilities.assertEnabled(input.appId, "presence");
     const sessionId = input.sessionId;
     if (typeof sessionId !== "string" || sessionId.length < 8 || sessionId.length > 128) {
       throw new InvalidPresenceInputError("sessionId must contain between 8 and 128 characters");
@@ -75,7 +79,7 @@ export class PresenceService {
     this.validateIdentity(input.appId, input.targetId);
     await this.capabilities?.assertEnabled(input.appId, "presence");
     const result = await this.port.getPresence({ ...input, now: this.now() });
-    if (result && !(await this.capabilities?.isEnabled(input.appId, "presence.lastSeen") ?? false)) {
+    if (result && !(await this.capabilities.isEnabled(input.appId, "presence.lastSeen"))) {
       return { ...result, lastSeenAt: null };
     }
     return result;

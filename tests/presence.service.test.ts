@@ -3,6 +3,7 @@ import testCase from "node:test";
 import type { AppId, AppUserId } from "../src/identity/identity.types.js";
 import { PresenceService } from "../src/presence/index.js";
 import type { PresencePort, PresencePrivacy, UserPresence } from "../src/presence/index.js";
+import { allowAllCapabilities } from "./helpers/app-capabilities.js";
 
 class MemoryPresence implements PresencePort {
   readonly leases = new Map<string, Date>();
@@ -33,7 +34,7 @@ const fixedNow = new Date("2026-12-15T12:00:00.000Z");
 
 testCase("presence heartbeat creates an expiring app-local session lease", async () => {
   const port = new MemoryPresence();
-  const service = new PresenceService(port, { now: () => fixedNow, leaseTtlSeconds: 60 });
+  const service = new PresenceService(port, { now: () => fixedNow, leaseTtlSeconds: 60, capabilities: allowAllCapabilities });
   const result = await service.heartbeat({ appId, userId, sessionId: "session-123456" });
   assert.equal(result.sessionId, "session-123456");
   assert.equal(result.expiresAt.toISOString(), "2026-12-15T12:01:00.000Z");
@@ -42,7 +43,7 @@ testCase("presence heartbeat creates an expiring app-local session lease", async
 
 testCase("presence disconnect removes only the authenticated session lease", async () => {
   const port = new MemoryPresence();
-  const service = new PresenceService(port, { now: () => fixedNow });
+  const service = new PresenceService(port, { now: () => fixedNow, capabilities: allowAllCapabilities });
   await service.heartbeat({ appId, userId, sessionId: "session-123456" });
   await service.heartbeat({ appId, userId, sessionId: "session-abcdef" });
   assert.equal(await service.disconnect({ appId, userId, sessionId: "session-123456" }), true);
@@ -63,7 +64,7 @@ testCase("presence privacy settings are validated and persisted", async () => {
 
 testCase("presence rejects unsafe lease and pagination configuration", async () => {
   const port = new MemoryPresence();
-  assert.throws(() => new PresenceService(port, { leaseTtlSeconds: 5 }), { code: "INVALID_PRESENCE_INPUT" });
-  const service = new PresenceService(port, { maxFriendsPageSize: 10 });
+  assert.throws(() => new PresenceService(port, { leaseTtlSeconds: 5, capabilities: allowAllCapabilities }), { code: "INVALID_PRESENCE_INPUT" });
+  const service = new PresenceService(port, { maxFriendsPageSize: 10, capabilities: allowAllCapabilities });
   await assert.rejects(() => service.friends({ appId, viewerId: userId, limit: 11 }), { code: "INVALID_PRESENCE_INPUT" });
 });

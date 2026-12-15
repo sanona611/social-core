@@ -9,7 +9,7 @@ export interface MessagingServiceOptions {
   readonly idGenerator?: () => string;
   readonly maxPageSize?: number;
   readonly maxMessageLength?: number;
-  readonly capabilities?: AppCapabilityChecker;
+  readonly capabilities: AppCapabilityChecker;
 }
 
 export class MessagingService {
@@ -24,6 +24,7 @@ export class MessagingService {
     this.idGenerator = options.idGenerator ?? randomUUID;
     this.maxPageSize = options.maxPageSize ?? 100;
     this.maxMessageLength = options.maxMessageLength ?? 10000;
+    if (!options.capabilities) throw new TypeError("MessagingService requires an AppCapabilityChecker.");
     this.capabilities = options.capabilities;
   }
 

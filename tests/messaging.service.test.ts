@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { MessagingService, InvalidMessagingInputError } from "../src/messaging/index.js";
 import type { AppId, AppUserId } from "../src/identity/identity.types.js";
 import type { ConversationRecord, MessageRecord, MessagingPort } from "../src/messaging/index.js";
+import { allowAllCapabilities } from "./helpers/app-capabilities.js";
 
 const appId = "messaging-app" as AppId;
 const alice = "alice" as AppUserId;
@@ -26,7 +27,7 @@ function fixture() {
     async listMessages() { return { messages: [message], nextCursor: null }; },
     async clearHistory() { cleared = true; },
   };
-  const service = new MessagingService(port, { now: () => now, idGenerator: () => "generated-id" });
+  const service = new MessagingService(port, { now: () => now, idGenerator: () => "generated-id", capabilities: allowAllCapabilities });
   return { service, conversation, message, wasCleared: () => cleared };
 }
 

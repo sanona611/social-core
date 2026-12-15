@@ -3,7 +3,7 @@ import type { FriendshipPort, FriendshipRecord } from "./friendship.types.js";
 import { InvalidFriendshipInputError } from "./friendship.types.js";
 import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
 
-export interface FriendshipServiceOptions { readonly now?: () => Date; readonly maxPageSize?: number; readonly capabilities?: AppCapabilityChecker; }
+export interface FriendshipServiceOptions { readonly now?: () => Date; readonly maxPageSize?: number; readonly capabilities: AppCapabilityChecker; }
 
 export class FriendshipService {
   private readonly now: () => Date;
@@ -12,6 +12,7 @@ export class FriendshipService {
   constructor(private readonly port: FriendshipPort, options: FriendshipServiceOptions = {}) {
     this.now = options.now ?? (() => new Date());
     this.maxPageSize = options.maxPageSize ?? 100;
+    if (!options.capabilities) throw new TypeError("FriendshipService requires an AppCapabilityChecker.");
     this.capabilities = options.capabilities;
   }
 

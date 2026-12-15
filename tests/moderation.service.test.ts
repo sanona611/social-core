@@ -4,6 +4,7 @@ import { ModerationService, InvalidModerationInputError, ModerationPermissionErr
 import type { ModerationPort } from "../src/moderation/index.js";
 import type { AuthorizationService } from "../src/authorization/authorization.service.js";
 import type { AppId, AppUserId } from "../src/identity/identity.types.js";
+import { allowAllCapabilities } from "./helpers/app-capabilities.js";
 const appId="moderation-app" as AppId, reporter="reporter" as AppUserId, moderator="moderator" as AppUserId;
 const now=new Date("2026-01-01T00:00:00Z");
 function fixture(allowed=true) {
@@ -22,7 +23,7 @@ function fixture(allowed=true) {
   async withdrawAppeal(){calls.push("withdrawAppeal");return true;}
  };
  const auth={authorize:async()=>allowed} as unknown as AuthorizationService;
- return {service:new ModerationService(port,auth,{now:()=>now}),calls};
+ return {service:new ModerationService(port,auth,{now:()=>now,capabilities:allowAllCapabilities}),calls};
 }
 test("moderation accepts exactly one target and creates a report",async()=>{
  const {service,calls}=fixture();

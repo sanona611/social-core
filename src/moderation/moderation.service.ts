@@ -5,7 +5,7 @@ import type { ModerationPort, ModerationReport, ModerationReportReason, Moderati
 import { InvalidModerationInputError, ModerationPermissionError } from "./moderation.types.js";
 import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
 
-export interface ModerationServiceOptions { readonly now?: () => Date; readonly maxPageSize?: number; readonly capabilities?: AppCapabilityChecker; }
+export interface ModerationServiceOptions { readonly now?: () => Date; readonly maxPageSize?: number; readonly capabilities: AppCapabilityChecker; }
 const REASONS = new Set<ModerationReportReason>(["harassment","spam","hate","impersonation","inappropriate_content","threats","other"]);
 export class ModerationService {
   private readonly now: () => Date;
@@ -13,7 +13,9 @@ export class ModerationService {
   private readonly capabilities: AppCapabilityChecker | undefined;
   constructor(private readonly port: ModerationPort, private readonly authorization: AuthorizationService,
     options: ModerationServiceOptions = {}) {
-    this.now = options.now ?? (() => new Date()); this.maxPageSize = options.maxPageSize ?? 100; this.capabilities = options.capabilities;
+    this.now = options.now ?? (() => new Date()); this.maxPageSize = options.maxPageSize ?? 100;
+    if (!options.capabilities) throw new TypeError("ModerationService requires an AppCapabilityChecker.");
+    this.capabilities = options.capabilities;
   }
   async report(input: { appId: AppId; reporterId: AppUserId; targetUserId?: AppUserId | null; messageId?: string | null; reason: ModerationReportReason; description?: string }): Promise<ModerationReport> {
     await this.capabilities?.assertEnabled(input.appId, "moderation");

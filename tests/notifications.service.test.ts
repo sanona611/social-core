@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { NotificationsService, InvalidNotificationInputError } from "../src/notifications/index.js";
 import type { AppId, AppUserId } from "../src/identity/identity.types.js";
 import type { NotificationPort } from "../src/notifications/index.js";
+import { allowAllCapabilities } from "./helpers/app-capabilities.js";
 
 const appId = "notifications-app" as AppId;
 const userId = "user-a" as AppUserId;
@@ -25,7 +26,7 @@ function fixture() {
     async completeNotificationOutbox() { calls.push("complete"); return true; },
     async failNotificationOutbox() { calls.push("fail"); return true; },
   };
-  return { service: new NotificationsService(port, { now: () => now }), calls };
+  return { service: new NotificationsService(port, { now: () => now, capabilities: allowAllCapabilities }), calls };
 }
 
 test("notifications service delegates inbox, unread count, preferences, and read receipts", async () => {

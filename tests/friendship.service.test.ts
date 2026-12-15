@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { FriendshipService, InvalidFriendshipInputError } from "../src/friendship/index.js";
 import type { AppId, AppUserId } from "../src/identity/identity.types.js";
 import type { FriendshipPort, FriendshipRecord } from "../src/friendship/index.js";
+import { allowAllCapabilities } from "./helpers/app-capabilities.js";
 
 const appId="app-a" as AppId, alice="alice" as AppUserId, bob="bob" as AppUserId;
 function fixture() {
@@ -23,7 +24,7 @@ function fixture() {
     async listFriends(){return [bob];}, async listFriendRequests(){return [...rows.values()];},
     async isBlocked(i){return blocks.has(i.appId+":"+i.blockerId+":"+i.blockedId);}
   };
-  return new FriendshipService(port,{now:()=>new Date("2026-01-01T00:00:00Z")});
+  return new FriendshipService(port,{now:()=>new Date("2026-01-01T00:00:00Z"),capabilities:allowAllCapabilities});
 }
 test("friend request lifecycle can be accepted",async()=>{
  const s=fixture(); const request=await s.sendRequest({appId,requesterId:alice,addresseeId:bob});

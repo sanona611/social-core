@@ -142,7 +142,7 @@ await capabilities.update(appId, {
 });
 ```
 
-Pass the same checker to feature services that support runtime enforcement. PresenceService checks the `presence` capability on every operation and independently enforces `presence.lastSeen`; disabled last-seen values are stripped from responses. Keep capability writes behind trusted server-side administration. Disabling a capability does not delete data; re-enabling it restores access to retained data. The capability catalogue is intentionally explicit: unknown keys are rejected, and adding a module requires defining its dependency and enforcement contract before exposing it.
+Pass the same checker to every capability-controlled service. `FriendshipService`, `MessagingService`, `NotificationsService`, `ModerationService`, and `PresenceService` now require an `AppCapabilityChecker` at construction and fail immediately if it is missing. The checker is evaluated on each operation, so changing an app's settings takes effect without rebuilding services. `presence.lastSeen` is enforced independently; disabled last-seen values are stripped from responses. Keep capability writes behind trusted server-side administration. Disabling a capability does not delete data; re-enabling it restores access to retained data. The capability catalogue is intentionally explicit: unknown keys are rejected, and adding a module requires defining its dependency and enforcement contract before exposing it.
 
 ## Presence
 
@@ -154,7 +154,7 @@ Resolve `appId` and `userId` from the verified server session. The heartbeat `se
 import { PresenceService } from "@social-core/core";
 import { PostgresPresencePersistence } from "@social-core/core/postgres";
 
-const presence = new PresenceService(new PostgresPresencePersistence(pool));
+const presence = new PresenceService(new PostgresPresencePersistence(pool), { capabilities });
 const lease = await presence.heartbeat({ appId, userId, sessionId: authenticatedSession.id });
 const friends = await presence.friends({ appId, viewerId: userId });
 ```
