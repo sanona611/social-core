@@ -1107,6 +1107,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
 
   async createReport(input: { appId: AppId; reporterId: AppUserId; targetUserId: AppUserId | null; messageId: string | null; reason: ModerationReportReason; description: string; now: Date }): Promise<ModerationReport> {
     return inTransaction(this.pool, async (client) => {
+      if (!result.rows[0]) throw new Error("MODERATION_REPORT_CREATE_FAILED");
       if (input.messageId) {
         const message = await client.query(
           "SELECT 1 FROM social_messages WHERE app_id=$1 AND message_id=$2",
@@ -1168,7 +1169,6 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
           [eventId,input.appId,outboxEventKey,moderator.app_user_id,JSON.stringify(payload),input.now],
         );
       }
-      if (!result.rows[0]) throw new Error("MODERATION_REPORT_CREATE_FAILED");
       await this.appendAuditEventWithClient(client, {
         id:randomUUID(), appId:input.appId, actor:{type:"user",id:input.reporterId},
         action:"moderation.report_created", resourceType:"moderation_report",
