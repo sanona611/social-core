@@ -14,9 +14,9 @@ export interface NotificationsServiceOptions {
 export class NotificationsService {
   private readonly now: () => Date;
   private readonly maxPageSize: number;
-  private readonly capabilities: AppCapabilityChecker | undefined;
+  private readonly capabilities: AppCapabilityChecker;
 
-  constructor(private readonly port: NotificationPort, options: NotificationsServiceOptions = {}) {
+  constructor(private readonly port: NotificationPort, options: NotificationsServiceOptions) {
     this.now = options.now ?? (() => new Date());
     this.maxPageSize = options.maxPageSize ?? 100;
     if (!options.capabilities) throw new TypeError("NotificationsService requires an AppCapabilityChecker.");

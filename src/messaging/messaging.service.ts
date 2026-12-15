@@ -17,9 +17,9 @@ export class MessagingService {
   private readonly idGenerator: () => string;
   private readonly maxPageSize: number;
   private readonly maxMessageLength: number;
-  private readonly capabilities: AppCapabilityChecker | undefined;
+  private readonly capabilities: AppCapabilityChecker;
 
-  constructor(private readonly port: MessagingPort, options: MessagingServiceOptions = {}) {
+  constructor(private readonly port: MessagingPort, options: MessagingServiceOptions) {
     this.now = options.now ?? (() => new Date());
     this.idGenerator = options.idGenerator ?? randomUUID;
     this.maxPageSize = options.maxPageSize ?? 100;
