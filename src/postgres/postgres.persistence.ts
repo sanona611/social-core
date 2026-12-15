@@ -517,7 +517,9 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         "UPDATE social_friendships SET status=$3,updated_at=$4 WHERE request_id=$1 AND app_id=$2 RETURNING *",
         [input.requestId,input.appId,input.accept ? "accepted" : "rejected",input.now],
       );
-      return mapFriendship(result.rows[0]);
+      const saved = result.rows[0];
+      if (!saved) throw new Error("FRIENDSHIP_REQUEST_UPDATE_FAILED");
+      return mapFriendship(saved);
     });
   }
 
