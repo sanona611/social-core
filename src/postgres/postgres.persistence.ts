@@ -30,7 +30,7 @@ interface RefreshTokenRow extends QueryResultRow {
   session_revoked_at: Date | null;
 }
 interface FriendshipRow extends QueryResultRow {
-  app_id: string; requester_id: string; addressee_id: string; status: FriendshipStatus;
+  request_id: string; app_id: string; requester_id: string; addressee_id: string; status: FriendshipStatus;
   created_at: Date; updated_at: Date;
 }
 interface ProfileRow extends QueryResultRow {
@@ -47,7 +47,7 @@ function mapApp(row: AppRow): AppRegistration {
     status: row.status, createdAt: row.created_at, updatedAt: row.updated_at };
 }
 function mapFriendship(row: FriendshipRow): FriendshipRecord {
-  return { appId: row.app_id as AppId, requesterId: row.requester_id as AppUserId,
+  return { requestId: row.request_id, appId: row.app_id as AppId, requesterId: row.requester_id as AppUserId,
     addresseeId: row.addressee_id as AppUserId, status: row.status,
     createdAt: row.created_at, updatedAt: row.updated_at };
 }
@@ -498,7 +498,9 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
          RETURNING *`,
         [input.appId,input.requesterId,input.addresseeId,input.now],
       );
-      return mapFriendship(result.rows[0]);
+      const saved = result.rows[0];
+      if (!saved) throw new Error("FRIENDSHIP_REQUEST_SAVE_FAILED");
+      return mapFriendship(saved);
     });
   }
 
