@@ -8,24 +8,30 @@ export interface MessagingServiceOptions {
   readonly now?: () => Date;
   readonly idGenerator?: () => string;
   readonly maxPageSize?: number;
-  readonly maxMessageLength?: number;\n  readonly capabilities?: AppCapabilityChecker;
+  readonly maxMessageLength?: number;
+  readonly capabilities?: AppCapabilityChecker;
+  readonly capabilities?: AppCapabilityChecker;
 }
 
 export class MessagingService {
   private readonly now: () => Date;
   private readonly idGenerator: () => string;
   private readonly maxPageSize: number;
-  private readonly maxMessageLength: number;\n  private readonly capabilities?: AppCapabilityChecker;
+  private readonly maxMessageLength: number;
+  private readonly capabilities?: AppCapabilityChecker;
+  private readonly capabilities?: AppCapabilityChecker;
 
   constructor(private readonly port: MessagingPort, options: MessagingServiceOptions = {}) {
     this.now = options.now ?? (() => new Date());
     this.idGenerator = options.idGenerator ?? randomUUID;
     this.maxPageSize = options.maxPageSize ?? 100;
-    this.maxMessageLength = options.maxMessageLength ?? 10000;\n    this.capabilities = options.capabilities;
+    this.maxMessageLength = options.maxMessageLength ?? 10000;
+    this.capabilities = options.capabilities;
   }
 
   async openConversation(input: { appId: AppId; actorId: AppUserId; otherUserId: AppUserId }): Promise<ConversationRecord> {
-    await this.capabilities?.assertEnabled(input.appId, "messaging");\n    this.validatePair(input.appId, input.actorId, input.otherUserId);
+    await this.capabilities?.assertEnabled(input.appId, "messaging");
+    this.validatePair(input.appId, input.actorId, input.otherUserId);
     return this.port.openConversation({
       appId: input.appId, participantOneId: input.actorId, participantTwoId: input.otherUserId,
       conversationId: this.idGenerator(), now: this.now(),
@@ -35,7 +41,8 @@ export class MessagingService {
   async sendMessage(input: {
     appId: AppId; senderId: AppUserId; recipientId: AppUserId; clientMessageId: string; body: string;
   }): Promise<MessageRecord> {
-    await this.capabilities?.assertEnabled(input.appId, "messaging");\n    this.validatePair(input.appId, input.senderId, input.recipientId);
+    await this.capabilities?.assertEnabled(input.appId, "messaging");
+    this.validatePair(input.appId, input.senderId, input.recipientId);
     if (typeof input.clientMessageId !== "string" || !input.clientMessageId.trim() || input.clientMessageId.length > 128) {
       throw new InvalidMessagingInputError("clientMessageId must contain 1 to 128 characters.");
     }
@@ -50,7 +57,8 @@ export class MessagingService {
   }
 
   async listConversations(input: { appId: AppId; userId: AppUserId; limit?: number; offset?: number }): Promise<readonly ConversationListItem[]> {
-    await this.capabilities?.assertEnabled(input.appId, "messaging");\n    if (!input.appId || !input.userId) throw new InvalidMessagingInputError("appId and userId are required.");
+    await this.capabilities?.assertEnabled(input.appId, "messaging");
+    if (!input.appId || !input.userId) throw new InvalidMessagingInputError("appId and userId are required.");
     const limit = input.limit ?? 50;
     const offset = input.offset ?? 0;
     if (!Number.isInteger(limit) || limit < 1 || limit > this.maxPageSize || !Number.isInteger(offset) || offset < 0) {
@@ -62,7 +70,8 @@ export class MessagingService {
   async listMessages(input: {
     appId: AppId; conversationId: string; actorId: AppUserId; beforeSequence?: string | null; limit?: number;
   }): Promise<MessagePage> {
-    await this.capabilities?.assertEnabled(input.appId, "messaging");\n    await this.capabilities?.assertEnabled(input.appId, "messaging");\n    if (!input.appId || !input.conversationId?.trim() || !input.actorId) throw new InvalidMessagingInputError("appId, conversationId, and actorId are required.");
+    await this.capabilities?.assertEnabled(input.appId, "messaging");
+    if (!input.appId || !input.conversationId?.trim() || !input.actorId) throw new InvalidMessagingInputError("appId, conversationId, and actorId are required.");
     const limit = input.limit ?? 50;
     if (!Number.isInteger(limit) || limit < 1 || limit > this.maxPageSize) throw new InvalidMessagingInputError("Invalid message page size.");
     const cursor = input.beforeSequence ?? null;
@@ -71,6 +80,7 @@ export class MessagingService {
   }
 
   async clearHistory(input: { appId: AppId; conversationId: string; actorId: AppUserId }): Promise<void> {
+    await this.capabilities?.assertEnabled(input.appId, "messaging");
     if (!input.appId || !input.conversationId?.trim() || !input.actorId) throw new InvalidMessagingInputError("appId, conversationId, and actorId are required.");
     return this.port.clearHistory(input);
   }
