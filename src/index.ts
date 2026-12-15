@@ -62,3 +62,6 @@ export type { TokenBucketPolicy, ConsumeRateLimitInput, RateLimitDecision, RateL
 
 export { SocialCoreMaintenance } from "./runtime/maintenance.js";
 export type { MaintenanceBatchOptions, MaintenanceBatchResult } from "./runtime/maintenance.js";
+
+export { SocialCoreHealth } from "./runtime/health.js";
+export type { SocialCoreHealthStatus, SocialCoreHealthResult } from "./runtime/health.js";

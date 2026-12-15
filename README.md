@@ -426,3 +426,8 @@ const rateLimitRows = await socialCore.maintenance.pruneRateLimits({
 ```
 
 Keep retention policy under host-application control. Cleanup does not delete user content, audit events, moderation evidence, or account records.
+
+
+## Runtime readiness
+
+Use `socialCore.health.check()` for an application readiness probe. It performs a lightweight PostgreSQL query and returns only a stable status, database availability, and check timestamp. Driver errors and connection details are deliberately redacted. A closed runtime reports `not_ready`. Keep liveness checks separate from readiness checks in the host HTTP server.

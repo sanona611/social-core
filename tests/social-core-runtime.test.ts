@@ -15,6 +15,7 @@ test("SocialCore factory wires the PostgreSQL service graph without connecting e
   let endCalls = 0;
   const runtime = createSocialCore({ pool: fakePool(async () => { endCalls += 1; }) });
   assert.ok(runtime.appRegistry);
+  assert.ok(runtime.health);
   assert.ok(runtime.capabilities);
   assert.ok(runtime.sessions);
   assert.ok(runtime.credentialVerification);
@@ -70,5 +71,35 @@ test("request context returns null when access-token authentication fails", asyn
   const runtime = createSocialCore({ pool: fakePool(async () => {}) });
   runtime.accessTokens.authenticate = async () => null;
   assert.equal(await runtime.authenticateRequest({ appId, accessToken: "x".repeat(43) }), null);
+  await runtime.close();
+});
+
+test("runtime health reports database readiness without exposing driver errors", async () => {
+  const appId = "health-app" as import("../src/identity/identity.types.js").AppId;
+  let queries = 0;
+  const pool = {
+    ...fakePool(async () => {}),
+    query: async () => { queries += 1; return { rows: [{ "?column?": 1 }], rowCount: 1 }; },
+  } as unknown as Pool;
+  const runtime = createSocialCore({ pool, now: () => new Date("2030-01-01T00:00:00.000Z") });
+  assert.deepEqual(await runtime.health.check(), {
+    status: "ready", database: "up", checkedAt: "2030-01-01T00:00:00.000Z",
+  });
+  assert.equal(queries, 1);
+  await runtime.close();
+  assert.deepEqual(await runtime.health.check(), {
+    status: "not_ready", database: "unknown", checkedAt: "2030-01-01T00:00:00.000Z",
+  });
+});
+
+test("runtime health marks database failures as not ready and redacts errors", async () => {
+  const pool = {
+    ...fakePool(async () => {}),
+    query: async () => { throw new Error("sensitive connection details"); },
+  } as unknown as Pool;
+  const runtime = createSocialCore({ pool, now: () => new Date("2030-01-01T00:00:00.000Z") });
+  assert.deepEqual(await runtime.health.check(), {
+    status: "not_ready", database: "down", checkedAt: "2030-01-01T00:00:00.000Z",
+  });
   await runtime.close();
 });

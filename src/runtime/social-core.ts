@@ -34,6 +34,7 @@ import { createSocialCoreApiErrorMapper } from "../api-errors/default-social-cor
 import { executeSocialCoreApiRequest, type SocialCoreApiExecution } from "../api-errors/guarded-api-execution.js";
 import type { RequestAuthenticationInput } from "./request-guard.js";
 import { SocialCoreMaintenance } from "./maintenance.js";
+import { SocialCoreHealth } from "./health.js";
 
 export interface SocialCoreOptions {
   /** A shared pg Pool. The runtime does not close it unless ownsPool is true. */
@@ -68,6 +69,7 @@ export class SocialCoreRuntime {
   readonly rateLimitPersistence: PostgresRateLimitPersistence;
   readonly rateLimits: RateLimitService;
   readonly maintenance: SocialCoreMaintenance;
+  readonly health: SocialCoreHealth;
   readonly appRegistry: AppRegistryService;
   readonly capabilities: AppCapabilitiesService;
   readonly externalIdentities: ExternalIdentityRegistryService;
@@ -104,6 +106,7 @@ export class SocialCoreRuntime {
     this.rateLimitPersistence = new PostgresRateLimitPersistence(pool);
     this.rateLimits = new RateLimitService(this.rateLimitPersistence, now);
     this.maintenance = new SocialCoreMaintenance(this.presencePersistence, this.rateLimitPersistence, now);
+    this.health = new SocialCoreHealth(pool, now, () => this.closed);
     this.appRegistry = new AppRegistryService(this.persistence, now);
     this.capabilities = new AppCapabilitiesService(new PostgresAppCapabilitiesPersistence(pool), now);
     this.externalIdentities = new ExternalIdentityRegistryService(this.persistence, {

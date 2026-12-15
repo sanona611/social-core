@@ -8,3 +8,6 @@ export type { RequestAuthenticationInput, RequestAuthorizationPort, RequestGuard
 
 export { SocialCoreMaintenance } from "./maintenance.js";
 export type { MaintenanceBatchOptions, MaintenanceBatchResult } from "./maintenance.js";
+
+export { SocialCoreHealth } from "./health.js";
+export type { SocialCoreHealthStatus, SocialCoreHealthResult } from "./health.js";
