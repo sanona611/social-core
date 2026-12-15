@@ -12,7 +12,8 @@ interface AppRow extends QueryResultRow {
   app_id: string; slug: string; display_name: string; status: "active" | "suspended";
   created_at: Date; updated_at: Date;
 }
-interface ChainHeadRow extends QueryResultRow { sequence: string; last_hash: string; }\ninterface ConsentRow extends QueryResultRow {
+interface ChainHeadRow extends QueryResultRow { sequence: string; last_hash: string; }
+interface ConsentRow extends QueryResultRow {
   id: string; global_user_id: string; source_app_id: string; target_app_id: string;
   permission: SharingConsent["permission"]; granted_at: Date; revoked_at: Date | null; policy_version: string;
 }
