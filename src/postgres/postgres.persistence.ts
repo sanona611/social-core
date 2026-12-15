@@ -168,7 +168,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
   }): Promise<SharingConsent | null> {
     return inTransaction(this.pool, async (client) => {
       const result = await client.query<ConsentRow>(
-        `UPDATE social_consents SET revoked_at=$7
+        `UPDATE social_consents SET revoked_at=$6
          WHERE id=$1 AND global_user_id=$2 AND source_app_id=$3 AND target_app_id=$4 AND permission=$5 AND revoked_at IS NULL
          RETURNING *`,
         [input.consentId,input.globalUserId,input.sourceAppId,input.targetAppId,input.permission,input.revokedAt],
