@@ -4,7 +4,7 @@ A reusable, game-agnostic social platform core designed for multiple games and a
 
 ## Status
 
-**Foundation phase — domain contracts only.** This repository currently defines identity and consent contracts. It does not yet provide runtime behavior, database access, authentication, persistence, or API routes.
+**Foundation phase.** The repository currently provides TypeScript domain contracts for identity, selective sharing consent, and an application registry service. Database adapters, authentication adapters, persistence, and API routes are not implemented yet.
 
 ## Core architecture
 
@@ -16,7 +16,11 @@ A reusable, game-agnostic social platform core designed for multiple games and a
 - Messages, conversations, moderation evidence, and admin audit data are app-scoped and are never shared through profile consent.
 - Application boundaries must be enforced by server-side authorization and database constraints, not client-side filtering.
 
-## Development principles
+## App registry
+
+The registry defines each consuming game/application independently. It supports registration, lookup, listing, activation, and suspension through a persistence port. Storage adapters must enforce unique constraints on both `app_id` and `slug`; service-level pre-checks alone are not sufficient under concurrent requests.
+
+## Development
 
 - TypeScript-first domain package.
 - Modular monolith before microservices.

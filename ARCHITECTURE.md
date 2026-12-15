@@ -17,6 +17,14 @@ Build a reusable social core that can serve ShelemKadeh and future games without
 
 An app account may remain standalone forever. A global identity is not required for sign-up, login, or use of any single game.
 
+## Application registry
+
+- Each consuming game or application is registered with a stable `AppId` and unique URL-safe slug.
+- Registration starts applications in the active state. Suspended applications cannot be treated as active by application services.
+- The registry exposes a persistence port; database-specific code belongs in an adapter.
+- The database must enforce unique constraints on `app_id` and `slug` to prevent concurrent duplicate registration.
+- App identifiers and slugs are immutable after registration in this foundation phase.
+
 ## Selective sharing
 
 - Default: deny cross-app access.
@@ -46,8 +54,8 @@ Future integrations:
 
 ## Extraction sequence
 
-1. Establish domain contracts and architecture tests (current phase).
-2. Add app registry and verified identity/account-linking ports.
+1. Establish domain contracts and architecture tests.
+2. Add app registry and verified identity/account-linking ports (app registry implemented; identity-linking remains pending).
 3. Add consent evaluation and audit contracts.
 4. Extract profiles and usernames while preserving existing API behavior.
 5. Extract friendships, blocks, and presence.

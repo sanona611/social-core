@@ -15,3 +15,17 @@ export type {
   ShareablePermission,
   SharingConsent,
 } from "./consent/consent.types.js";
+
+export {
+  AppNotFoundError,
+  AppRegistryConflictError,
+  InvalidAppRegistrationError,
+  AppRegistryService,
+} from "./app-registry/index.js";
+
+export type {
+  AppRegistration,
+  AppRegistryPort,
+  AppStatus,
+  RegisterAppInput,
+} from "./app-registry/index.js";
