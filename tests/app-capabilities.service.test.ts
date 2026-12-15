@@ -27,8 +27,16 @@ testCase("apps can disable an unused module and runtime checks deny it", async (
 
 testCase("dependent capabilities cannot remain enabled when a module is disabled", async () => {
   const service = new AppCapabilitiesService(new MemoryCapabilities());
-  await assert.rejects(() => service.update(appId, { presence: false }), { code: "INVALID_APP_CAPABILITIES" });
+  const withoutPresence = await service.update(appId, { presence: false });
+  assert.equal(withoutPresence.presence, false);
+  assert.equal(withoutPresence["presence.lastSeen"], false);
   await assert.rejects(() => service.update(appId, { messaging: false }), { code: "INVALID_APP_CAPABILITIES" });
+  const withoutMessaging = await service.update(appId, {
+    messaging: false,
+    "notifications.readReceipts": false,
+  });
+  assert.equal(withoutMessaging.messaging, false);
+  assert.equal(withoutMessaging["notifications.readReceipts"], false);
 });
 
 testCase("last-seen can be enabled independently while presence remains enabled", async () => {
