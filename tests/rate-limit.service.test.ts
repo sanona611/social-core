@@ -16,7 +16,7 @@ function memoryPersistence() {
       const allowed = available >= input.cost;
       const tokens = allowed ? available - input.cost : available;
       buckets.set(key, { tokens, updatedAt: allowed ? input.now : (old?.updatedAt ?? input.now), refill: input.refillPerSecond });
-      return { tokens, updatedAt: allowed ? input.now : (old?.updatedAt ?? input.now) };
+      return { tokens, updatedAt: allowed ? input.now : (old?.updatedAt ?? input.now), allowed };
     },
   };
   return persistence;

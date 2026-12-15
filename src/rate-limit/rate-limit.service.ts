@@ -33,14 +33,12 @@ export class RateLimitService {
       capacity: policy.capacity, refillPerSecond: policy.refillPerSecond, cost, now,
     });
     const remaining = Math.max(0, Math.min(policy.capacity, state.tokens));
-    const allowed = remaining >= 0 && state.tokens + 1e-9 >= 0 && remaining + 1e-9 >= 0 &&
-      // Persistence deducts cost only for allowed requests; a denied request returns available tokens.
-      state.updatedAt.getTime() === now.getTime() || remaining >= cost;
-    const retryAfterSeconds = remaining >= cost
+    const allowed = state.allowed;
+    const retryAfterSeconds = allowed
       ? 0
       : Math.max(1, Math.ceil((cost - remaining) / policy.refillPerSecond));
     return {
-      allowed: retryAfterSeconds === 0,
+      allowed,
       limit: policy.capacity,
       remaining: Math.floor(remaining),
       retryAfterSeconds,

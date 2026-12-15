@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS social_rate_limit_buckets (
   capacity double precision NOT NULL CHECK (capacity > 0),
   refill_per_second double precision NOT NULL CHECK (refill_per_second > 0),
   updated_at timestamptz NOT NULL,
+  last_allowed boolean NOT NULL DEFAULT true,
   PRIMARY KEY (app_id, policy_key, subject_hash),
   CHECK (tokens <= capacity)
 );

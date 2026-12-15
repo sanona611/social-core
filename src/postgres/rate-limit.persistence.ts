@@ -5,6 +5,7 @@ import type { AppId } from "../identity/identity.types.js";
 interface RateLimitRow extends QueryResultRow {
   tokens: string | number;
   updated_at: Date;
+  last_allowed: boolean;
 }
 
 /** Trusted shared persistence adapter. Never expose it to tenant SQL roles or clients. */
@@ -19,11 +20,11 @@ export class PostgresRateLimitPersistence implements RateLimitPersistence {
     readonly refillPerSecond: number;
     readonly cost: number;
     readonly now: Date;
-  }): Promise<{ readonly tokens: number; readonly updatedAt: Date }> {
+  }): Promise<{ readonly tokens: number; readonly updatedAt: Date; readonly allowed: boolean }> {
     const result = await this.pool.query<RateLimitRow>(
       `INSERT INTO social_rate_limit_buckets
-        (app_id, policy_key, subject_hash, tokens, capacity, refill_per_second, updated_at)
-       VALUES ($1,$2,$3,$4 - $5,$4,$6,$7)
+        (app_id, policy_key, subject_hash, tokens, capacity, refill_per_second, updated_at, last_allowed)
+       VALUES ($1,$2,$3,$4 - $5,$4,$6,$7,true)
        ON CONFLICT (app_id, policy_key, subject_hash) DO UPDATE SET
          tokens = CASE
            WHEN LEAST(EXCLUDED.capacity,
@@ -52,13 +53,18 @@ export class PostgresRateLimitPersistence implements RateLimitPersistence {
            ELSE social_rate_limit_buckets.updated_at
          END,
          capacity = EXCLUDED.capacity,
-         refill_per_second = EXCLUDED.refill_per_second
-       RETURNING tokens, updated_at`,
+         refill_per_second = EXCLUDED.refill_per_second,
+         last_allowed = LEAST(EXCLUDED.capacity,
+           social_rate_limit_buckets.tokens
+           + GREATEST(0, EXTRACT(EPOCH FROM (EXCLUDED.updated_at - social_rate_limit_buckets.updated_at)))
+             * social_rate_limit_buckets.refill_per_second
+         ) >= ($4 - EXCLUDED.tokens)
+       RETURNING tokens, updated_at, last_allowed`,
       [input.appId, input.policyKey, input.subjectHash, input.capacity, input.cost, input.refillPerSecond, input.now],
     );
     const row = result.rows[0];
     if (!row) throw new Error("RATE_LIMIT_PERSISTENCE_FAILURE");
-    return { tokens: Number(row.tokens), updatedAt: row.updated_at };
+    return { tokens: Number(row.tokens), updatedAt: row.updated_at, allowed: row.last_allowed };
   }
 
   async prune(input: { readonly olderThan: Date; readonly limit?: number }): Promise<number> {

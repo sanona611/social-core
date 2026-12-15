@@ -33,7 +33,7 @@ export interface RateLimitPersistence {
     readonly refillPerSecond: number;
     readonly cost: number;
     readonly now: Date;
-  }): Promise<{ readonly tokens: number; readonly updatedAt: Date }>;
+  }): Promise<{ readonly tokens: number; readonly updatedAt: Date; readonly allowed: boolean }>;
 }
 
 export class InvalidRateLimitInputError extends Error {
