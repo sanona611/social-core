@@ -11,6 +11,7 @@ Game-agnostic, multi-application social platform core.
 - PostgreSQL persistence adapters for app registry, identity linking, consent, and audit.
 - Provider-agnostic external credential verification with app-scoped issuer/audience and nonce validation.
 - Native Google OpenID Connect ID-token verifier using RS256 and Google's rotating JWKS.
+- Telegram Mini App initData verifier using Telegram's HMAC-SHA-256 scheme and auth_date freshness checks.
 - Session management with refresh-token rotation and reuse detection.
 
 ## PostgreSQL setup
@@ -74,6 +75,23 @@ const identity = await credentials.verify({
 Generate a cryptographically random nonce for every authentication attempt and persist it server-side. The required nonce store must atomically consume the app+nonce pair exactly once; SocialCore fails closed if consumption fails or the nonce was already used. Never accept a provider subject, issuer, audience, or verified timestamp supplied directly by a client.
 
 The Google adapter accepts Google's documented issuer identifiers `https://accounts.google.com` and `accounts.google.com`. Configure the matching issuer string in the registration. Use Google's stable `sub` claim as the provider identity; email and display name are not account identifiers. The adapter does not fetch or trust user profile data.
+
+### Telegram Mini App
+
+SocialCore includes a server-side Telegram Mini App initData verifier. Pass the original raw `Telegram.WebApp.initData` string; never trust `initDataUnsafe`. The verifier derives the WebAppData secret from the bot token, validates the HMAC-SHA-256 hash with a timing-safe comparison, rejects duplicate parameters, validates the user ID, and enforces a configurable `auth_date` age and future-clock tolerance. Keep the bot token on the server.
+
+```ts
+import { TelegramMiniAppVerifier } from "@social-core/core";
+
+const telegramVerifier = new TelegramMiniAppVerifier({
+  botToken: process.env.TELEGRAM_BOT_TOKEN!,
+  maxAuthAgeSeconds: 300,
+});
+const verified = telegramVerifier.verify(rawTelegramInitData);
+// verified.subject is Telegram user.id, not a SocialCore user ID.
+```
+
+Telegram initData has no OIDC nonce claim. This adapter intentionally remains separate from the OIDC credential-verification flow; a server nonce is not cryptographically bound to Telegram data. Apply application-level session issuance and replay policy after successful verification.
 
 ### Custom provider adapters
 

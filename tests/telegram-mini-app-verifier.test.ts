@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { TelegramMiniAppVerifier } from "../src/authentication/telegram-mini-app-verifier.js";
+
+const botToken = "123456:telegram-test-token";
+const now = new Date("2026-12-15T12:00:00.000Z");
+function signed(fields: Record<string, string>): string {
+  const check = Object.entries(fields).sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}=${value}`).join("\n");
+  const secret = createHmac("sha256", "WebAppData").update(botToken).digest();
+  const hash = createHmac("sha256", secret).update(check).digest("hex");
+  return new URLSearchParams({ ...fields, hash }).toString();
+}
+function fields(): Record<string, string> {
+  return {
+    auth_date: String(Math.floor(now.getTime() / 1000) - 30),
+    query_id: "AAExampleQuery",
+    user: JSON.stringify({ id: 987654321, first_name: "Test", username: "test_user" }),
+  };
+}
+
+test("verifies Telegram initData and returns Telegram provider subject", () => {
+  const result = new TelegramMiniAppVerifier({ botToken, now: () => now }).verify(signed(fields()));
+  assert.equal(result.subject, "987654321");
+  assert.equal(result.user.id, 987654321);
+  assert.equal(result.queryId, "AAExampleQuery");
+});
+test("rejects tampered payloads and invalid signatures", () => {
+  const verifier = new TelegramMiniAppVerifier({ botToken, now: () => now });
+  assert.throws(() => verifier.verify(signed(fields()).replace("987654321", "987654322")));
+  assert.throws(() => verifier.verify(signed(fields()).replace(/hash=[^&]+/, "hash=" + "0".repeat(64))));
+});
+test("rejects expired and future initData", () => {
+  const verifier = new TelegramMiniAppVerifier({ botToken, now: () => now, maxAuthAgeSeconds: 120 });
+  assert.throws(() => verifier.verify(signed({ ...fields(), auth_date: String(Math.floor(now.getTime() / 1000) - 300) })));
+  assert.throws(() => verifier.verify(signed({ ...fields(), auth_date: String(Math.floor(now.getTime() / 1000) + 60 })));
+});
+test("rejects duplicate parameters and malformed user IDs", () => {
+  const verifier = new TelegramMiniAppVerifier({ botToken, now: () => now });
+  const raw = signed(fields());
+  assert.throws(() => verifier.verify(raw + "&auth_date=" + fields().auth_date));
+  assert.throws(() => verifier.verify(signed({ ...fields(), user: JSON.stringify({ id: 0 }) })));
+});
+test("validates configuration and input bounds", () => {
+  assert.throws(() => new TelegramMiniAppVerifier({ botToken: "" }));
+  assert.throws(() => new TelegramMiniAppVerifier({ botToken, maxAuthAgeSeconds: 0 }));
+  assert.throws(() => new TelegramMiniAppVerifier({ botToken, now: () => now }).verify("x".repeat(16_385)));
+});
