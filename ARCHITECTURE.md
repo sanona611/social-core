@@ -3,68 +3,41 @@
 - Status: Accepted for the extraction foundation
 - Date: 2026-12-15
 - Repository: `sanona611/social-core`
-- Initial implementation: TypeScript domain package
-
-## Goals
-
-Build a reusable social core that can serve ShelemKadeh and future games without coupling its domain model to Telegram, a particular game, or a particular client framework.
 
 ## Identity model: hybrid
 
-1. **App account** is the operational account inside one game. It owns that game's profile, friends, conversations, presence, moderation state, and game statistics.
-2. **Global identity** is optional. It can link multiple app accounts only after the user proves control of each account and explicitly approves the link.
-3. **External identity** is a verified login credential (Telegram, Google, Apple, email, passkey, phone, or a future provider). Provider subjects are credentials, not SocialCore user IDs.
+1. App accounts own app-local profiles, friends, conversations, presence, moderation state, and game statistics.
+2. Global identity is optional and links app accounts only after proof of control and explicit confirmation.
+3. External identities are login credentials, never SocialCore user IDs.
 
-An app account may remain standalone forever. A global identity is not required for sign-up, login, or use of any single game.
+## Tenant isolation and sharing
 
-## Application registry
+- Every app-owned record is scoped by `app_id`; database constraints and server authorization enforce boundaries.
+- Cross-app access defaults to deny and requires explicit per-permission consent.
+- Messages, conversations, reports/evidence, restrictions, and audit records are never cross-app shareable.
+- Never auto-merge by email, username, display name, or provider profile fields.
 
-- Each consuming game or application is registered with a stable `AppId` and unique URL-safe slug.
-- Registration starts applications in the active state. Suspended applications cannot be treated as active by application services.
-- The registry exposes a persistence port; database-specific code belongs in an adapter.
-- The database must enforce unique constraints on `app_id` and `slug` to prevent concurrent duplicate registration.
-- App identifiers and slugs are immutable after registration in this foundation phase.
+## Audit and security
 
-## Selective sharing
+- Security and administrative events are immutable, app-scoped records.
+- Every event identifies actor, action, outcome, resource, and correlation ID.
+- Audit metadata is allowlisted and must never contain credentials, tokens, request bodies, message contents, or moderation evidence.
+- The production adapter must use append-only database permissions and a per-app hash chain. Sequence allocation, canonical event hashing, insert, and chain-head update must be atomic and concurrency-safe.
+- Hash chains are tamper-evident, not a substitute for protected backups, access controls, external checkpoints, or independent verification.
+- Failed authorization attempts should be recorded with a stable reason code; do not log secrets while recording them.
 
-- Default: deny cross-app access.
-- Consent is scoped to the user + source app + target app + one permission + policy version.
-- Permissions are independently granted and revoked.
-- Profile consent does not grant friend-list, online-presence, or statistics consent.
-- Messages, conversations, message reports/evidence, account restrictions, and admin audit logs are never cross-app shareable through this consent mechanism.
-- Revocation blocks future reads immediately. Previously copied data must be handled under an explicit deletion/retention policy; revocation cannot be represented as if it erases all historical copies automatically.
+## Deployment
 
-## Isolation and authorization
-
-- Every app-owned record is scoped by `app_id` and references an app-local `app_user_id`.
-- Database constraints and server-side authorization enforce tenant boundaries. Filtering in the UI is insufficient.
-- Credentials are unique by provider/issuer + subject and can be linked only through a verified, audited flow.
-- Never auto-merge accounts by matching email, username, display name, or Telegram profile fields.
-- Account linking/unlinking, consent grants/revocations, and privileged cross-app reads are auditable.
-- Secrets and provider tokens remain in the owning app's server environment; they are not exposed to clients or other apps.
-
-## Deployment and integration
-
-Start as a modular TypeScript package and run inside the consuming application's backend (modular monolith). Do not introduce a separate service, database, or network hop in the first phase.
-
-Future integrations:
-- TypeScript games: package/SDK.
-- Other languages: authenticated HTTP API and WebSocket interface.
-- Each game receives its own app registration and server-side credentials.
+Start as a modular TypeScript package in the consuming backend. PostgreSQL and other infrastructure belong behind ports. No microservices or network hop is required in the first phase.
 
 ## Extraction sequence
 
-1. Establish domain contracts and architecture tests.
-2. Add app registry and verified identity/account-linking ports (app registry and account-linking domain service implemented; database adapters remain pending).
-3. Add consent evaluation and audit contracts (domain service implemented; persistent adapters remain pending).
-4. Extract profiles and usernames while preserving existing API behavior.
-5. Extract friendships, blocks, and presence.
-6. Extract messaging, reports, and moderation.
-7. Add a stable public API/SDK and validate isolation with a second sample app.
+1. Domain contracts.
+2. App registry, verified identity linking, and consent engine.
+3. Audit & Security Core (domain service implemented; immutable PostgreSQL adapter and verification tooling pending).
+4. PostgreSQL adapters, migrations, runtime tests, and tenant-isolation security tests.
+5. Profiles, usernames, friendships, blocks, presence, messaging, moderation, and public SDK.
 
-## Non-goals for the first phase
+## Production gates
 
-- No database migration.
-- No production account linking or consent enforcement until concrete proof-verification, transactional database adapters, and authorization checks are implemented and security-tested.
-- No second deployment or microservices.
-- No changes to existing user records or message history.
+Do not enable cross-app identity linking or consent-based reads in production until proof verification, transactional PostgreSQL adapters, authorization checks, audit persistence, and security tests are implemented.
