@@ -13,6 +13,7 @@ Game-agnostic, multi-application social platform core.
 - Native Google OpenID Connect ID-token verifier using RS256 and Google's rotating JWKS.
 - Telegram Mini App initData verifier with HMAC-SHA-256 validation, freshness checks, and atomic replay prevention.
 - Session management with refresh-token rotation and reuse detection.
+- App-scoped external identity registry for linking verified provider subjects to local accounts.
 
 ## PostgreSQL setup
 
@@ -21,7 +22,7 @@ Requires PostgreSQL 14+ and Node.js 20+.
 Apply all schema migrations in order using a migration role:
 
 ```bash
-for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql; do
+for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql; do
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" || exit 1
 done
 ```
@@ -99,9 +100,13 @@ Register a verifier for each allowed app/provider pair. A custom verifier is a s
 
 The resulting `VerifiedExternalIdentity` is a verified provider identity, not a SocialCore user ID. Resolve or provision an app-local account through a separate authenticated workflow. Never automatically merge accounts based on email or display name.
 
+## External identity registry
+
+After verifying a provider credential on the server, attach its `VerifiedExternalIdentity` to an existing app-local account using `ExternalIdentityRegistryService`. The unique key is `(app_id, provider, issuer, subject)`: one account can have multiple providers, while one provider identity cannot belong to two accounts in the same app. The same provider identity can exist independently in another app. Account resolution is app-scoped. No account merging or email/display-name matching occurs. Apply migration 005 before using this adapter.
+
 ## Tenant database security
 
-Per-application PostgreSQL row-level security and role provisioning are documented in [Tenant database security](docs/tenant-security.md). Apply migrations 002, 003, and 004 after the initial schema. Provision a distinct restricted LOGIN role for each app. Keep the SocialCore service connection separate and trusted.
+Per-application PostgreSQL row-level security and role provisioning are documented in [Tenant database security](docs/tenant-security.md). Apply migrations 002, 003, 004, and 005 after the initial schema. Provision a distinct restricted LOGIN role for each app. Keep the SocialCore service connection separate and trusted.
 
 ## Important boundaries
 

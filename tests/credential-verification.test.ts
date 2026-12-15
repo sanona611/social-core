@@ -48,7 +48,7 @@ const input = { appId: appA, provider: "google" as const, token: "signed-provide
 test("credential verification accepts only registered app/provider and returns provider subject", async () => {
   const result = await service([registration()]).verify(input);
   assert.deepEqual(result, {
-    provider: "google", subject: "provider-subject-123", verifiedAt: now,
+    provider: "google", issuer: "https://issuer.example", subject: "provider-subject-123", verifiedAt: now,
   });
 });
 

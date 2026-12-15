@@ -15,6 +15,7 @@ export type IdentityProvider =
 
 export interface VerifiedExternalIdentity {
   readonly provider: IdentityProvider;
+  readonly issuer: string;
   /** Stable subject issued by the provider; unique within that provider/issuer. */
   readonly subject: string;
   readonly verifiedAt: Date;
@@ -40,7 +41,10 @@ export interface GlobalIdentity {
  */
 export interface ExternalIdentityRecord {
   readonly id: IdentityId;
+  readonly appId: AppId;
+  readonly appUserId: AppUserId;
   readonly provider: IdentityProvider;
+  readonly issuer: string;
   readonly subject: string;
   readonly verifiedAt: Date;
 }

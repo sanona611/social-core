@@ -76,6 +76,7 @@ export class CredentialVerificationService {
 
     return {
       provider: input.provider,
+      issuer: claims.issuer,
       subject: claims.subject,
       verifiedAt: this.now(),
     };

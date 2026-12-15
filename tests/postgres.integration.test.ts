@@ -40,6 +40,17 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
     });
 
 
+    await t.test("external identity is unique per app and provider identity", async () => {
+      const u1=`ext-1-${suffix}` as AppUserId, u2=`ext-2-${suffix}` as AppUserId, ub=`ext-b-${suffix}` as AppUserId;
+      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($4,$5)",[appA,u1,u2,appB,ub]);
+      const make=(id:string,user:AppUserId,app:AppId=appA)=>({id,appId:app,appUserId:user,provider:"google",issuer:"https://accounts.google.com",subject:`subject-${suffix}`,verifiedAt:now});
+      const outcomes=await Promise.allSettled([persistence.attachAtomically(make(`ext-a-${suffix}`,u1)),persistence.attachAtomically(make(`ext-b-${suffix}`,u2))]);
+      assert.equal(outcomes.filter(x=>x.status==="fulfilled").length,1); assert.equal(outcomes.filter(x=>x.status==="rejected").length,1);
+      assert.ok(await persistence.findByProviderIdentity({appId:appA,provider:"google",issuer:"https://accounts.google.com",subject:`subject-${suffix}`}));
+      await persistence.attachAtomically(make(`ext-c-${suffix}`,ub,appB));
+      assert.ok(await persistence.findByProviderIdentity({appId:appB,provider:"google",issuer:"https://accounts.google.com",subject:`subject-${suffix}`}));
+    });
+
     await t.test("session refresh rotation is atomic and reuse revokes the family", async () => {
       const appUserId = `it-session-user-${suffix}` as AppUserId;
       await pool.query(

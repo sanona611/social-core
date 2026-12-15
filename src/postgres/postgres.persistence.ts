@@ -9,6 +9,8 @@ import type { SharingConsent } from "../consent/consent.types.js";
 import type { AuditEvent, AuditLogPort } from "../audit/audit.types.js";
 import type { SessionManagementPort, CreateSessionInput, RotateRefreshTokenInput, RefreshRotationResult } from "../authentication/session.types.js";
 import type { TelegramInitDataReplayStore } from "../authentication/telegram-mini-app-verifier.js";
+import type { ExternalIdentityRepository } from "../external-identity/index.js";
+import type { ExternalIdentityRecord, IdentityId, IdentityProvider } from "../identity/identity.types.js";
 
 interface AppRow extends QueryResultRow {
   app_id: string; slug: string; display_name: string; status: "active" | "suspended";
@@ -67,7 +69,7 @@ function translateUnique(error: unknown): never {
  * PostgreSQL adapter for the initial SocialCore persistence ports.
  * Run migrations before constructing services that use this adapter.
  */
-export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, TelegramInitDataReplayStore {
+export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, TelegramInitDataReplayStore, ExternalIdentityRepository {
   constructor(private readonly pool: Pool) {}
 
   async findById(appId: AppId): Promise<AppRegistration | null> {
@@ -274,6 +276,22 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         );
       }
     });
+  }
+
+  async attachAtomically(record: ExternalIdentityRecord): Promise<void> {
+    await this.pool.query(`INSERT INTO social_external_identities (identity_id,app_id,app_user_id,provider,issuer,subject,verified_at) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [record.id,record.appId,record.appUserId,record.provider,record.issuer,record.subject,record.verifiedAt]);
+  }
+  async findByProviderIdentity(input: { appId: AppId; provider: IdentityProvider; issuer: string; subject: string }): Promise<ExternalIdentityRecord | null> {
+    const r = await this.pool.query(`SELECT identity_id,app_id,app_user_id,provider,issuer,subject,verified_at FROM social_external_identities WHERE app_id=$1 AND provider=$2 AND issuer=$3 AND subject=$4`, [input.appId,input.provider,input.issuer,input.subject]);
+    const x=r.rows[0]; return x ? {id:x.identity_id as IdentityId,appId:x.app_id as AppId,appUserId:x.app_user_id as AppUserId,provider:x.provider as IdentityProvider,issuer:x.issuer,subject:x.subject,verifiedAt:x.verified_at} : null;
+  }
+  async listForAccount(input: { appId: AppId; appUserId: AppUserId }): Promise<readonly ExternalIdentityRecord[]> {
+    const r=await this.pool.query(`SELECT identity_id,app_id,app_user_id,provider,issuer,subject,verified_at FROM social_external_identities WHERE app_id=$1 AND app_user_id=$2 ORDER BY created_at,identity_id`,[input.appId,input.appUserId]);
+    return r.rows.map(x=>({id:x.identity_id as IdentityId,appId:x.app_id as AppId,appUserId:x.app_user_id as AppUserId,provider:x.provider as IdentityProvider,issuer:x.issuer,subject:x.subject,verifiedAt:x.verified_at}));
+  }
+  async detachAtomically(input: { appId: AppId; appUserId: AppUserId; identityId: IdentityId }): Promise<boolean> {
+    const r=await this.pool.query(`DELETE FROM social_external_identities WHERE identity_id=$1 AND app_id=$2 AND app_user_id=$3`,[input.identityId,input.appId,input.appUserId]); return r.rowCount===1;
   }
 
   async consumeOnce(input: { readonly digest: string; readonly expiresAt: Date; readonly now: Date }): Promise<boolean> {

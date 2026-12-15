@@ -1,4 +1,6 @@
 export type { AppAccount, AppId, AppUserId, ExternalIdentityRecord, GlobalIdentity, GlobalUserId, IdentityId, IdentityProvider, VerifiedExternalIdentity } from "./identity/identity.types.js";
+export { ExternalIdentityConflictError, InvalidExternalIdentityError, ExternalIdentityRegistryService } from "./external-identity/index.js";
+export type { ExternalIdentityIdGenerator, ExternalIdentityRepository } from "./external-identity/index.js";
 export type { ConsentDecision, ShareablePermission, SharingConsent } from "./consent/consent.types.js";
 export { AppNotFoundError, AppRegistryConflictError, InvalidAppRegistrationError, AppRegistryService } from "./app-registry/index.js";
 export type { AppRegistration, AppRegistryPort, AppStatus, RegisterAppInput } from "./app-registry/index.js";
