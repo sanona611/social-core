@@ -40,4 +40,6 @@ export type { PresencePort, PresencePrivacy, PresenceStatus, PresenceVisibility,
 
 export { AppCapabilitiesService, AppCapabilityDisabledError, InvalidAppCapabilitiesError, APP_CAPABILITY_KEYS } from "./app-capabilities/index.js";
 export type { AppCapabilities, AppCapabilitiesPort, AppCapabilityChecker, AppCapabilityKey } from "./app-capabilities/index.js";
-\nexport { SocialCoreRuntime, createSocialCore, createSocialCoreFromConnectionString } from "./runtime/index.js";\nexport type { SocialCoreOptions, SocialCoreConnectionOptions } from "./runtime/index.js";\n
+
+export { SocialCoreRuntime, createSocialCore, createSocialCoreFromConnectionString } from "./runtime/index.js";
+export type { SocialCoreOptions, SocialCoreConnectionOptions } from "./runtime/index.js";
