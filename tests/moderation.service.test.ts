@@ -18,7 +18,7 @@ function fixture(allowed=true) {
   async expireRestrictions(){calls.push("expire");return 0;},
   async createAppeal(input){calls.push("appeal");return {...input,appealId:"ap1",status:"pending" as const,reviewerId:null,decisionNote:null,createdAt:input.now,updatedAt:input.now,decidedAt:null};},
   async listOwnAppeals(){calls.push("myAppeals");return [];}, async listAppealQueue(){calls.push("appealQueue");return [];},
-  async decideAppeal(input){calls.push("decideAppeal");return {...input,appealId:input.appealId,status:input.decision,appellantId:reporter,statement:"Appeal statement",createdAt:now,updatedAt:input.now,decidedAt:input.now};},
+  async decideAppeal(input){calls.push("decideAppeal");return {...input,appealId:input.appealId,actionId:"a1",status:input.decision,appellantId:reporter,statement:"Appeal statement",createdAt:now,updatedAt:input.now,decidedAt:input.now};},
   async withdrawAppeal(){calls.push("withdrawAppeal");return true;}
  };
  const auth={authorize:async()=>allowed} as unknown as AuthorizationService;
