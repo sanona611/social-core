@@ -8,6 +8,7 @@ import type { ConsentEnginePort, ConsentAuditEvent } from "../consent/consent-en
 import type { SharingConsent } from "../consent/consent.types.js";
 import type { AuditEvent, AuditLogPort } from "../audit/audit.types.js";
 import type { SessionManagementPort, CreateSessionInput, RotateRefreshTokenInput, RefreshRotationResult } from "../authentication/session.types.js";
+import type { TelegramInitDataReplayStore } from "../authentication/telegram-mini-app-verifier.js";
 
 interface AppRow extends QueryResultRow {
   app_id: string; slug: string; display_name: string; status: "active" | "suspended";
@@ -66,7 +67,7 @@ function translateUnique(error: unknown): never {
  * PostgreSQL adapter for the initial SocialCore persistence ports.
  * Run migrations before constructing services that use this adapter.
  */
-export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort {
+export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, TelegramInitDataReplayStore {
   constructor(private readonly pool: Pool) {}
 
   async findById(appId: AppId): Promise<AppRegistration | null> {
@@ -272,6 +273,19 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
           [input.sessionId,input.revokedAt],
         );
       }
+    });
+  }
+
+  async consumeOnce(input: { readonly digest: string; readonly expiresAt: Date; readonly now: Date }): Promise<boolean> {
+    if (!/^[0-9a-f]{64}$/.test(input.digest)) throw new TypeError("Invalid Telegram initData replay digest.");
+    return inTransaction(this.pool, async (client) => {
+      await client.query("DELETE FROM social_telegram_initdata_replays WHERE expires_at <= $1", [input.now]);
+      const inserted = await client.query(
+        `INSERT INTO social_telegram_initdata_replays (digest, expires_at, created_at)
+         VALUES ($1, $2, $3) ON CONFLICT (digest) DO NOTHING RETURNING digest`,
+        [input.digest, input.expiresAt, input.now],
+      );
+      return inserted.rowCount === 1;
     });
   }
 

@@ -1,4 +1,12 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+
+export interface TelegramInitDataReplayStore {
+  consumeOnce(input: { readonly digest: string; readonly expiresAt: Date; readonly now: Date }): Promise<boolean>;
+}
+
+export class TelegramInitDataReplayError extends Error {
+  constructor() { super("Telegram initData has already been used."); this.name = "TelegramInitDataReplayError"; }
+}
 
 export interface TelegramMiniAppVerifierOptions {
   readonly botToken: string;
@@ -40,6 +48,17 @@ export class TelegramMiniAppVerifier {
     }
     this.now = options.now ?? (() => new Date());
     this.secretKey = createHmac("sha256", "WebAppData").update(options.botToken).digest();
+  }
+
+  async verifyOnce(initData: string, replayStore: TelegramInitDataReplayStore): Promise<VerifiedTelegramMiniAppData> {
+    const verified = this.verify(initData);
+    const now = this.now();
+    const expiresAt = new Date(verified.authDate.getTime() + this.maxAuthAge * 1000);
+    const hash = new URLSearchParams(initData).get("hash");
+    if (!hash) throw new TypeError("Telegram initData signature is missing.");
+    const digest = createHash("sha256").update(hash, "utf8").digest("hex");
+    if (!(await replayStore.consumeOnce({ digest, expiresAt, now }))) throw new TelegramInitDataReplayError();
+    return verified;
   }
 
   verify(initData: string): VerifiedTelegramMiniAppData {

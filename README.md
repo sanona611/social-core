@@ -21,7 +21,7 @@ Requires PostgreSQL 14+ and Node.js 20+.
 Apply all schema migrations in order using a migration role:
 
 ```bash
-for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql; do
+for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql; do
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" || exit 1
 done
 ```
@@ -87,11 +87,11 @@ const telegramVerifier = new TelegramMiniAppVerifier({
   botToken: process.env.TELEGRAM_BOT_TOKEN!,
   maxAuthAgeSeconds: 300,
 });
-const verified = telegramVerifier.verify(rawTelegramInitData);
+const verified = await telegramVerifier.verifyOnce(rawTelegramInitData, persistence);
 // verified.subject is Telegram user.id, not a SocialCore user ID.
 ```
 
-Telegram initData has no OIDC nonce claim. This adapter intentionally remains separate from the OIDC credential-verification flow; a server nonce is not cryptographically bound to Telegram data. Apply application-level session issuance and replay policy after successful verification.
+Telegram initData has no OIDC nonce claim. This adapter intentionally remains separate from the OIDC credential-verification flow; a server nonce is not cryptographically bound to Telegram data. For production login, use `verifyOnce` with a shared atomic `TelegramInitDataReplayStore` (the `PostgresPersistence` adapter implements this port after migration 004). It stores only a SHA-256 digest of Telegram’s signed hash, rejects repeated/concurrent use, and prunes expired records during consumption. The synchronous `verify` method checks authenticity and freshness only; it does not prevent replay.
 
 ### Custom provider adapters
 

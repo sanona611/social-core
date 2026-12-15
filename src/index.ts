@@ -8,8 +8,8 @@ export { ConsentNotFoundError, InvalidConsentRequestError, ConsentEngineService 
 export type { ConsentAuditEvent, ConsentEnginePort, ConsentIdGenerator, GrantConsentInput, RevokeConsentInput } from "./consent/consent-engine.index.js";
 export { AuditService, InvalidAuditEventError, SENSITIVE_AUDIT_METADATA_KEYS } from "./audit/index.js";
 export type { AppendAuditEventInput, AuditActor, AuditActorType, AuditEvent, AuditEventIdGenerator, AuditLogPort, AuditOutcome, AuditValue } from "./audit/index.js";
-export { InvalidRefreshTokenError, InvalidSessionRequestError, RefreshTokenReuseError, SessionManagerService, CredentialVerificationService, CredentialVerificationError, GoogleIdTokenVerifier, TelegramMiniAppVerifier } from "./authentication/index.js";
-export type { GoogleIdTokenVerifierOptions, TelegramMiniAppVerifierOptions, TelegramMiniAppUser, VerifiedTelegramMiniAppData } from "./authentication/index.js";
+export { InvalidRefreshTokenError, InvalidSessionRequestError, RefreshTokenReuseError, SessionManagerService, CredentialVerificationService, CredentialVerificationError, GoogleIdTokenVerifier, TelegramMiniAppVerifier, TelegramInitDataReplayError } from "./authentication/index.js";
+export type { GoogleIdTokenVerifierOptions, TelegramInitDataReplayStore, TelegramMiniAppVerifierOptions, TelegramMiniAppUser, VerifiedTelegramMiniAppData } from "./authentication/index.js";
 export type {
   AuthenticatedCredential, CreateSessionInput, RefreshRotationResult, RefreshTokenRecord,
   RotateRefreshTokenInput, SessionManagementPort, SessionManagerOptions, SessionRecord, SessionTokenPair,

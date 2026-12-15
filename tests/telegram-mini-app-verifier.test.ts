@@ -47,3 +47,30 @@ test("validates configuration and input bounds", () => {
   assert.throws(() => new TelegramMiniAppVerifier({ botToken, maxAuthAgeSeconds: 0 }));
   assert.throws(() => new TelegramMiniAppVerifier({ botToken, now: () => now }).verify("x".repeat(16_385)));
 });
+
+
+test("verifyOnce rejects replayed Telegram initData", async () => {
+  const verifier = new TelegramMiniAppVerifier({ botToken, now: () => now });
+  const consumed = new Set<string>();
+  const store = { async consumeOnce(input: { digest: string }): Promise<boolean> {
+    if (consumed.has(input.digest)) return false;
+    consumed.add(input.digest); return true;
+  }};
+  const raw = signed(fields());
+  assert.equal((await verifier.verifyOnce(raw, store)).subject, "987654321");
+  await assert.rejects(() => verifier.verifyOnce(raw, store), { name: "TelegramInitDataReplayError" });
+});
+
+test("verifyOnce permits only one concurrent submission", async () => {
+  const verifier = new TelegramMiniAppVerifier({ botToken, now: () => now });
+  const consumed = new Set<string>();
+  const store = { async consumeOnce(input: { digest: string }): Promise<boolean> {
+    if (consumed.has(input.digest)) return false;
+    consumed.add(input.digest); return true;
+  }};
+  const results = await Promise.allSettled([
+    verifier.verifyOnce(signed(fields()), store), verifier.verifyOnce(signed(fields()), store),
+  ]);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  assert.equal(results.filter((r) => r.status === "rejected").length, 1);
+});
