@@ -34,6 +34,28 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
     }
   };
 
+  // PostgreSQL marks the whole transaction as failed after a statement error.
+  // Isolate each expected denial in a savepoint so subsequent assertions can run.
+  const expectDenied = async (
+    client: import("pg").PoolClient,
+    sql: string,
+    values: unknown[] = [],
+  ): Promise<void> => {
+    await client.query("SAVEPOINT expected_denial");
+    let caught: unknown;
+    try {
+      await client.query(sql, values);
+    } catch (error) {
+      caught = error;
+    }
+    await client.query("ROLLBACK TO SAVEPOINT expected_denial");
+    await client.query("RELEASE SAVEPOINT expected_denial");
+    assert.ok(
+      caught && typeof caught === "object" && "code" in caught && caught.code === "42501",
+      "expected PostgreSQL insufficient_privilege (42501)",
+    );
+  };
+
   try {
     const privilege = await pool.query(
       "SELECT rolsuper FROM pg_roles WHERE rolname = current_user",
@@ -123,19 +145,15 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
 
     await t.test("tenant cannot assign or change global_user_id", async () => {
       await asTenant(roleA, async (client) => {
-        await assert.rejects(
-          client.query(
-            "UPDATE social_app_accounts SET global_user_id=$1 WHERE app_id=$2 AND app_user_id=$3",
-            [globalUser, appA, accountA],
-          ),
-          (error: { code?: string }) => error.code === "42501",
+        await expectDenied(
+          client,
+          "UPDATE social_app_accounts SET global_user_id=$1 WHERE app_id=$2 AND app_user_id=$3",
+          [globalUser, appA, accountA],
         );
-        await assert.rejects(
-          client.query(
-            "INSERT INTO social_app_accounts(app_id,app_user_id,global_user_id) VALUES ($1,$2,$3)",
-            [appA, `forged-${suffix}`, globalUser],
-          ),
-          (error: { code?: string }) => error.code === "42501",
+        await expectDenied(
+          client,
+          "INSERT INTO social_app_accounts(app_id,app_user_id,global_user_id) VALUES ($1,$2,$3)",
+          [appA, `forged-${suffix}`, globalUser],
         );
         const unchanged = await client.query(
           "SELECT global_user_id FROM social_app_accounts WHERE app_id=$1 AND app_user_id=$2",
@@ -147,17 +165,20 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
 
     await t.test("tenant cannot write consent or audit records", async () => {
       await asTenant(roleA, async (client) => {
-        await assert.rejects(
-          client.query("UPDATE social_consents SET policy_version='tampered' WHERE id=$1", [consentId]),
-          (error: { code?: string }) => error.code === "42501",
+        await expectDenied(
+          client,
+          "UPDATE social_consents SET policy_version='tampered' WHERE id=$1",
+          [consentId],
         );
-        await assert.rejects(
-          client.query("UPDATE social_consent_audit SET policy_version='tampered' WHERE consent_id=$1", [consentId]),
-          (error: { code?: string }) => error.code === "42501",
+        await expectDenied(
+          client,
+          "UPDATE social_consent_audit SET policy_version='tampered' WHERE consent_id=$1",
+          [consentId],
         );
-        await assert.rejects(
-          client.query("UPDATE social_audit_events SET action='tampered' WHERE id=$1", [auditIdA]),
-          (error: { code?: string }) => error.code === "42501",
+        await expectDenied(
+          client,
+          "UPDATE social_audit_events SET action='tampered' WHERE id=$1",
+          [auditIdA],
         );
       });
     });
