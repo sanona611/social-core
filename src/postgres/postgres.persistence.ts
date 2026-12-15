@@ -237,6 +237,13 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       if (previous.expires_at.getTime() <= input.now.getTime()) return { status: "expired" };
 
       const next = input.nextRefreshToken;
+      // Insert the replacement before setting the self-referencing FK on its predecessor.
+      await client.query(
+        `INSERT INTO social_refresh_tokens
+         (token_id,session_id,family_id,token_hash,issued_at,expires_at,consumed_at,replaced_by_token_id,revoked_at)
+         VALUES ($1,$2,$3,$4,$5,$6,NULL,NULL,NULL)`,
+        [next.id,previous.session_id,previous.family_id,next.tokenHash,next.issuedAt,next.expiresAt],
+      );
       await client.query(
         `UPDATE social_refresh_tokens
          SET consumed_at=$2,replaced_by_token_id=$3
@@ -247,12 +254,6 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         `UPDATE social_sessions SET access_token_hash=$2,access_expires_at=$3
          WHERE session_id=$1 AND revoked_at IS NULL`,
         [previous.session_id,input.nextAccessTokenHash,input.nextAccessExpiresAt],
-      );
-      await client.query(
-        `INSERT INTO social_refresh_tokens
-         (token_id,session_id,family_id,token_hash,issued_at,expires_at,consumed_at,replaced_by_token_id,revoked_at)
-         VALUES ($1,$2,$3,$4,$5,$6,NULL,NULL,NULL)`,
-        [next.id,previous.session_id,previous.family_id,next.tokenHash,next.issuedAt,next.expiresAt],
       );
       return { status: "rotated", sessionId: previous.session_id };
     });
