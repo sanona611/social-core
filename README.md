@@ -323,3 +323,8 @@ switch (result.status) {
 ```
 
 `runAuthorized` passes only the immutable verified request context to the callback. It does not catch or rewrite domain errors; the host maps those errors to its own API response contract. The guard never accepts actor IDs from the request. Keep resource ownership checks in the domain operation. The host HTTP adapter remains responsible for header normalization, rate limiting, CSRF policy where applicable, response serialization, and attaching context to its own request object.
+
+
+## Framework-neutral API error mapping
+
+ApiErrorMapper lets the host explicitly register domain error classes with stable status codes, categories, and safe public messages. It does not infer status from error names or message text. Unknown errors are redacted to a generic 500 response; original messages and stacks are never serialized. The host remains responsible for registering domain errors and translating the result into its HTTP framework. Keep request-guard authentication and permission outcomes explicit.

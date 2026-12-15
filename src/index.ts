@@ -48,3 +48,6 @@ export type { AuthenticatedPrincipal, SocialCoreRequestContext } from "./runtime
 
 export { SocialCoreRequestGuard } from "./runtime/request-guard.js";
 export type { RequestAuthenticationInput, RequestAuthorizationPort, RequestGuardResult, AuthorizedRequestExecution } from "./runtime/request-guard.js";
+
+export { ApiErrorMapper } from "./api-errors/api-error-mapper.js";
+export type { ApiErrorCategory, ApiErrorDefinition, MappedApiError, ErrorConstructor } from "./api-errors/api-error-mapper.js";
