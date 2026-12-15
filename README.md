@@ -17,6 +17,7 @@ Game-agnostic, multi-application social platform core.
 - App-scoped role-based authorization with explicit permissions and default-deny evaluation.
 - Private direct messaging restricted to accepted friends, with per-user history clearing and idempotent sends.
 - App-scoped notification inbox and preferences, transactional message notification outbox, and per-conversation read receipts.
+- Moderation reports with immutable message evidence, reviewer alerts, audited enforcement actions, reversible restrictions, and account-level access enforcement.
 
 ## PostgreSQL setup
 
@@ -25,7 +26,7 @@ Requires PostgreSQL 14+ and Node.js 20+.
 Apply all schema migrations in order using a migration role:
 
 ```bash
-for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql migrations/011_moderation_reports.sql migrations/012_moderation_evidence_and_alerts.sql; do
+for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql migrations/011_moderation_reports.sql migrations/012_moderation_evidence_and_alerts.sql migrations/013_moderation_actions.sql; do
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" || exit 1
 done
 ```
@@ -185,4 +186,31 @@ Resolve user IDs from verified server sessions. The `userId` passed to `markRead
 
 ## Moderation reports
 
-Apply migration 011 after migration 010. `ModerationService` accepts reports against exactly one app-local account or message. Reporters can list only their own reports. Review queues and review actions require the app-scoped `reports.review` permission. Reports are isolated by `app_id`; descriptions are bounded and audit events record only the reason, target type, status, and resolution code—not message contents or evidence. A report review is serialized in a transaction and its audit event is appended to the per-app hash chain in that same transaction. The moderation module does not automatically suspend accounts, delete content, or alter notification/read-receipt state; enforcement actions remain separate explicit operations.
+Apply migration 011 after migration 010. `ModerationService` accepts reports against exactly one app-local account or message. Reporters can list only their own reports. Review queues and review actions require the app-scoped `reports.review` permission. Reports are isolated by `app_id`; descriptions are bounded and audit events record only the reason, target type, status, and resolution code—not message contents or evidence. A report review is serialized in a transaction and its audit event is appended to the per-app hash chain in that same transaction. A report review does not itself impose a penalty. Apply migration 012 for immutable message evidence and reviewer inbox/outbox alerts, then migration 013 for enforcement actions.
+
+## Moderation actions
+
+`ModerationService.act` requires the separate app-scoped `moderation.actions.execute` permission; `reports.review` alone is not sufficient. Supported actions are:
+
+- `warn`: records a warning and notifies the affected account.
+- `remove_message`: hides the message body from message history and conversation previews without overwriting the original row or captured report evidence. This action is not reversible.
+- `restrict_messaging`: temporarily prevents the target account from sending messages; an expiry timestamp is required.
+- `suspend_account`: temporarily blocks authenticated access, refresh-token rotation, and messaging; an expiry timestamp is required.
+- `ban_account`: blocks authenticated access, refresh-token rotation, and messaging until a moderator revokes the action.
+
+Every action is recorded in the app-scoped action ledger and the per-app hash-chain audit log. A reversal is a one-way update to the action's revocation fields plus a separate audit event; the original action is never deleted. Restrictions are app-scoped. The affected account receives an in-app notification and an outbox event in the same transaction. External delivery (Telegram, email, push) remains the host application's worker responsibility.
+
+A trusted backend can inspect a target's action history with `ModerationService.actions` and reverse an eligible action with `ModerationService.revokeAction`. A trusted scheduled worker must call `PostgresPersistence.expireRestrictions({ now, limit })` periodically; enforcement also checks expiry timestamps directly, so an overdue worker does not keep an expired restriction active. Do not expose persistence worker methods to clients.
+
+Example role permissions:
+
+```ts
+await authorization.defineRole({
+  appId,
+  roleId: "moderation-operator",
+  name: "Moderation operator",
+  permissions: ["reports.review", "moderation.actions.execute"],
+});
+```
+
+The moderation APIs are backend operations. Resolve reporter, reviewer, and action actor IDs from verified SocialCore sessions; never accept them as authoritative client input. The admin interface and appeal workflow are intentionally separate from this persistence/core layer.
