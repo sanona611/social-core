@@ -79,7 +79,7 @@ test("Google verifier rejects expired tokens and unsupported signing algorithms"
     .sign(privateKey);
   await assert.rejects(verifier.verify(expired));
 
-  const { privateKey: hsKey } = await generateKeyPair("RS256");
+  const hsKey = new TextEncoder().encode("test-only-hmac-key-material-at-least-32-bytes");
   const wrongAlgorithm = await new SignJWT({ nonce })
     .setProtectedHeader({ alg: "HS256", kid: "google-test-key" })
     .setIssuer(issuer)
