@@ -41,6 +41,24 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const persistence = new PostgresPersistence(pool);
 ```
 
+## Authenticated request context
+
+Use `runtime.authenticateRequest({ appId, accessToken })` at the backend HTTP boundary. The host must resolve `appId` from trusted routing or server configuration (for example, a server-owned hostname-to-app mapping); do not accept it as authoritative from a request body, query parameter, or unverified header. Pass the raw bearer token after validating the expected Authorization scheme.
+
+On success, SocialCore returns an immutable context with `principal.appId`, `principal.appUserId`, and `principal.sessionId`. Use these values as the actor and tenant scope for domain service calls; never forward client-supplied actor IDs. A missing, expired, revoked, cross-app, suspended-app, or identity-disabled session is rejected (returns `null` for invalid credentials; app/capability policy errors remain explicit). This context is an in-process server object, not a serializable client credential. Keep it within the request lifecycle.
+
+```ts
+const context = await socialCore.authenticateRequest({
+  appId: appIdFromTrustedHostMapping,
+  accessToken: bearerToken,
+});
+if (!context) throw new UnauthorizedError();
+
+const { appId, appUserId, sessionId } = context.principal;
+await socialCore.messaging.listConversations({ appId, appUserId });
+// For presence, derive sessionId from this same principal.
+```
+
 ## External credential verification
 
 ### Google OpenID Connect

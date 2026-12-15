@@ -43,3 +43,5 @@ export type { AppCapabilities, AppCapabilitiesPort, AppCapabilityChecker, AppCap
 
 export { SocialCoreRuntime, createSocialCore, createSocialCoreFromConnectionString } from "./runtime/index.js";
 export type { SocialCoreOptions, SocialCoreConnectionOptions } from "./runtime/index.js";
+export { RequestContextFactory } from "./runtime/request-context.js";
+export type { AuthenticatedPrincipal, SocialCoreRequestContext } from "./runtime/request-context.js";

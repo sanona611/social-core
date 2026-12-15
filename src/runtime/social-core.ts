@@ -26,6 +26,7 @@ import { CredentialVerificationService } from "../authentication/credential-veri
 import type { CredentialNonceStore, CredentialProviderRegistration, CredentialVerificationOptions } from "../authentication/credential-verification.types.js";
 import type { TelegramMiniAppVerifier } from "../authentication/telegram-mini-app-verifier.js";
 import type { AppId, AppUserId, IdentityProvider } from "../identity/identity.types.js";
+import { RequestContextFactory, type SocialCoreRequestContext } from "./request-context.js";
 
 export interface SocialCoreOptions {
   /** A shared pg Pool. The runtime does not close it unless ownsPool is true. */
@@ -64,6 +65,7 @@ export class SocialCoreRuntime {
   readonly credentialVerification: CredentialVerificationService;
   readonly authentication: AuthenticationService;
   readonly accessTokens: AccessTokenAuthenticator;
+  readonly requestContexts: RequestContextFactory;
   readonly authorization: AuthorizationService;
   readonly profiles: ProfileService;
   readonly friendships: FriendshipService;
@@ -106,6 +108,7 @@ export class SocialCoreRuntime {
       this.appRegistry,
     );
     this.accessTokens = new AccessTokenAuthenticator(this.persistence, { now }, this.capabilities, this.appRegistry);
+    this.requestContexts = new RequestContextFactory(this.accessTokens, now);
     this.authorization = new AuthorizationService(this.persistence, { now });
     this.profiles = new ProfileService(this.persistence, { now, capabilities: this.capabilities });
     this.friendships = new FriendshipService(this.persistence, { now, capabilities: this.capabilities });
@@ -136,6 +139,14 @@ export class SocialCoreRuntime {
     const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
     await store.issue(appId, nonce, expiresAt, now);
     return { nonce, expiresAt };
+  }
+
+  /**
+   * Resolve a server-trusted principal from a bearer token.
+   * appId must be selected by trusted host routing, not copied from client-controlled input.
+   */
+  authenticateRequest(input: { readonly appId: AppId; readonly accessToken: string }): Promise<SocialCoreRequestContext | null> {
+    return this.requestContexts.create(input);
   }
 
   /** Authenticate credentials using the configured app/provider verifier registry. */
