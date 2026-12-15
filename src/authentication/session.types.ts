@@ -44,7 +44,8 @@ export interface RotateRefreshTokenInput {
 }
 
 export type RefreshRotationResult =
-  | { readonly status: "rotated"; readonly sessionId: string }\n  | { readonly status: "reuse_detected" | "not_found" | "expired" | "revoked" };
+  | { readonly status: "rotated"; readonly sessionId: string }
+  | { readonly status: "reuse_detected" | "not_found" | "expired" | "revoked" };
 
 export interface SessionManagementPort {
   createSessionAtomically(input: CreateSessionInput): Promise<void>;
