@@ -29,3 +29,19 @@ export type {
   AppStatus,
   RegisterAppInput,
 } from "./app-registry/index.js";
+
+export {
+  AccountLinkConflictError,
+  AccountOwnershipProofError,
+  InvalidAccountLinkRequestError,
+  IdentityLinkingService,
+} from "./identity-linking/index.js";
+
+export type {
+  AccountOwnershipProof,
+  AccountProofVerifier,
+  GlobalUserIdGenerator,
+  IdentityLinkAuditEvent,
+  IdentityLinkingPort,
+  LinkAccountsInput,
+} from "./identity-linking/index.js";
