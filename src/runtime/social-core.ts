@@ -111,8 +111,8 @@ export class SocialCoreRuntime {
     );
     this.accessTokens = new AccessTokenAuthenticator(this.persistence, { now }, this.capabilities, this.appRegistry);
     this.requestContexts = new RequestContextFactory(this.accessTokens, now);
-    this.requestGuard = new SocialCoreRequestGuard(this.requestContexts, this.authorization);
     this.authorization = new AuthorizationService(this.persistence, { now });
+    this.requestGuard = new SocialCoreRequestGuard(this.requestContexts, this.authorization);
     this.profiles = new ProfileService(this.persistence, { now, capabilities: this.capabilities });
     this.friendships = new FriendshipService(this.persistence, { now, capabilities: this.capabilities });
     this.messaging = new MessagingService(this.persistence, { now, capabilities: this.capabilities });
