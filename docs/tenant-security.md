@@ -28,7 +28,8 @@ GRANT SELECT ON
   social_consents,
   social_consent_audit,
   social_audit_events,
-  social_audit_chain_heads
+  social_audit_chain_heads,
+  social_external_identities
 TO shelemkadeh_runtime;
 
 GRANT INSERT, UPDATE ON social_app_accounts TO shelemkadeh_runtime;
@@ -38,7 +39,7 @@ VALUES ('shelemkadeh_runtime', 'shelemkadeh')
 ON CONFLICT (role_name) DO UPDATE SET app_id = EXCLUDED.app_id;
 ```
 
-The account policies allow the tenant to read its own local accounts and create/update only unlinked accounts. A tenant cannot set or change `global_user_id`; that operation belongs to the trusted SocialCore service. Tenant roles have read-only access to consent and audit metadata scoped to their app, and no direct access to global identities or identity-link audit records.
+The account policies allow the tenant to read its own local accounts and create/update only unlinked accounts. A tenant cannot set or change `global_user_id`; that operation belongs to the trusted SocialCore service. Tenant roles have read-only access to consent, audit metadata, and external identity records scoped to their app, and no direct access to global identities or identity-link audit records. External identity attach/detach operations are restricted to the trusted SocialCore service connection.
 
 ## Verify the role
 
