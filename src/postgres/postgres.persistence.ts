@@ -473,6 +473,13 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
 
   async revokeOtherSessionsAtomically(input: { readonly appId: AppId; readonly appUserId: AppUserId; readonly exceptSessionId: string; readonly revokedAt: Date }): Promise<number> {
     return inTransaction(this.pool, async (client) => {
+      const current = await client.query(
+        `SELECT session_id FROM social_sessions
+         WHERE app_id=$1 AND app_user_id=$2 AND session_id=$3 AND revoked_at IS NULL
+         FOR UPDATE`,
+        [input.appId,input.appUserId,input.exceptSessionId],
+      );
+      if (!current.rowCount) throw new Error("CURRENT_SESSION_NOT_OWNED_OR_REVOKED");
       const revoked = await client.query(
         `UPDATE social_sessions
          SET revoked_at=COALESCE(revoked_at,$4)
