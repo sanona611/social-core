@@ -14,10 +14,12 @@ Game-agnostic, multi-application social platform core.
 
 Requires PostgreSQL 14+ and Node.js 20+.
 
-Apply the initial schema using a migration role:
+Apply all schema migrations in order using a migration role:
 
 ```bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/001_initial_social_core.sql
+for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql; do
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" || exit 1
+done
 ```
 
 Create a `pg.Pool` in the consuming backend and pass it to `PostgresPersistence`:
@@ -36,7 +38,7 @@ Use a separate migration/owner role and a restricted runtime role. The runtime r
 
 ## Tenant database security
 
-Per-application PostgreSQL row-level security and role provisioning are documented in [Tenant database security](docs/tenant-security.md). Apply `migrations/002_tenant_security.sql` after the initial schema, then provision a distinct restricted LOGIN role for each app. Keep the SocialCore service connection separate and trusted.
+Per-application PostgreSQL row-level security and role provisioning are documented in [Tenant database security](docs/tenant-security.md). Apply migrations 002 and 003 after the initial schema. Migration 003 creates the authentication session and refresh-token tables. Provision a distinct restricted LOGIN role for each app. Keep the SocialCore service connection separate and trusted.
 
 ## Important boundaries
 
