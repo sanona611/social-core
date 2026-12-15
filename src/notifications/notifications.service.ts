@@ -38,7 +38,7 @@ export class NotificationsService {
     return this.port.markNotificationRead({ ...input, now: this.now() });
   }
 
-  setPreference(input: { appId: AppId; userId: AppUserId; notificationType: string; enabled: boolean }): Promise<NotificationPreference> {
+  async setPreference(input: { appId: AppId; userId: AppUserId; notificationType: string; enabled: boolean }): Promise<NotificationPreference> {
     this.validateIdentity(input.appId, input.userId);
     if (!/^[a-z][a-z0-9_.-]{1,63}$/.test(input.notificationType) || typeof input.enabled !== "boolean") {
       throw new InvalidNotificationInputError("Invalid notification preference.");
