@@ -37,6 +37,64 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal((await persistence.list()).some((app) => app.appId === appA), true);
     });
 
+
+    await t.test("session refresh rotation is atomic and reuse revokes the family", async () => {
+      const appUserId = `it-session-user-${suffix}` as AppUserId;
+      await pool.query(
+        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)",
+        [appA,appUserId],
+      );
+      const sessionId = randomUUID();
+      const familyId = randomUUID();
+      const refreshId = randomUUID();
+      const refreshHash = "a".repeat(64);
+      await persistence.createSessionAtomically({
+        session: {
+          id: sessionId, appId: appA, appUserId,
+          accessTokenHash: "b".repeat(64), createdAt: now,
+          accessExpiresAt: new Date(now.getTime() + 15 * 60_000), revokedAt: null,
+        },
+        refreshToken: {
+          id: refreshId, sessionId, familyId, tokenHash: refreshHash,
+          issuedAt: now, expiresAt: new Date(now.getTime() + 30 * 86_400_000),
+          consumedAt: null, replacedByTokenId: null, revokedAt: null,
+        },
+      });
+      const rotated = await persistence.rotateRefreshTokenAtomically({
+        presentedTokenHash: refreshHash, now: new Date(now.getTime() + 1000),
+        nextAccessTokenHash: "c".repeat(64),
+        nextAccessExpiresAt: new Date(now.getTime() + 16 * 60_000),
+        nextRefreshToken: {
+          id: randomUUID(), tokenHash: "d".repeat(64),
+          issuedAt: new Date(now.getTime() + 1000),
+          expiresAt: new Date(now.getTime() + 31 * 86_400_000),
+          consumedAt: null, replacedByTokenId: null, revokedAt: null,
+        },
+      });
+      assert.deepEqual(rotated, { status: "rotated", sessionId });
+      const reused = await persistence.rotateRefreshTokenAtomically({
+        presentedTokenHash: refreshHash, now: new Date(now.getTime() + 2000),
+        nextAccessTokenHash: "e".repeat(64),
+        nextAccessExpiresAt: new Date(now.getTime() + 17 * 60_000),
+        nextRefreshToken: {
+          id: randomUUID(), tokenHash: "f".repeat(64),
+          issuedAt: new Date(now.getTime() + 2000),
+          expiresAt: new Date(now.getTime() + 32 * 86_400_000),
+          consumedAt: null, replacedByTokenId: null, revokedAt: null,
+        },
+      });
+      assert.deepEqual(reused, { status: "reuse_detected" });
+      const session = await pool.query(
+        "SELECT revoked_at FROM social_sessions WHERE session_id=$1", [sessionId],
+      );
+      assert.ok(session.rows[0].revoked_at);
+      const tokens = await pool.query(
+        "SELECT count(*)::int AS count FROM social_refresh_tokens WHERE family_id=$1 AND revoked_at IS NOT NULL",
+        [familyId],
+      );
+      assert.equal(tokens.rows[0].count, 2);
+    });
+
     await t.test("concurrent consent grants create one active consent and one audit event", async () => {
       const globalUserId = `it-user-${suffix}` as GlobalUserId;
       await pool.query(
