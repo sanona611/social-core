@@ -34,6 +34,10 @@ The consuming application must create its app-local account rows in `social_app_
 
 Use a separate migration/owner role and a restricted runtime role. The runtime role needs only the operations required by the adapter. In particular, do not grant UPDATE or DELETE on `social_audit_events`; audit events are protected by a database trigger and should be append-only. Protect database credentials, backups, and migration execution separately.
 
+## Tenant database security
+
+Per-application PostgreSQL row-level security and role provisioning are documented in [Tenant database security](docs/tenant-security.md). Apply `migrations/002_tenant_security.sql` after the initial schema, then provision a distinct restricted LOGIN role for each app. Keep the SocialCore service connection separate and trusted.
+
 ## Important boundaries
 
 - Run migrations before using the persistence adapter.
