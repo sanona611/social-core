@@ -51,6 +51,26 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.ok(await persistence.findByProviderIdentity({appId:appB,provider:"google",issuer:"https://accounts.google.com",subject:`subject-${suffix}`}));
     });
 
+    await t.test("concurrent first logins resolve to one account and one external identity", async () => {
+      const identity={provider:"google" as const,issuer:"https://accounts.google.com",subject:`first-login-${suffix}`,verifiedAt:now};
+      const make=(user:string,id:string)=>persistence.resolveOrCreateAccountAtomically({
+        appId:appA,appUserId:user as AppUserId,identityId:id as IdentityId,identity,
+      });
+      const outcomes=await Promise.all([
+        make(`first-user-a-${suffix}`,`first-identity-a-${suffix}`),
+        make(`first-user-b-${suffix}`,`first-identity-b-${suffix}`),
+      ]);
+      assert.equal(outcomes[0].appUserId,outcomes[1].appUserId);
+      assert.equal(outcomes.filter(x=>x.created).length,1);
+      const accounts=await pool.query(
+        "SELECT count(*)::int AS count FROM social_app_accounts WHERE app_id=$1 AND app_user_id IN ($2,$3)",
+        [appA,`first-user-a-${suffix}`,`first-user-b-${suffix}`],
+      );
+      assert.equal(accounts.rows[0].count,1);
+      const linked=await persistence.findByProviderIdentity({appId:appA,provider:"google",issuer:identity.issuer,subject:identity.subject});
+      assert.equal(linked?.appUserId,outcomes[0].appUserId);
+    });
+
     await t.test("session refresh rotation is atomic and reuse revokes the family", async () => {
       const appUserId = `it-session-user-${suffix}` as AppUserId;
       await pool.query(
