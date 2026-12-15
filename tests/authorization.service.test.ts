@@ -25,6 +25,7 @@ function fakePort(): AuthorizationPort {
     async hasPermission(input) {
       for (const assignment of assignments) {
         const [app, user, role] = assignment.split(":");
+        if (app === undefined || user === undefined || role === undefined) continue;
         if (app === input.appId && user === input.appUserId &&
             roles.get(key(app, role))?.has(input.permission)) return true;
       }
