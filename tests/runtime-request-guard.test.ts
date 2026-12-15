@@ -3,6 +3,7 @@ import test from "node:test";
 import type { AppId, AppUserId } from "../src/identity/identity.types.js";
 import { SocialCoreRequestGuard } from "../src/runtime/request-guard.js";
 import type { SocialCoreRequestContext } from "../src/runtime/request-context.js";
+import type { RequestAuthorizationPort } from "../src/runtime/request-guard.js";
 
 const context: SocialCoreRequestContext = Object.freeze({
   principal: Object.freeze({
@@ -45,7 +46,7 @@ test("request guard authorizes only the principal embedded in trusted context", 
   let received: unknown;
   const guard = new SocialCoreRequestGuard(
     { create: async () => context },
-    { authorize: async (input) => { received = input; return true; } },
+    { authorize: async (input: Parameters<RequestAuthorizationPort["authorize"]>[0]) => { received = input; return true; } },
   );
   assert.equal(await guard.authenticateAndAuthorize({
     appId: "trusted-app" as AppId,
