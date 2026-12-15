@@ -27,3 +27,28 @@ test("authentication verifies provider identity, provisions one app account and 
  assert.equal(attached,"new-account");
  assert.equal(sessionAccount,"new-account");
 });
+
+test("Telegram authentication consumes initData once and creates a session for the Telegram account",async()=>{
+ const appId="telegram-auth-app" as AppId;
+ const identity={provider:"telegram" as const,issuer:"https://telegram.org",subject:"123456789",verifiedAt:new Date()};
+ let resolvedUser:AppUserId|null=null;
+ let sessionUser:AppUserId|null=null;
+ const repository={
+  async attachAtomically(){},
+  async resolveOrCreateAccountAtomically(input:{appUserId:AppUserId}){resolvedUser=input.appUserId;return {appUserId:input.appUserId,created:false};},
+  async findByProviderIdentity(){return null;},async listForAccount(){return [];},async detachAtomically(){return false;},
+ };
+ const sessions={async createSession(input:{appId:AppId;appUserId:AppUserId}){sessionUser=input.appUserId;return {
+  sessionId:"telegram-session",accessToken:"access",refreshToken:"refresh",
+  accessExpiresAt:new Date(Date.now()+60_000),refreshExpiresAt:new Date(Date.now()+3_600_000),
+ };}};
+ const service=new AuthenticationService({async verify(){return identity;}} as never,
+  new (await import("../src/external-identity/index.js")).ExternalIdentityRegistryService(repository,{generate:()=>"telegram-identity" as IdentityId}),
+  sessions as never,{generate:()=>"existing-account" as AppUserId});
+ const verifier={async verifyOnce(initData:string){assert.equal(initData,"raw-init-data");return {subject:"123456789",user:{id:123456789},authDate:identity.verifiedAt};}};
+ const result=await service.authenticateTelegram({appId,initData:"raw-init-data",verifier:verifier as never,replayStore:{} as never});
+ assert.equal(result.appUserId,"existing-account");
+ assert.equal(result.accountCreated,false);
+ assert.equal(resolvedUser,"existing-account");
+ assert.equal(sessionUser,"existing-account");
+});

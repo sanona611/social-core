@@ -1,8 +1,9 @@
-import type { AppId, AppUserId, IdentityId } from "../identity/identity.types.js";
+import type { AppId, AppUserId } from "../identity/identity.types.js";
 import type { CredentialVerificationPort, VerifyCredentialInput } from "./credential-verification.types.js";
 import type { SessionTokenPair } from "./session.types.js";
 import { SessionManagerService } from "./session-manager.service.js";
 import { ExternalIdentityRegistryService } from "../external-identity/index.js";
+import type { TelegramInitDataReplayStore, TelegramMiniAppVerifier } from "./telegram-mini-app-verifier.js";
 
 export interface AppUserIdGenerator { generate(): AppUserId; }
 export interface AuthenticationResult {
