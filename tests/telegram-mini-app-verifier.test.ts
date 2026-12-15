@@ -6,7 +6,7 @@ import { TelegramMiniAppVerifier } from "../src/authentication/telegram-mini-app
 const botToken = "123456:telegram-test-token";
 const now = new Date("2026-12-15T12:00:00.000Z");
 function signed(fields: Record<string, string>): string {
-  const check = Object.entries(fields).sort(([a], [b]) => a.localeCompare(b))
+  const check = Object.entries(fields).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
     .map(([key, value]) => `${key}=${value}`).join("\n");
   const secret = createHmac("sha256", "WebAppData").update(botToken).digest();
   const hash = createHmac("sha256", secret).update(check).digest("hex");
@@ -34,7 +34,7 @@ test("rejects tampered payloads and invalid signatures", () => {
 test("rejects expired and future initData", () => {
   const verifier = new TelegramMiniAppVerifier({ botToken, now: () => now, maxAuthAgeSeconds: 120 });
   assert.throws(() => verifier.verify(signed({ ...fields(), auth_date: String(Math.floor(now.getTime() / 1000) - 300) })));
-  assert.throws(() => verifier.verify(signed({ ...fields(), auth_date: String(Math.floor(now.getTime() / 1000) + 60 })));
+  assert.throws(() => verifier.verify(signed({ ...fields(), auth_date: String(Math.floor(now.getTime() / 1000) + 60) })));
 });
 test("rejects duplicate parameters and malformed user IDs", () => {
   const verifier = new TelegramMiniAppVerifier({ botToken, now: () => now });
