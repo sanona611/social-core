@@ -1,4 +1,5 @@
 import type { GlobalIdentity } from "../identity/identity.types.js";
+import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
 import {
   AccountOwnershipProofError,
   InvalidAccountLinkRequestError,
@@ -15,6 +16,7 @@ export class IdentityLinkingService {
     private readonly repository: IdentityLinkingPort,
     private readonly ids: GlobalUserIdGenerator,
     private readonly now: () => Date = () => new Date(),
+    private readonly capabilities: AppCapabilityChecker,
   ) {}
 
   async linkAccounts(input: LinkAccountsInput): Promise<GlobalIdentity> {
@@ -33,7 +35,10 @@ export class IdentityLinkingService {
       throw new InvalidAccountLinkRequestError("Linked accounts must belong to different applications.");
     }
 
-    // Validate and consume both proofs atomically; neither is consumed if either fails.
+    // Both apps must permit identity before consuming either ownership proof.
+    await this.capabilities.assertEnabled(first.appId, "identity");
+    await this.capabilities.assertEnabled(second.appId, "identity");
+
     const bothVerified = await this.proofs.verifyAndConsumePair(first, second);
     if (!bothVerified) throw new AccountOwnershipProofError();
 

@@ -1,3 +1,4 @@
+import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
 import type { ConsentDecision, SharingConsent } from "./consent.types.js";
 import {
   ConsentNotFoundError,
@@ -14,10 +15,12 @@ export class ConsentEngineService {
     private readonly repository: ConsentEnginePort,
     private readonly ids: ConsentIdGenerator,
     private readonly now: () => Date = () => new Date(),
+    private readonly capabilities: AppCapabilityChecker,
   ) {}
 
   async grant(input: GrantConsentInput): Promise<SharingConsent> {
     this.validateScope(input);
+    await this.assertIdentityEnabled(input.sourceAppId, input.targetAppId);
     const existing = await this.repository.findActive(input);
     if (existing) return existing;
 
@@ -54,6 +57,7 @@ export class ConsentEngineService {
     if (!input.policyVersion.trim()) {
       throw new InvalidConsentRequestError("policyVersion is required.");
     }
+    await this.assertIdentityEnabled(input.sourceAppId, input.targetAppId);
 
     const revokedAt = this.now();
     const auditEvent: ConsentAuditEvent = {
@@ -82,10 +86,16 @@ export class ConsentEngineService {
     readonly permission: SharingConsent["permission"];
   }): Promise<ConsentDecision> {
     this.validateScope(input);
+    await this.assertIdentityEnabled(input.sourceAppId, input.targetAppId);
     const active = await this.repository.findActive(input);
     return active
       ? { allowed: true, consentId: active.id }
       : { allowed: false, consentId: null };
+  }
+
+  private async assertIdentityEnabled(sourceAppId: SharingConsent["sourceAppId"], targetAppId: SharingConsent["targetAppId"]): Promise<void> {
+    await this.capabilities.assertEnabled(sourceAppId, "identity");
+    await this.capabilities.assertEnabled(targetAppId, "identity");
   }
 
   private validateScope(input: {
