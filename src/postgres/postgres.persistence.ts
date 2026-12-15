@@ -7,6 +7,7 @@ import type { IdentityLinkingPort, IdentityLinkAuditEvent } from "../identity-li
 import type { ConsentEnginePort, ConsentAuditEvent } from "../consent/consent-engine.types.js";
 import type { SharingConsent } from "../consent/consent.types.js";
 import type { AuditEvent, AuditLogPort } from "../audit/audit.types.js";
+import type { AuditChainVerification, AuditChainVerificationPort } from "../audit/audit-verification.types.js";
 import type { SessionManagementPort, CreateSessionInput, RotateRefreshTokenInput, RefreshRotationResult } from "../authentication/session.types.js";
 import type { AccessTokenAuthenticationPort } from "../authentication/access-token-authenticator.service.js";
 import type { TelegramInitDataReplayStore } from "../authentication/telegram-mini-app-verifier.js";
@@ -140,7 +141,7 @@ function translateUnique(error: unknown): never {
  * PostgreSQL adapter for the initial SocialCore persistence ports.
  * Run migrations before constructing services that use this adapter.
  */
-export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository, AuthorizationPort, ProfileRepository, FriendshipPort, MessagingPort, NotificationPort, ModerationPort {
+export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, AuditChainVerificationPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository, AuthorizationPort, ProfileRepository, FriendshipPort, MessagingPort, NotificationPort, ModerationPort {
   constructor(private readonly pool: Pool) {}
 
   async findById(appId: AppId): Promise<AppRegistration | null> {
@@ -961,6 +962,53 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         [input.digest, input.expiresAt, input.now],
       );
       return inserted.rowCount === 1;
+    });
+  }
+
+  async verifyChain(appId: string): Promise<AuditChainVerification> {
+    return inTransaction(this.pool, async (client) => {
+      await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const events = await client.query<{
+        id:string; app_id:string; sequence:string; actor_type:"user"|"admin"|"service"|"system"; actor_id:string;
+        action:string; resource_type:string; resource_id:string|null; outcome:"success"|"denied"|"failure";
+        reason_code:string|null; correlation_id:string; metadata:Record<string,unknown>; occurred_at:Date;
+        previous_hash:string; event_hash:string;
+      }>(
+        `SELECT id,app_id,sequence,actor_type,actor_id,action,resource_type,resource_id,outcome,
+                reason_code,correlation_id,metadata,occurred_at,previous_hash,event_hash
+         FROM social_audit_events WHERE app_id=$1 ORDER BY sequence ASC`, [appId],
+      );
+      const head = await client.query<ChainHeadRow>(
+        "SELECT sequence,last_hash FROM social_audit_chain_heads WHERE app_id=$1", [appId],
+      );
+      let previousHash = "0".repeat(64);
+      let expectedSequence = 1n;
+      let failure: AuditChainVerification["failure"] = null;
+      let firstInvalidSequence: string | null = null;
+      for (const row of events.rows) {
+        const sequence = BigInt(row.sequence);
+        if (sequence !== expectedSequence) { failure="sequence_gap"; firstInvalidSequence=row.sequence; break; }
+        if (row.previous_hash !== previousHash) { failure="previous_hash_mismatch"; firstInvalidSequence=row.sequence; break; }
+        const payload = {
+          id:row.id, appId:row.app_id, actor:{type:row.actor_type,id:row.actor_id}, action:row.action,
+          resourceType:row.resource_type, resourceId:row.resource_id, outcome:row.outcome,
+          reasonCode:row.reason_code, correlationId:row.correlation_id, metadata:row.metadata,
+          occurredAt:row.occurred_at.toISOString(),
+        };
+        const calculated = createHash("sha256").update(previousHash).update(stableJson(payload)).digest("hex");
+        if (calculated !== row.event_hash) { failure="event_hash_mismatch"; firstInvalidSequence=row.sequence; break; }
+        previousHash=row.event_hash;
+        expectedSequence++;
+      }
+      const expectedHeadSequence=(expectedSequence-1n).toString();
+      const actualHeadSequence=head.rows[0]?.sequence ?? "0";
+      if (!failure && (actualHeadSequence !== expectedHeadSequence ||
+          (head.rows[0]?.last_hash ?? "0".repeat(64)) !== previousHash)) {
+        failure="head_mismatch";
+        firstInvalidSequence=expectedHeadSequence === "0" ? null : expectedHeadSequence;
+      }
+      return {appId,valid:failure===null,checkedEvents:failure ? Math.max(0,Number(BigInt(firstInvalidSequence ?? "1")-1n)) : events.rows.length,
+        firstInvalidSequence,failure,expectedHeadSequence,actualHeadSequence};
     });
   }
 

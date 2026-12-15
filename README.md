@@ -26,7 +26,7 @@ Requires PostgreSQL 14+ and Node.js 20+.
 Apply all schema migrations in order using a migration role:
 
 ```bash
-for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql migrations/011_moderation_reports.sql migrations/012_moderation_evidence_and_alerts.sql migrations/013_moderation_actions.sql; do
+for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql migrations/011_moderation_reports.sql migrations/012_moderation_evidence_and_alerts.sql migrations/013_moderation_actions.sql migrations/014_moderation_appeals.sql; do
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" || exit 1
 done
 ```
@@ -215,6 +215,10 @@ await authorization.defineRole({
 
 The moderation APIs are backend operations. Resolve reporter, reviewer, and action actor IDs from verified SocialCore sessions; never accept them as authoritative client input. The admin interface and appeal workflow are intentionally separate from this persistence/core layer.
 
+
+## Audit chain verification
+
+`AuditChainVerificationService` verifies an app's complete PostgreSQL audit chain from the zero-hash anchor. It checks contiguous sequence numbers, every previous-hash link, each event's canonical SHA-256 digest, and the persisted chain head using a repeatable-read snapshot. The result identifies the first invalid sequence and failure category; run it from a trusted backend or scheduled integrity monitor, never expose unrestricted audit inspection to tenant clients. A valid result proves internal consistency of the currently stored chain, not protection against a privileged attacker who can rewrite the entire database and its head. Export signed checkpoints or immutable backups to provide an external trust anchor.
 
 ## Moderation appeals
 

@@ -503,6 +503,24 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.ok(Number((await pool.query("SELECT count(*)::int AS count FROM social_audit_events WHERE app_id=$1",[appB])).rows[0].count) > before.rows[0].count);
     });
 
+    await t.test("audit chain verifier validates the full chain and persisted head", async () => {
+      const event: AuditEvent = {
+        id:`verify-audit-${suffix}`, appId:appA,
+        actor:{type:"system",id:"verification-test"}, action:"verification.test",
+        resourceType:"test", outcome:"success", correlationId:`verify-corr-${suffix}`,
+        occurredAt:now, metadata:{nested:{enabled:true},items:[1,"two"]},
+      };
+      await persistence.appendAtomically(event);
+      const verified=await persistence.verifyChain(appA);
+      assert.equal(verified.valid,true);
+      assert.equal(verified.failure,null);
+      assert.equal(verified.actualHeadSequence,verified.expectedHeadSequence);
+      assert.ok(verified.checkedEvents>=1);
+      const empty=await persistence.verifyChain(`empty-${suffix}`);
+      assert.equal(empty.valid,true);
+      assert.equal(empty.checkedEvents,0);
+    });
+
     await t.test("concurrent audit appends produce a contiguous hash chain", async () => {
       const makeEvent = (index: number): AuditEvent => ({
         id: `audit-${suffix}-${index}`, appId: appA,
