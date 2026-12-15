@@ -28,6 +28,9 @@ import type { TelegramMiniAppVerifier } from "../authentication/telegram-mini-ap
 import type { AppId, AppUserId, IdentityProvider } from "../identity/identity.types.js";
 import { RequestContextFactory, type SocialCoreRequestContext } from "./request-context.js";
 import { SocialCoreRequestGuard } from "./request-guard.js";
+import { createSocialCoreApiErrorMapper } from "../api-errors/default-social-core-errors.js";
+import { executeSocialCoreApiRequest, type SocialCoreApiExecution } from "../api-errors/guarded-api-execution.js";
+import type { RequestAuthenticationInput } from "./request-guard.js";
 
 export interface SocialCoreOptions {
   /** A shared pg Pool. The runtime does not close it unless ownsPool is true. */
@@ -68,6 +71,8 @@ export class SocialCoreRuntime {
   readonly accessTokens: AccessTokenAuthenticator;
   readonly requestContexts: RequestContextFactory;
   readonly requestGuard: SocialCoreRequestGuard;
+  /** Default explicit domain-error registry; hosts may add their own mappings. */
+  readonly apiErrors = createSocialCoreApiErrorMapper();
   readonly authorization: AuthorizationService;
   readonly profiles: ProfileService;
   readonly friendships: FriendshipService;
@@ -126,6 +131,18 @@ export class SocialCoreRuntime {
       ? new IdentityLinkingService(options.accountProofVerifier, this.persistence,
           { generate: () => randomUUID() as GlobalUserId }, now, this.capabilities)
       : null;
+  }
+
+
+  /**
+   * Execute an authenticated, permission-checked operation and map all failures
+   * to the runtime's stable, redacted API error envelope.
+   */
+  executeApiRequest<T>(
+    input: RequestAuthenticationInput & { readonly permission: string },
+    operation: (context: SocialCoreRequestContext) => Promise<T> | T,
+  ): Promise<SocialCoreApiExecution<T>> {
+    return executeSocialCoreApiRequest(this.requestGuard, input, operation, this.apiErrors);
   }
 
   /** Issue a one-time OIDC nonce. Persist it before redirecting the user to the identity provider. */

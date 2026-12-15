@@ -367,3 +367,6 @@ return reply.send(result.value);
 ```
 
 The helper catches operation exceptions only to map them into the safe API envelope. It does not serialize error instances, stacks, or original messages. The host remains responsible for input validation, rate limiting, HTTP serialization, and resource-level authorization.
+
+
+The PostgreSQL runtime also exposes this integration as `runtime.executeApiRequest(input, operation)`. It uses the runtime's built-in `apiErrors` registry, which remains available as `runtime.apiErrors` for explicitly registering host-specific error classes. This is the recommended single entry point when using the standard SocialCore runtime; the standalone helper remains available for custom composition.
