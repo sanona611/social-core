@@ -15,6 +15,7 @@ Game-agnostic, multi-application social platform core.
 - Session management with refresh-token rotation and reuse detection.
 - App-scoped external identity registry for linking verified provider subjects to local accounts.
 - App-scoped role-based authorization with explicit permissions and default-deny evaluation.
+- Private direct messaging restricted to accepted friends, with per-user history clearing and idempotent sends.
 
 ## PostgreSQL setup
 
@@ -23,7 +24,7 @@ Requires PostgreSQL 14+ and Node.js 20+.
 Apply all schema migrations in order using a migration role:
 
 ```bash
-for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql; do
+for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql; do
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" || exit 1
 done
 ```
@@ -108,6 +109,18 @@ After verifying a provider credential on the server, attach its `VerifiedExterna
 ## Tenant database security
 
 Per-application PostgreSQL row-level security and role provisioning are documented in [Tenant database security](docs/tenant-security.md). Apply migrations 002, 003, 004, and 005 after the initial schema. Provision a distinct restricted LOGIN role for each app. Keep the SocialCore service connection separate and trusted.
+
+## Private messaging
+
+Direct conversations are app-scoped and can be opened or used only while both accounts have an accepted friendship and neither account has blocked the other. The PostgreSQL adapter serializes message sends against friendship removal and blocking using the same per-account-pair transaction lock as the friendship subsystem.
+
+MessagingService exposes conversation creation/listing, message sending, cursor-based history pagination, and per-user history clearing. Every send requires a caller-generated idempotency key (clientMessageId); replays with the same key and payload return the original message, while key reuse with a different payload is rejected. Message bodies are limited to 10,000 characters by default.
+
+Clearing history advances only that member's cleared_through_sequence watermark. It does not delete message rows or alter the other participant's history. A later message appears normally for the member who cleared their history. Message history is ordered by a database-generated monotonic sequence and paginated with the returned nextCursor.
+
+The messaging port is a backend persistence boundary, not a client authorization boundary. Resolve actorId/senderId from a verified SocialCore session on the server; never accept those identifiers as authoritative client claims. Keep the PostgreSQL service connection private. App-level RLS prevents cross-app access; membership checks in the adapter prevent access by non-participants. No message content is shared through the cross-app consent engine. Subscription or premium message quotas are intentionally not enforced by this foundation and can be added as a separate policy before calling sendMessage.
+
+Apply migration 009 after migration 008 before using the messaging adapter.
 
 ## Important boundaries
 
