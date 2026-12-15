@@ -9,6 +9,7 @@ const appUserId = "user-1" as AppUserId;
 const token = "a".repeat(43);
 const hash = createHash("sha256").update(token).digest("hex");
 const expiresAt = new Date("2030-01-01T00:00:00.000Z");
+const allowCapabilities = { async assertEnabled(_appId: AppId, capability: string) { assert.equal(capability, "identity"); }, async isEnabled() { return true; } };
 
 function repository(session: {
   sessionId: string; appId: AppId; appUserId: AppUserId; accessExpiresAt: Date;
@@ -25,7 +26,7 @@ function repository(session: {
 test("access token authentication returns the active, unexpired app session", async () => {
   const authenticator = new AccessTokenAuthenticator(repository({
     sessionId: "session-1", appId, appUserId, accessExpiresAt: expiresAt,
-  }), { now: () => new Date("2029-01-01T00:00:00.000Z") });
+  }), { now: () => new Date("2029-01-01T00:00:00.000Z") }, allowCapabilities);
 
   assert.deepEqual(await authenticator.authenticate({ appId, accessToken: token }), {
     sessionId: "session-1", appId, appUserId, accessExpiresAt: expiresAt,
@@ -36,15 +37,24 @@ test("access token authentication rejects unknown, expired, malformed and cross-
   const now = () => new Date("2029-01-01T00:00:00.000Z");
   const expired = new AccessTokenAuthenticator(repository({
     sessionId: "session-1", appId, appUserId, accessExpiresAt: new Date("2028-01-01T00:00:00.000Z"),
-  }), { now });
+  }), { now }, allowCapabilities);
   assert.equal(await expired.authenticate({ appId, accessToken: token }), null);
 
-  const missing = new AccessTokenAuthenticator(repository(null), { now });
+  const missing = new AccessTokenAuthenticator(repository(null), { now }, allowCapabilities);
   assert.equal(await missing.authenticate({ appId, accessToken: token }), null);
   assert.equal(await missing.authenticate({ appId, accessToken: "short" }), null);
 
   const crossApp = new AccessTokenAuthenticator(repository({
     sessionId: "session-1", appId: "other-app" as AppId, appUserId, accessExpiresAt: expiresAt,
-  }), { now });
+  }), { now }, allowCapabilities);
   assert.equal(await crossApp.authenticate({ appId, accessToken: token }), null);
+});
+
+test("access token authentication denies disabled identity before persistence lookup", async () => {
+  let queried = false;
+  const persistence = { async findActiveSessionByAccessTokenHash() { queried = true; return null; } };
+  const denied = { async assertEnabled() { throw Object.assign(new Error("disabled"), { code: "APP_CAPABILITY_DISABLED" }); }, async isEnabled() { return false; } };
+  const authenticator = new AccessTokenAuthenticator(persistence, {}, denied);
+  await assert.rejects(() => authenticator.authenticate({ appId, accessToken: token }), { code: "APP_CAPABILITY_DISABLED" });
+  assert.equal(queried, false);
 });

@@ -1,4 +1,5 @@
 import type { AppId, AppUserId, VerifiedExternalIdentity } from "../identity/identity.types.js";
+import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
 import type { CredentialVerificationPort, VerifyCredentialInput } from "./credential-verification.types.js";
 import type { SessionTokenPair } from "./session.types.js";
 import { SessionManagerService } from "./session-manager.service.js";
@@ -12,16 +13,18 @@ export interface AuthenticationResult {
   readonly session: SessionTokenPair;
 }
 
-/** Orchestrates provider verification, atomic account provisioning and session issuance. */
+/** Orchestrates provider verification, account provisioning and session issuance. */
 export class AuthenticationService {
   constructor(
     private readonly credentials: CredentialVerificationPort,
     private readonly identities: ExternalIdentityRegistryService,
     private readonly sessions: SessionManagerService,
     private readonly userIds: AppUserIdGenerator,
+    private readonly capabilities: AppCapabilityChecker,
   ) {}
 
   async authenticate(input: VerifyCredentialInput): Promise<AuthenticationResult> {
+    await this.capabilities.assertEnabled(input.appId, "identity");
     const identity = await this.credentials.verify(input);
     return this.completeAuthentication(input.appId, identity);
   }
@@ -32,6 +35,7 @@ export class AuthenticationService {
     readonly verifier: TelegramMiniAppVerifier;
     readonly replayStore: TelegramInitDataReplayStore;
   }): Promise<AuthenticationResult> {
+    await this.capabilities.assertEnabled(input.appId, "identity");
     const verified = await input.verifier.verifyOnce(input.initData, input.replayStore);
     const identity: VerifiedExternalIdentity = {
       provider: "telegram",

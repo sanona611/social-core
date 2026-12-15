@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { AppId, AppUserId } from "../identity/identity.types.js";
+import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
 
 export interface ActiveAccessSession {
   readonly sessionId: string;
@@ -27,6 +28,7 @@ export class AccessTokenAuthenticator {
   constructor(
     private readonly persistence: AccessTokenAuthenticationPort,
     options: AccessTokenAuthenticatorOptions = {},
+    private readonly capabilities: AppCapabilityChecker,
   ) {
     this.now = options.now ?? (() => new Date());
   }
@@ -39,6 +41,8 @@ export class AccessTokenAuthenticator {
         input.accessToken.length < 32 || input.accessToken.length > 512) {
       return null;
     }
+
+    await this.capabilities.assertEnabled(input.appId, "identity");
 
     const accessTokenHash = createHash("sha256")
       .update(input.accessToken, "utf8")
