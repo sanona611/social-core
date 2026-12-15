@@ -296,13 +296,20 @@ The runtime session manager can list a user's active sessions within one app and
 
 ## Framework-neutral request guard
 
-The runtime exposes `requestGuard` for HTTP adapters without depending on Express, Fastify, or NestJS. Pass the app ID selected by trusted server routing and the raw Authorization header. Use `authorizeRequest` when the adapter needs an unambiguous distinction between authentication and permission failures:
+The runtime exposes `requestGuard` for HTTP adapters without depending on Express, Fastify, or NestJS. Pass the app ID selected by trusted server routing and the raw Authorization header. Use `authorizeRequest` to distinguish authentication failures from permission denials, or `runAuthorized` to ensure a protected operation is never invoked before both checks succeed:
 
 ```ts
-const result = await social.requestGuard.authorizeRequest({
+const result = await social.requestGuard.runAuthorized({
   appId: routedAppId, // trusted host routing/configuration
   authorizationHeader: request.headers.authorization,
-  permission: "reports.review",
+  permission: "messages.send",
+}, async (context) => {
+  const { appId, appUserId } = context.principal;
+  return social.messaging.sendMessage({
+    appId,
+    senderId: appUserId,
+    // conversationId, body, clientMessageId come from validated request data
+  });
 });
 
 switch (result.status) {
@@ -310,12 +317,9 @@ switch (result.status) {
     return reply.code(401).send({ error: "unauthenticated" });
   case "forbidden":
     return reply.code(403).send({ error: "forbidden" });
-  case "authorized": {
-    const { appId, appUserId, sessionId } = result.context.principal;
-    // Use only this verified principal for domain service inputs.
-    break;
-  }
+  case "success":
+    return reply.send(result.value);
 }
 ```
 
-The guard never accepts actor IDs from the request. Use the returned principal for domain service inputs. Keep resource ownership checks in the domain operation. The compatibility helper `authenticateAndAuthorize` still returns a context or `null` when callers do not need to distinguish 401 from 403. The host HTTP adapter remains responsible for status codes, header normalization, rate limiting, CSRF policy where applicable, and attaching context to its own request object.
+`runAuthorized` passes only the immutable verified request context to the callback. It does not catch or rewrite domain errors; the host maps those errors to its own API response contract. The guard never accepts actor IDs from the request. Keep resource ownership checks in the domain operation. The host HTTP adapter remains responsible for header normalization, rate limiting, CSRF policy where applicable, response serialization, and attaching context to its own request object.

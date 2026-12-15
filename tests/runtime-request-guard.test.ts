@@ -93,3 +93,62 @@ test("compatibility helper returns null when permission is denied", async () => 
     permission: "reports.review",
   }), null);
 });
+
+
+test("runAuthorized never invokes the operation for unauthenticated or forbidden requests", async () => {
+  let calls = 0;
+  const input = {
+    appId: "trusted-app" as AppId,
+    authorizationHeader: "Bearer abc123",
+    permission: "messages.send",
+  };
+  const unauthenticated = new SocialCoreRequestGuard(
+    { create: async () => null },
+    { authorize: async () => true },
+  );
+  assert.deepEqual(await unauthenticated.runAuthorized(input, () => { calls += 1; return "unexpected"; }), {
+    status: "unauthenticated",
+  });
+
+  const forbidden = new SocialCoreRequestGuard(
+    { create: async () => context },
+    { authorize: async () => false },
+  );
+  assert.deepEqual(await forbidden.runAuthorized(input, () => { calls += 1; return "unexpected"; }), {
+    status: "forbidden",
+  });
+  assert.equal(calls, 0);
+});
+
+test("runAuthorized supplies only the verified context and returns operation value", async () => {
+  const guard = new SocialCoreRequestGuard(
+    { create: async () => context },
+    { authorize: async () => true },
+  );
+  const result = await guard.runAuthorized({
+    appId: "trusted-app" as AppId,
+    authorizationHeader: "Bearer abc123",
+    permission: "messages.send",
+  }, async (trustedContext) => ({
+    actor: trustedContext.principal.appUserId,
+    session: trustedContext.principal.sessionId,
+  }));
+  assert.deepEqual(result, {
+    status: "success",
+    context,
+    value: { actor: "trusted-user", session: "trusted-session" },
+  });
+});
+
+test("runAuthorized propagates domain errors without converting or hiding them", async () => {
+  const guard = new SocialCoreRequestGuard(
+    { create: async () => context },
+    { authorize: async () => true },
+  );
+  const domainError = new Error("domain failure");
+  await assert.rejects(guard.runAuthorized({
+    appId: "trusted-app" as AppId,
+    authorizationHeader: "Bearer abc123",
+    permission: "messages.send",
+  }, () => { throw domainError; }), (error: unknown) => error === domainError);
+});

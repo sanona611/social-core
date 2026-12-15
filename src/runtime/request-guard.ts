@@ -23,6 +23,11 @@ export type RequestGuardResult =
   | { readonly status: "forbidden" }
   | { readonly status: "authorized"; readonly context: SocialCoreRequestContext };
 
+export type AuthorizedRequestExecution<T> =
+  | { readonly status: "unauthenticated" }
+  | { readonly status: "forbidden" }
+  | { readonly status: "success"; readonly context: SocialCoreRequestContext; readonly value: T };
+
 export class SocialCoreRequestGuard {
   constructor(
     private readonly contexts: Pick<RequestContextFactory, "create">,
@@ -54,6 +59,20 @@ export class SocialCoreRequestGuard {
     if (!context) return { status: "unauthenticated" };
     if (!(await this.authorize(context, input.permission))) return { status: "forbidden" };
     return { status: "authorized", context };
+  }
+
+  /**
+   * Runs an operation only after authentication and permission checks succeed.
+   * Domain errors are deliberately propagated unchanged for host-specific mapping.
+   */
+  async runAuthorized<T>(
+    input: RequestAuthenticationInput & { readonly permission: string },
+    operation: (context: SocialCoreRequestContext) => Promise<T> | T,
+  ): Promise<AuthorizedRequestExecution<T>> {
+    const result = await this.authorizeRequest(input);
+    if (result.status !== "authorized") return result;
+    const value = await operation(result.context);
+    return { status: "success", context: result.context, value };
   }
 
   /** Compatibility helper for callers that only need success or failure. */
