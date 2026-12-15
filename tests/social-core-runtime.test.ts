@@ -17,6 +17,8 @@ test("SocialCore factory wires the PostgreSQL service graph without connecting e
   assert.ok(runtime.appRegistry);
   assert.ok(runtime.capabilities);
   assert.ok(runtime.sessions);
+  assert.ok(runtime.credentialVerification);
+  assert.ok(runtime.authentication);
   assert.ok(runtime.accessTokens);
   assert.ok(runtime.externalIdentities);
   assert.ok(runtime.authorization);

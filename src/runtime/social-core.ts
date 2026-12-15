@@ -21,6 +21,11 @@ import { ModerationService } from "../moderation/moderation.service.js";
 import { PresenceService } from "../presence/presence.service.js";
 import { PostgresPersistence, PostgresPresencePersistence, PostgresAppCapabilitiesPersistence } from "../postgres/index.js";
 import type { SessionManagerOptions } from "../authentication/session.types.js";
+import { AuthenticationService } from "../authentication/authentication.service.js";
+import { CredentialVerificationService } from "../authentication/credential-verification.service.js";
+import type { CredentialNonceStore, CredentialProviderRegistration, CredentialVerificationOptions } from "../authentication/credential-verification.types.js";
+import type { TelegramMiniAppVerifier } from "../authentication/telegram-mini-app-verifier.js";
+import type { AppId, AppUserId } from "../identity/identity.types.js";
 
 export interface SocialCoreOptions {
   /** A shared pg Pool. The runtime does not close it unless ownsPool is true. */
@@ -30,6 +35,14 @@ export interface SocialCoreOptions {
   readonly session?: SessionManagerOptions;
   /** Linking is unavailable unless the host supplies an atomic, single-use proof verifier. */
   readonly accountProofVerifier?: AccountProofVerifier;
+  readonly credentialProviders?: readonly CredentialProviderRegistration[];
+  readonly credentialNonceStore?: CredentialNonceStore;
+  readonly credentialVerification?: CredentialVerificationOptions;
+  /** Explicit allow-list of cryptographic provider verifiers for each app/provider pair. */
+  readonly credentialProviders?: readonly CredentialProviderRegistration[];
+  /** Must atomically consume only a server-issued, unexpired nonce. Missing store fails closed. */
+  readonly credentialNonceStore?: CredentialNonceStore;
+  readonly credentialVerification?: CredentialVerificationOptions;
 }
 
 export interface SocialCoreConnectionOptions {
@@ -48,6 +61,8 @@ export class SocialCoreRuntime {
   readonly capabilities: AppCapabilitiesService;
   readonly externalIdentities: ExternalIdentityRegistryService;
   readonly sessions: SessionManagerService;
+  readonly credentialVerification: CredentialVerificationService;
+  readonly authentication: AuthenticationService;
   readonly accessTokens: AccessTokenAuthenticator;
   readonly authorization: AuthorizationService;
   readonly profiles: ProfileService;
@@ -77,6 +92,19 @@ export class SocialCoreRuntime {
       generate: () => randomUUID() as IdentityId,
     });
     this.sessions = new SessionManagerService(this.persistence, options.session);
+    this.credentialVerification = new CredentialVerificationService(
+      options.credentialProviders ?? [],
+      options.credentialNonceStore ?? { consume: async () => false },
+      options.credentialVerification ?? { now },
+    );
+    this.authentication = new AuthenticationService(
+      this.credentialVerification,
+      this.externalIdentities,
+      this.sessions,
+      { generate: () => randomUUID() as AppUserId },
+      this.capabilities,
+      this.appRegistry,
+    );
     this.accessTokens = new AccessTokenAuthenticator(this.persistence, { now }, this.capabilities, this.appRegistry);
     this.authorization = new AuthorizationService(this.persistence, { now });
     this.profiles = new ProfileService(this.persistence, { now, capabilities: this.capabilities });
@@ -92,6 +120,25 @@ export class SocialCoreRuntime {
       ? new IdentityLinkingService(options.accountProofVerifier, this.persistence,
           { generate: () => randomUUID() as GlobalUserId }, now, this.capabilities)
       : null;
+  }
+
+  /** Authenticate credentials using the configured app/provider verifier registry. */
+  authenticate(input: {
+    readonly appId: AppId;
+    readonly provider: string;
+    readonly token: string;
+    readonly expectedNonce: string;
+  }) {
+    return this.authentication.authenticate(input);
+  }
+
+  /** Authenticate Telegram initData and atomically reject replay using this runtime's PostgreSQL store. */
+  authenticateTelegram(input: {
+    readonly appId: AppId;
+    readonly initData: string;
+    readonly verifier: TelegramMiniAppVerifier;
+  }) {
+    return this.authentication.authenticateTelegram({ ...input, replayStore: this.persistence });
   }
 
   /** Closes only a pool explicitly transferred to runtime ownership; safe to call repeatedly. */
@@ -119,6 +166,9 @@ export function createSocialCoreFromConnectionString(options: SocialCoreConnecti
       ...(options.now ? { now: options.now } : {}),
       ...(options.session ? { session: options.session } : {}),
       ...(options.accountProofVerifier ? { accountProofVerifier: options.accountProofVerifier } : {}),
+      ...(options.credentialProviders ? { credentialProviders: options.credentialProviders } : {}),
+      ...(options.credentialNonceStore ? { credentialNonceStore: options.credentialNonceStore } : {}),
+      ...(options.credentialVerification ? { credentialVerification: options.credentialVerification } : {}),
     });
   } catch (error) {
     void pool.end();
