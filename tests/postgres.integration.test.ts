@@ -180,28 +180,28 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
 
     await t.test("authorization changes and hash-chain audit records commit atomically", async () => {
       const appUserId = `it-authz-user-${suffix}` as AppUserId;
-      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)", [appA, appUserId]);
+      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)", [appB, appUserId]);
       const roleId = `moderator-${suffix}`;
-      const before = await pool.query("SELECT count(*)::int AS count FROM social_audit_events WHERE app_id=$1", [appA]);
+      const before = await pool.query("SELECT count(*)::int AS count FROM social_audit_events WHERE app_id=$1", [appB]);
       await persistence.defineRoleAtomically({
-        appId: appA, roleId, name: `Moderator ${suffix}`, permissions: ["reports.review"], createdAt: now,
+        appId: appB, roleId, name: `Moderator ${suffix}`, permissions: ["reports.review"], createdAt: now,
       });
       await persistence.assignRoleAtomically({
-        appId: appA, appUserId, roleId, assignedAt: new Date(now.getTime()+1), assignedBy: "integration-admin",
+        appId: appB, appUserId, roleId, assignedAt: new Date(now.getTime()+1), assignedBy: "integration-admin",
       });
-      assert.equal(await persistence.hasPermission({appId:appA,appUserId,permission:"reports.review"}), true);
-      assert.equal(await persistence.revokeRoleAtomically({appId:appA,appUserId,roleId}), true);
-      assert.equal(await persistence.hasPermission({appId:appA,appUserId,permission:"reports.review"}), false);
+      assert.equal(await persistence.hasPermission({appId:appB,appUserId,permission:"reports.review"}), true);
+      assert.equal(await persistence.revokeRoleAtomically({appId:appB,appUserId,roleId}), true);
+      assert.equal(await persistence.hasPermission({appId:appB,appUserId,permission:"reports.review"}), false);
       const audit = await pool.query(
         "SELECT sequence,action,previous_hash,event_hash FROM social_audit_events WHERE app_id=$1 AND action LIKE 'authorization.%' ORDER BY sequence",
-        [appA],
+        [appB],
       );
       assert.deepEqual(audit.rows.map((row) => row.action), [
         "authorization.role_defined", "authorization.role_assigned", "authorization.role_revoked",
       ]);
       for (let i=1;i<audit.rows.length;i++) assert.equal(audit.rows[i].previous_hash,audit.rows[i-1].event_hash);
       assert.equal(audit.rows.length,3);
-      assert.ok(Number((await pool.query("SELECT count(*)::int AS count FROM social_audit_events WHERE app_id=$1",[appA])).rows[0].count) > before.rows[0].count);
+      assert.ok(Number((await pool.query("SELECT count(*)::int AS count FROM social_audit_events WHERE app_id=$1",[appB])).rows[0].count) > before.rows[0].count);
     });
 
     await t.test("concurrent audit appends produce a contiguous hash chain", async () => {
