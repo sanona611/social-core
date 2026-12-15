@@ -1,7 +1,7 @@
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS social_friendships (
-  request_id varchar(128) PRIMARY KEY,
+  request_id varchar(128) PRIMARY KEY DEFAULT gen_random_uuid()::text,
   app_id varchar(128) NOT NULL REFERENCES social_apps(app_id) ON DELETE CASCADE,
   requester_id varchar(128) NOT NULL,
   addressee_id varchar(128) NOT NULL,
