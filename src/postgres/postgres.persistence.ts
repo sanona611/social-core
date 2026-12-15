@@ -1128,7 +1128,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         );
         const reported = message.rows[0];
         const context = await client.query(
-          `SELECT message_id,sender_id,body,created_at FROM social_messages
+          `SELECT message_id AS "messageId",sender_id AS "senderId",body,created_at AS "createdAt" FROM social_messages
            WHERE app_id=$1 AND conversation_id=$2 AND message_sequence BETWEEN GREATEST(1,$3::bigint-5) AND $3::bigint+5
            ORDER BY message_sequence`,
           [input.appId,reported.conversation_id,reported.message_sequence],
@@ -1151,6 +1151,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       for (const moderator of moderators.rows) {
         const notificationId=randomUUID(), eventId=randomUUID();
         const eventKey=`moderation.report:${result.rows[0].report_id}`;
+        const outboxEventKey=`${eventKey}:recipient:${moderator.app_user_id}`;
         const payload={reportId:result.rows[0].report_id,reason:input.reason,messageId:input.messageId};
         await client.query(
           `INSERT INTO social_notifications
@@ -1164,7 +1165,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
            (event_id,app_id,event_key,recipient_id,event_type,payload,created_at,available_at)
            VALUES($1,$2,$3,$4,'moderation.report.created',$5::jsonb,$6,$6)
            ON CONFLICT(app_id,event_key) DO NOTHING`,
-          [eventId,input.appId,eventKey,moderator.app_user_id,JSON.stringify(payload),input.now],
+          [eventId,input.appId,outboxEventKey,moderator.app_user_id,JSON.stringify(payload),input.now],
         );
       }
       if (!result.rows[0]) throw new Error("MODERATION_REPORT_CREATE_FAILED");
