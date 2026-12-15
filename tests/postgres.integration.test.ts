@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { PostgresPersistence } from "../src/postgres/postgres.persistence.js";
 import type { AppId, AppUserId, GlobalUserId } from "../src/identity/identity.types.js";
@@ -15,6 +15,8 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
   const appA = `it-a-${suffix}` as AppId;
   const appB = `it-b-${suffix}` as AppId;
   const now = new Date();
+  const uniqueHash = (label: string): string =>
+    createHash("sha256").update(`${suffix}:${label}`).digest("hex");
 
   const register = async (appId: AppId, slug: string): Promise<void> => {
     const app: AppRegistration = {
@@ -47,11 +49,11 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       const sessionId = randomUUID();
       const familyId = randomUUID();
       const refreshId = randomUUID();
-      const refreshHash = "a".repeat(64);
+      const refreshHash = uniqueHash("refresh-initial");
       await persistence.createSessionAtomically({
         session: {
           id: sessionId, appId: appA, appUserId,
-          accessTokenHash: "b".repeat(64), createdAt: now,
+          accessTokenHash: uniqueHash("access-initial"), createdAt: now,
           accessExpiresAt: new Date(now.getTime() + 15 * 60_000), revokedAt: null,
         },
         refreshToken: {
@@ -62,10 +64,10 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       });
       const rotated = await persistence.rotateRefreshTokenAtomically({
         presentedTokenHash: refreshHash, now: new Date(now.getTime() + 1000),
-        nextAccessTokenHash: "c".repeat(64),
+        nextAccessTokenHash: uniqueHash("access-rotated"),
         nextAccessExpiresAt: new Date(now.getTime() + 16 * 60_000),
         nextRefreshToken: {
-          id: randomUUID(), tokenHash: "d".repeat(64),
+          id: randomUUID(), tokenHash: uniqueHash("refresh-rotated"),
           issuedAt: new Date(now.getTime() + 1000),
           expiresAt: new Date(now.getTime() + 31 * 86_400_000),
           consumedAt: null, replacedByTokenId: null, revokedAt: null,
@@ -74,10 +76,10 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.deepEqual(rotated, { status: "rotated", sessionId });
       const reused = await persistence.rotateRefreshTokenAtomically({
         presentedTokenHash: refreshHash, now: new Date(now.getTime() + 2000),
-        nextAccessTokenHash: "e".repeat(64),
+        nextAccessTokenHash: uniqueHash("access-reuse-attempt"),
         nextAccessExpiresAt: new Date(now.getTime() + 17 * 60_000),
         nextRefreshToken: {
-          id: randomUUID(), tokenHash: "f".repeat(64),
+          id: randomUUID(), tokenHash: uniqueHash("refresh-reuse-attempt"),
           issuedAt: new Date(now.getTime() + 2000),
           expiresAt: new Date(now.getTime() + 32 * 86_400_000),
           consumedAt: null, replacedByTokenId: null, revokedAt: null,
