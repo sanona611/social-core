@@ -431,3 +431,8 @@ Keep retention policy under host-application control. Cleanup does not delete us
 ## Runtime readiness
 
 Use `socialCore.health.check()` for an application readiness probe. It performs a lightweight PostgreSQL query and returns only a stable status, database availability, and check timestamp. Driver errors and connection details are deliberately redacted. A closed runtime reports `not_ready`. Keep liveness checks separate from readiness checks in the host HTTP server.
+
+
+## Graceful runtime shutdown
+
+`runtime.close()` first marks the runtime unavailable for new calls to `runtime.executeApiRequest()`, which then return a redacted 503 `SERVICE_UNAVAILABLE` result. Requests already executing through that API entry point are allowed to finish; shutdown waits for them before closing a pool owned by the runtime. Concurrent `close()` calls share the same shutdown promise. If the pool is caller-owned, it remains open, but the runtime still stops accepting managed API requests and drains those already in flight. Direct calls to individual service properties are not lifecycle-gated; route production traffic through `executeApiRequest()` when you need this shutdown guarantee.

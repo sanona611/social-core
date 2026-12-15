@@ -95,6 +95,28 @@ export class SocialCoreRuntime {
 
   private closed = false;
   private closePromise: Promise<void> | null = null;
+  private activeApiRequests = 0;
+  private drainWaiters: Array<() => void> = [];
+
+  private enterApiRequest(): boolean {
+    if (this.closed) return false;
+    this.activeApiRequests += 1;
+    return true;
+  }
+
+  private leaveApiRequest(): void {
+    this.activeApiRequests -= 1;
+    if (this.activeApiRequests === 0) {
+      const waiters = this.drainWaiters;
+      this.drainWaiters = [];
+      for (const resolve of waiters) resolve();
+    }
+  }
+
+  private waitForApiRequests(): Promise<void> {
+    if (this.activeApiRequests === 0) return Promise.resolve();
+    return new Promise((resolve) => this.drainWaiters.push(resolve));
+  }
 
   constructor(private readonly options: SocialCoreOptions) {
     if (!options?.pool || typeof options.pool.query !== "function" || typeof options.pool.end !== "function") {
@@ -155,11 +177,24 @@ export class SocialCoreRuntime {
     input: RequestAuthenticationInput & { readonly permission: string; readonly rateLimit?: { readonly policy: TokenBucketPolicy; readonly cost?: number } },
     operation: (context: SocialCoreRequestContext) => Promise<T> | T,
   ): Promise<SocialCoreApiExecution<T>> {
+    if (!this.enterApiRequest()) {
+      return Promise.resolve({
+        status: "error",
+        error: {
+          status: 503,
+          body: { error: {
+            code: "SERVICE_UNAVAILABLE",
+            category: "unavailable",
+            message: "The service is shutting down.",
+          } },
+        },
+      });
+    }
     const { rateLimit, ...request } = input;
     return executeSocialCoreApiRequest(
       this.requestGuard, request, operation, this.apiErrors,
       rateLimit ? { service: this.rateLimits, ...rateLimit } : undefined,
-    );
+    ).finally(() => this.leaveApiRequest());
   }
 
   /** Issue a one-time OIDC nonce. Persist it before redirecting the user to the identity provider. */
@@ -209,9 +244,9 @@ export class SocialCoreRuntime {
   close(): Promise<void> {
     if (this.closePromise) return this.closePromise;
     this.closed = true;
-    this.closePromise = this.options.ownsPool
-      ? Promise.resolve().then(() => this.options.pool.end())
-      : Promise.resolve();
+    this.closePromise = this.waitForApiRequests().then(async () => {
+      if (this.options.ownsPool) await this.options.pool.end();
+    });
     return this.closePromise;
   }
 }

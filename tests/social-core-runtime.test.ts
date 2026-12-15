@@ -128,3 +128,59 @@ test("concurrent close calls await the same owned-pool shutdown", async () => {
   assert.equal(secondSettled, true);
   assert.equal(endCalls, 1);
 });
+
+
+test("runtime shutdown drains in-flight API requests and rejects new ones", async () => {
+  const appId = "drain-app" as import("../src/identity/identity.types.js").AppId;
+  const appUserId = "drain-user" as import("../src/identity/identity.types.js").AppUserId;
+  const context = Object.freeze({
+    principal: Object.freeze({ appId, appUserId, sessionId: "drain-session" }),
+    authenticatedAt: "2030-01-01T00:00:00.000Z",
+    accessExpiresAt: "2035-01-01T00:00:00.000Z",
+  });
+  let endCalls = 0;
+  let releaseOperation!: () => void;
+  const operationGate = new Promise<void>((resolve) => { releaseOperation = resolve; });
+  const runtime = createSocialCore({
+    pool: fakePool(async () => { endCalls += 1; }),
+    ownsPool: true,
+  });
+  runtime.requestGuard.runAuthorized = async (_input, operation) => ({
+    status: "success",
+    context,
+    value: await operation(context),
+  });
+
+  let operationFinished = false;
+  const inFlight = runtime.executeApiRequest({
+    appId,
+    authorizationHeader: "Bearer token",
+    permission: "test.run",
+  }, async () => {
+    await operationGate;
+    operationFinished = true;
+    return "completed";
+  });
+
+  await Promise.resolve();
+  const closing = runtime.close();
+  const rejected = await runtime.executeApiRequest({
+    appId,
+    authorizationHeader: "Bearer token",
+    permission: "test.run",
+  }, () => "must-not-run");
+  assert.equal(rejected.status, "error");
+  if (rejected.status === "error") {
+    assert.equal(rejected.error.status, 503);
+    assert.equal(rejected.error.body.error.code, "SERVICE_UNAVAILABLE");
+  }
+  assert.equal(endCalls, 0, "pool must stay open while an API request is active");
+  assert.equal(operationFinished, false);
+
+  releaseOperation();
+  const completed = await inFlight;
+  await closing;
+  assert.equal(completed.status, "success");
+  assert.equal(operationFinished, true);
+  assert.equal(endCalls, 1);
+});
