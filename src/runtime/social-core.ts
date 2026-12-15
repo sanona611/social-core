@@ -35,9 +35,6 @@ export interface SocialCoreOptions {
   readonly session?: SessionManagerOptions;
   /** Linking is unavailable unless the host supplies an atomic, single-use proof verifier. */
   readonly accountProofVerifier?: AccountProofVerifier;
-  readonly credentialProviders?: readonly CredentialProviderRegistration[];
-  readonly credentialNonceStore?: CredentialNonceStore;
-  readonly credentialVerification?: CredentialVerificationOptions;
   /** Explicit allow-list of cryptographic provider verifiers for each app/provider pair. */
   readonly credentialProviders?: readonly CredentialProviderRegistration[];
   /** Must atomically consume only a server-issued, unexpired nonce. Missing store fails closed. */
@@ -51,6 +48,9 @@ export interface SocialCoreConnectionOptions {
   readonly now?: () => Date;
   readonly session?: SessionManagerOptions;
   readonly accountProofVerifier?: AccountProofVerifier;
+  readonly credentialProviders?: readonly CredentialProviderRegistration[];
+  readonly credentialNonceStore?: CredentialNonceStore;
+  readonly credentialVerification?: CredentialVerificationOptions;
 }
 
 /** Fully wired PostgreSQL-backed service graph. Construct through createSocialCore(). */
