@@ -8,3 +8,5 @@ export { ConsentNotFoundError, InvalidConsentRequestError, ConsentEngineService 
 export type { ConsentAuditEvent, ConsentEnginePort, ConsentIdGenerator, GrantConsentInput, RevokeConsentInput } from "./consent/consent-engine.index.js";
 export { AuditService, InvalidAuditEventError, SENSITIVE_AUDIT_METADATA_KEYS } from "./audit/index.js";
 export type { AppendAuditEventInput, AuditActor, AuditActorType, AuditEvent, AuditEventIdGenerator, AuditLogPort, AuditOutcome, AuditValue } from "./audit/index.js";
+export { InvalidRefreshTokenError, InvalidSessionRequestError, RefreshTokenReuseError, SessionManagerService } from "./authentication/index.js";
+export type { AuthenticatedCredential, CreateSessionInput, RefreshRotationResult, RefreshTokenRecord, RotateRefreshTokenInput, SessionManagementPort, SessionManagerOptions, SessionRecord, SessionTokenPair } from "./authentication/index.js";

@@ -1,0 +1,71 @@
+import type { AppId, AppUserId, IdentityProvider } from "../identity/identity.types.js";
+
+export interface AuthenticatedCredential {
+  readonly appId: AppId;
+  readonly appUserId: AppUserId;
+  readonly provider: IdentityProvider;
+  readonly issuer: string;
+  readonly subject: string;
+}
+
+export interface SessionRecord {
+  readonly id: string;
+  readonly appId: AppId;
+  readonly appUserId: AppUserId;
+  readonly accessTokenHash: string;
+  readonly createdAt: Date;
+  readonly accessExpiresAt: Date;
+  readonly revokedAt: Date | null;
+}
+
+export interface RefreshTokenRecord {
+  readonly id: string;
+  readonly sessionId: string;
+  readonly familyId: string;
+  readonly tokenHash: string;
+  readonly issuedAt: Date;
+  readonly expiresAt: Date;
+  readonly consumedAt: Date | null;
+  readonly replacedByTokenId: string | null;
+  readonly revokedAt: Date | null;
+}
+
+export interface CreateSessionInput {
+  readonly session: SessionRecord;
+  readonly refreshToken: RefreshTokenRecord;
+}
+
+export interface RotateRefreshTokenInput {
+  readonly presentedTokenHash: string;
+  readonly now: Date;
+  readonly nextAccessTokenHash: string;
+  readonly nextAccessExpiresAt: Date;
+  readonly nextRefreshToken: RefreshTokenRecord;
+}
+
+export type RefreshRotationResult = "rotated" | "reuse_detected" | "not_found" | "expired" | "revoked";
+
+export interface SessionManagementPort {
+  createSessionAtomically(input: CreateSessionInput): Promise<void>;
+  /** Must consume the presented token and insert its replacement in one transaction.
+   * If a consumed token is presented again, revoke the entire token family atomically.
+   */
+  rotateRefreshTokenAtomically(input: RotateRefreshTokenInput): Promise<RefreshRotationResult>;
+  revokeSessionAtomically(input: { readonly appId: AppId; readonly sessionId: string; readonly revokedAt: Date }): Promise<void>;
+}
+
+export interface SessionTokenPair {
+  readonly sessionId: string;
+  readonly accessToken: string;
+  readonly refreshToken: string;
+  readonly accessExpiresAt: Date;
+  readonly refreshExpiresAt: Date;
+}
+
+export interface SessionManagerOptions {
+  readonly accessTokenTtlSeconds?: number;
+  readonly refreshTokenTtlSeconds?: number;
+  readonly now?: () => Date;
+  readonly generateId?: () => string;
+  readonly generateToken?: () => string;
+}
