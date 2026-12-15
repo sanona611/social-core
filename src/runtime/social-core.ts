@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Pool, type PoolConfig } from "pg";
 import type { Pool as PgPool } from "pg";
-import type { AppUserId, GlobalUserId, IdentityId } from "../identity/identity.types.js";
+import type { GlobalUserId, IdentityId } from "../identity/identity.types.js";
 import type { AccountProofVerifier } from "../identity-linking/identity-linking.types.js";
 import { AppRegistryService } from "../app-registry/app-registry.service.js";
 import { AppCapabilitiesService } from "../app-capabilities/app-capabilities.service.js";
@@ -115,8 +115,10 @@ export function createSocialCoreFromConnectionString(options: SocialCoreConnecti
   const pool = new Pool({ ...options.pool, connectionString: options.connectionString });
   try {
     return new SocialCoreRuntime({
-      pool, ownsPool: true, now: options.now, session: options.session,
-      accountProofVerifier: options.accountProofVerifier,
+      pool, ownsPool: true,
+      ...(options.now ? { now: options.now } : {}),
+      ...(options.session ? { session: options.session } : {}),
+      ...(options.accountProofVerifier ? { accountProofVerifier: options.accountProofVerifier } : {}),
     });
   } catch (error) {
     void pool.end();
