@@ -983,6 +983,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       );
       let previousHash = "0".repeat(64);
       let expectedSequence = 1n;
+      let checkedEvents = 0;
       let failure: AuditChainVerification["failure"] = null;
       let firstInvalidSequence: string | null = null;
       for (const row of events.rows) {
@@ -999,6 +1000,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         if (calculated !== row.event_hash) { failure="event_hash_mismatch"; firstInvalidSequence=row.sequence; break; }
         previousHash=row.event_hash;
         expectedSequence++;
+        checkedEvents++;
       }
       const expectedHeadSequence=(expectedSequence-1n).toString();
       const actualHeadSequence=head.rows[0]?.sequence ?? "0";
@@ -1007,7 +1009,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         failure="head_mismatch";
         firstInvalidSequence=expectedHeadSequence === "0" ? null : expectedHeadSequence;
       }
-      return {appId,valid:failure===null,checkedEvents:failure ? Math.max(0,Number(BigInt(firstInvalidSequence ?? "1")-1n)) : events.rows.length,
+      return {appId,valid:failure===null,checkedEvents,
         firstInvalidSequence,failure,expectedHeadSequence,actualHeadSequence};
     });
   }
