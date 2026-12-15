@@ -1,4 +1,4 @@
-import type { AppId, AppUserId } from "../identity/identity.types.js";
+import type { AppId, AppUserId, VerifiedExternalIdentity } from "../identity/identity.types.js";
 import type { CredentialVerificationPort, VerifyCredentialInput } from "./credential-verification.types.js";
 import type { SessionTokenPair } from "./session.types.js";
 import { SessionManagerService } from "./session-manager.service.js";
@@ -11,6 +11,8 @@ export interface AuthenticationResult {
   readonly accountCreated: boolean;
   readonly session: SessionTokenPair;
 }
+
+/** Orchestrates provider verification, atomic account provisioning and session issuance. */
 export class AuthenticationService {
   constructor(
     private readonly credentials: CredentialVerificationPort,
@@ -21,15 +23,35 @@ export class AuthenticationService {
 
   async authenticate(input: VerifyCredentialInput): Promise<AuthenticationResult> {
     const identity = await this.credentials.verify(input);
+    return this.completeAuthentication(input.appId, identity);
+  }
+
+  async authenticateTelegram(input: {
+    readonly appId: AppId;
+    readonly initData: string;
+    readonly verifier: TelegramMiniAppVerifier;
+    readonly replayStore: TelegramInitDataReplayStore;
+  }): Promise<AuthenticationResult> {
+    const verified = await input.verifier.verifyOnce(input.initData, input.replayStore);
+    const identity: VerifiedExternalIdentity = {
+      provider: "telegram",
+      issuer: "https://telegram.org",
+      subject: verified.subject,
+      verifiedAt: verified.authDate,
+    };
+    return this.completeAuthentication(input.appId, identity);
+  }
+
+  private async completeAuthentication(
+    appId: AppId,
+    identity: VerifiedExternalIdentity,
+  ): Promise<AuthenticationResult> {
     const resolved = await this.identities.resolveOrCreateAccount({
-      appId: input.appId,
+      appId,
       appUserId: this.userIds.generate(),
       identity,
     });
-    const session = await this.sessions.createSession({
-      appId: input.appId,
-      appUserId: resolved.appUserId,
-    });
+    const session = await this.sessions.createSession({ appId, appUserId: resolved.appUserId });
     return { appUserId: resolved.appUserId, accountCreated: resolved.created, session };
   }
 }
