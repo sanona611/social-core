@@ -513,6 +513,20 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       [appId,[first,second]],
     );
     if (accounts.rowCount !== 2) throw new MessagingNotFoundError("One or both accounts do not exist in this application.");
+    const accountRestriction = await client.query(
+      `SELECT 1 FROM social_moderation_restrictions
+       WHERE app_id=$1 AND target_user_id=ANY($2::varchar[]) AND restriction_type='account'
+         AND revoked_at IS NULL AND expired_at IS NULL AND (expires_at IS NULL OR expires_at>$3)
+       LIMIT 1`, [appId,[first,second],now],
+    );
+    if (accountRestriction.rowCount) throw new MessagingPermissionError("An account is currently suspended or banned.");
+    const messagingRestriction = await client.query(
+      `SELECT 1 FROM social_moderation_restrictions
+       WHERE app_id=$1 AND target_user_id=$2 AND restriction_type='messaging'
+         AND revoked_at IS NULL AND expired_at IS NULL AND (expires_at IS NULL OR expires_at>$3)
+       LIMIT 1`, [appId,first,now],
+    );
+    if (messagingRestriction.rowCount) throw new MessagingPermissionError("This account is temporarily restricted from messaging.");
     const blocked = await client.query(
       "SELECT 1 FROM social_user_blocks WHERE app_id=$1 AND ((blocker_id=$2 AND blocked_id=$3) OR (blocker_id=$3 AND blocked_id=$2))",
       [appId,first,second],
@@ -1120,7 +1134,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         `INSERT INTO social_moderation_actions
          (action_id,app_id,actor_id,target_user_id,message_id,action_type,reason_code,note,created_at,expires_at)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-        [actionId,input.appId,input.actorId,input.messageId?null:targetUserId,input.messageId,input.type,input.reasonCode,input.note,input.now,input.expiresAt]);
+        [actionId,input.appId,input.actorId,targetUserId,input.messageId,input.type,input.reasonCode,input.note,input.now,input.expiresAt]);
       if(input.type==="remove_message"){
         await client.query("UPDATE social_messages SET moderation_removed_at=$3,moderation_removed_by=$4,moderation_action_id=$5 WHERE app_id=$1 AND message_id=$2 AND moderation_removed_at IS NULL",
           [input.appId,input.messageId,input.now,input.actorId,actionId]);

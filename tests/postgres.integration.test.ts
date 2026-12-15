@@ -459,7 +459,18 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal(page.messages.find(item=>item.messageId===message.messageId)?.body,"[پیام حذف شده]");
       assert.equal((await pool.query("SELECT moderation_removed_at FROM social_messages WHERE app_id=$1 AND message_id=$2",[appA,message.messageId])).rows[0].moderation_removed_at instanceof Date,true);
       assert.equal((await pool.query("SELECT action FROM social_audit_events WHERE app_id=$1 AND resource_id=$2",[appA,removal.actionId])).rows[0].action,"moderation.action_executed");
+      const removedHistory=await persistence.listActions({appId:appA,targetUserId:target,limit:10,offset:0});
+      assert.ok(removedHistory.some(item=>item.actionId===removal.actionId));
       assert.deepEqual(await persistence.listActions({appId:appB,targetUserId:target,limit:10,offset:0}),[]);
+      const suspension=await persistence.executeAction({appId:appA,actorId:reviewer,targetUserId:target,messageId:null,
+        type:"suspend_account",reasonCode:"cooldown",note:"short suspension",expiresAt:new Date(now.getTime()+30_000),now});
+      await assert.rejects(persistence.openConversation({appId:appA,participantOneId:target,participantTwoId:friend,
+        conversationId:`suspended-conversation-${suffix}`,now}));
+      assert.equal(await persistence.expireRestrictions({now:new Date(now.getTime()+30_000),limit:10}),1);
+      const afterExpiry=await persistence.openConversation({appId:appA,participantOneId:target,participantTwoId:friend,
+        conversationId:`resumed-conversation-${suffix}`,now:new Date(now.getTime()+30_001)});
+      assert.ok(afterExpiry.conversationId);
+      assert.ok(suspension.actionId);
     });
 
     await t.test("authorization changes and hash-chain audit records commit atomically", async () => {

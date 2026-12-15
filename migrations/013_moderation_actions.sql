@@ -10,7 +10,7 @@ CREATE TABLE social_moderation_actions (
   action_type varchar(32) NOT NULL CHECK(action_type IN ('warn','remove_message','restrict_messaging','suspend_account','ban_account')),
   reason_code varchar(32) NOT NULL, note varchar(500) NOT NULL DEFAULT '', created_at timestamptz NOT NULL,
   expires_at timestamptz, revoked_at timestamptz, revoked_by varchar(128), revoke_reason_code varchar(32),
-  CHECK ((action_type='remove_message' AND message_id IS NOT NULL AND target_user_id IS NULL)
+  CHECK ((action_type='remove_message' AND message_id IS NOT NULL AND target_user_id IS NOT NULL)
       OR (action_type<>'remove_message' AND target_user_id IS NOT NULL AND message_id IS NULL)),
   CHECK ((action_type IN ('restrict_messaging','suspend_account') AND expires_at IS NOT NULL)
       OR (action_type NOT IN ('restrict_messaging','suspend_account') AND expires_at IS NULL)),
