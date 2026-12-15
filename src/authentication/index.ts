@@ -1,5 +1,7 @@
 export { InvalidRefreshTokenError, InvalidSessionRequestError, RefreshTokenReuseError, SessionManagerService } from "./session-manager.service.js";
 export { CredentialVerificationService } from "./credential-verification.service.js";
+export { GoogleIdTokenVerifier } from "./google-id-token-verifier.js";
+export type { GoogleIdTokenVerifierOptions } from "./google-id-token-verifier.js";
 export { CredentialVerificationError } from "./credential-verification.types.js";
 export type {
   AuthenticatedCredential, CreateSessionInput, RefreshRotationResult, RefreshTokenRecord,

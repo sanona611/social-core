@@ -10,6 +10,7 @@ Game-agnostic, multi-application social platform core.
 - Append-only audit service with per-app SHA-256 hash chaining.
 - PostgreSQL persistence adapters for app registry, identity linking, consent, and audit.
 - Provider-agnostic external credential verification with app-scoped issuer/audience and nonce validation.
+- Native Google OpenID Connect ID-token verifier using RS256 and Google's rotating JWKS.
 - Session management with refresh-token rotation and reuse detection.
 
 ## PostgreSQL setup
@@ -36,31 +37,47 @@ const persistence = new PostgresPersistence(pool);
 
 ## External credential verification
 
-Register a verifier for each allowed app/provider pair. The verifier adapter is a security boundary: it must validate the provider's cryptographic signature, permitted signing algorithm, trusted key source, and token format before returning claims. SocialCore independently checks the configured issuer, audience, one-time nonce, subject, issue time, and expiration.
+### Google OpenID Connect
+
+SocialCore includes a Google ID-token adapter. It verifies the JWT signature locally against Google's remote JWKS, pins the accepted signing algorithm to RS256, validates Google's issuer, checks the configured OAuth client audience, and requires the standard identity/time/nonce claims. JWKS rotation and HTTP cache behavior are handled by the JOSE remote-JWKS implementation.
+
+Install dependencies and configure the same client ID in both the adapter and the app-scoped registration:
 
 ```ts
-import { CredentialVerificationService } from "@social-core/core";
+import {
+  CredentialVerificationService,
+  GoogleIdTokenVerifier,
+} from "@social-core/core";
 import type { AppId } from "@social-core/core";
 
-const credentials = new CredentialVerificationService([{
-  // Registration shown below
+const googleClientId = process.env.GOOGLE_CLIENT_ID!;
+const googleVerifier = new GoogleIdTokenVerifier({
+  audiences: [googleClientId],
+});
 
+const credentials = new CredentialVerificationService([{
   appId: "shelemkadeh" as AppId,
   provider: "google",
   issuer: "https://accounts.google.com",
-  audiences: [process.env.GOOGLE_CLIENT_ID!],
-  verifier: googleIdTokenVerifier,
+  audiences: [googleClientId],
+  verifier: googleVerifier,
 }], nonceStore);
 
 const identity = await credentials.verify({
   appId: "shelemkadeh" as AppId,
   provider: "google",
-  token: providerIdToken,
+  token: googleIdToken,
   expectedNonce: authenticationAttemptNonce,
 });
 ```
 
-The example's `googleIdTokenVerifier` is an application-supplied adapter; it is not included or implicitly trusted by SocialCore. Generate a cryptographically random nonce for every authentication attempt and persist it server-side. The required nonce store must atomically consume the app+nonce pair exactly once; SocialCore fails closed if consumption fails or the nonce was already used. Never accept a provider subject, issuer, audience, or verified timestamp supplied directly by a client.
+Generate a cryptographically random nonce for every authentication attempt and persist it server-side. The required nonce store must atomically consume the app+nonce pair exactly once; SocialCore fails closed if consumption fails or the nonce was already used. Never accept a provider subject, issuer, audience, or verified timestamp supplied directly by a client.
+
+The Google adapter accepts Google's documented issuer identifiers `https://accounts.google.com` and `accounts.google.com`. Configure the matching issuer string in the registration. Use Google's stable `sub` claim as the provider identity; email and display name are not account identifiers. The adapter does not fetch or trust user profile data.
+
+### Custom provider adapters
+
+Register a verifier for each allowed app/provider pair. A custom verifier is a security boundary: it must validate the provider's cryptographic signature, permitted signing algorithm, trusted key source, and token format before returning claims. SocialCore independently checks the configured issuer, audience, one-time nonce, subject, issue time, and expiration.
 
 The resulting `VerifiedExternalIdentity` is a verified provider identity, not a SocialCore user ID. Resolve or provision an app-local account through a separate authenticated workflow. Never automatically merge accounts based on email or display name.
 
