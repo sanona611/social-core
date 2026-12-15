@@ -29,9 +29,21 @@ CREATE POLICY social_apps_tenant_select ON social_apps
   FOR SELECT USING (app_id = social_current_app_id());
 
 ALTER TABLE social_app_accounts ENABLE ROW LEVEL SECURITY;
-CREATE POLICY social_accounts_tenant_access ON social_app_accounts
-  USING (app_id = social_current_app_id())
-  WITH CHECK (app_id = social_current_app_id());
+CREATE POLICY social_accounts_tenant_select ON social_app_accounts
+  FOR SELECT USING (app_id = social_current_app_id());
+
+-- Tenant applications may provision/update only unlinked local accounts.
+-- Only the trusted SocialCore service may assign or change global_user_id.
+CREATE POLICY social_accounts_tenant_insert ON social_app_accounts
+  FOR INSERT WITH CHECK (
+    app_id = social_current_app_id()
+    AND global_user_id IS NULL
+  );
+
+CREATE POLICY social_accounts_tenant_update ON social_app_accounts
+  FOR UPDATE
+  USING (app_id = social_current_app_id() AND global_user_id IS NULL)
+  WITH CHECK (app_id = social_current_app_id() AND global_user_id IS NULL);
 
 ALTER TABLE social_consents ENABLE ROW LEVEL SECURITY;
 CREATE POLICY social_consents_tenant_select ON social_consents
