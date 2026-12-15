@@ -102,8 +102,10 @@ export class SessionManagerService {
     });
   }
 
-  async revokeSession(appId: AppId, sessionId: string): Promise<void> {
-    if (!appId || !sessionId) throw new InvalidSessionRequestError("appId and sessionId are required.");
-    await this.persistence.revokeSessionAtomically({ appId, sessionId, revokedAt: this.now() });
+  async revokeSession(input: { readonly appId: AppId; readonly appUserId: AppUserId; readonly sessionId: string }): Promise<void> {
+    if (!input.appId || !input.appUserId || !input.sessionId) {
+      throw new InvalidSessionRequestError("appId, appUserId, and sessionId are required.");
+    }
+    await this.persistence.revokeSessionAtomically({ ...input, revokedAt: this.now() });
   }
 }

@@ -62,7 +62,7 @@ export interface SessionManagementPort {
    * If a consumed token is presented again, revoke the entire token family atomically.
    */
   rotateRefreshTokenAtomically(input: RotateRefreshTokenInput): Promise<RefreshRotationResult>;
-  revokeSessionAtomically(input: { readonly appId: AppId; readonly sessionId: string; readonly revokedAt: Date }): Promise<void>;
+  revokeSessionAtomically(input: { readonly appId: AppId; readonly appUserId: AppUserId; readonly sessionId: string; readonly revokedAt: Date }): Promise<void>;
 }
 
 export interface SessionTokenPair {

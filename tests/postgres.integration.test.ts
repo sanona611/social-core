@@ -181,6 +181,15 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       const remaining = await persistence.listActiveSessions({appId:appA,appUserId:user,now:new Date(now.getTime()+2000)});
       assert.deepEqual(remaining.map(item=>item.sessionId),[current.sessionId]);
 
+      // A caller cannot revoke another account's session, even within the same app.
+      await persistence.revokeSessionAtomically({
+        appId:appA,appUserId:otherUser,sessionId:current.sessionId,revokedAt:new Date(now.getTime()+2500),
+      });
+      const protectedSession = await pool.query(
+        "SELECT revoked_at FROM social_sessions WHERE session_id=$1", [current.sessionId],
+      );
+      assert.equal(protectedSession.rows[0].revoked_at,null);
+
       const tokenRows = await pool.query(
         "SELECT token_id,revoked_at FROM social_refresh_tokens WHERE token_id = ANY($1::uuid[])",
         [[current.tokenId,oldOne.tokenId,oldTwo.tokenId]],
