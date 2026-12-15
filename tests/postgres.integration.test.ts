@@ -364,6 +364,74 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal(await persistence.unreadNotificationCount({appId:appB,userId:bob}),0);
     });
 
+    await t.test("moderation reports atomically capture evidence and notify authorized reviewers", async () => {
+      const reporter = `moderation-reporter-${suffix}` as AppUserId;
+      const recipient = `moderation-recipient-${suffix}` as AppUserId;
+      const moderator = `moderation-reviewer-${suffix}` as AppUserId;
+      await pool.query(
+        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($1,$4)",
+        [appA, reporter, recipient, moderator],
+      );
+      const roleId = `moderator-${suffix}`;
+      await persistence.defineRoleAtomically({
+        appId: appA, roleId, name: `Moderation reviewer ${suffix}`,
+        permissions: ["reports.review"], createdAt: now,
+      });
+      await persistence.assignRoleAtomically({
+        appId: appA, appUserId: moderator, roleId,
+        assignedAt: now, assignedBy: "integration-test",
+      });
+      const request = await persistence.sendFriendRequest({
+        appId: appA, requesterId: reporter, addresseeId: recipient, now,
+      });
+      await persistence.respondToFriendRequest({
+        appId: appA, requestId: request.requestId, actorId: recipient, accept: true, now,
+      });
+      const message = await persistence.sendMessage({
+        appId: appA, senderId: recipient, recipientId: reporter,
+        messageId: `moderation-message-${suffix}`,
+        clientMessageId: `moderation-client-message-${suffix}`,
+        body: "reported message evidence", now,
+      });
+      const report = await persistence.createReport({
+        appId: appA, reporterId: reporter, targetUserId: null,
+        messageId: message.messageId, reason: "harassment",
+        description: "Integration test report", now,
+      });
+      assert.equal(report.status, "open");
+      const evidence = await persistence.getEvidence({ appId: appA, reportId: report.reportId });
+      assert.ok(evidence);
+      assert.equal(evidence.message.messageId, message.messageId);
+      assert.equal(evidence.message.body, "reported message evidence");
+      assert.ok(Array.isArray(evidence.context));
+
+      const notifications = await persistence.listNotifications({
+        appId: appA, userId: moderator, before: null, limit: 10,
+      });
+      const moderationNotification = notifications.notifications.find(
+        item => item.type === "moderation.report.created" && item.payload.reportId === report.reportId,
+      );
+      assert.ok(moderationNotification);
+      assert.equal(moderationNotification.payload.messageId, message.messageId);
+
+      const outbox = await pool.query(
+        `SELECT event_type,payload,recipient_id FROM social_notification_outbox
+         WHERE app_id=$1 AND event_key=$2`,
+        [appA, `moderation.report:${report.reportId}:recipient:${moderator}`],
+      );
+      assert.equal(outbox.rows.length, 1);
+      assert.equal(outbox.rows[0].event_type, "moderation.report.created");
+      assert.equal(outbox.rows[0].recipient_id, moderator);
+      assert.equal(outbox.rows[0].payload.reportId, report.reportId);
+
+      const audit = await pool.query(
+        `SELECT action,resource_id FROM social_audit_events
+         WHERE app_id=$1 AND resource_id=$2 AND action='moderation.report_created'`,
+        [appA, report.reportId],
+      );
+      assert.equal(audit.rows.length, 1);
+    });
+
     await t.test("authorization changes and hash-chain audit records commit atomically", async () => {
       const appUserId = `it-authz-user-${suffix}` as AppUserId;
       await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)", [appB, appUserId]);
