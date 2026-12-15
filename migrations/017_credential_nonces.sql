@@ -17,6 +17,5 @@ CREATE INDEX IF NOT EXISTS social_credential_nonces_expiry_idx
 
 -- This table is accessed only through the trusted SocialCore persistence connection.
 ALTER TABLE social_credential_nonces ENABLE ROW LEVEL SECURITY;
-ALTER TABLE social_credential_nonces FORCE ROW LEVEL SECURITY;
 
 COMMIT;

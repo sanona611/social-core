@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import type { AppId, AppUserId, GlobalUserId, GlobalIdentity } from "../identity/identity.types.js";
 import type { AppRegistration, AppRegistryPort } from "../app-registry/app-registry.types.js";
