@@ -40,10 +40,10 @@ export interface RotateRefreshTokenInput {
   readonly now: Date;
   readonly nextAccessTokenHash: string;
   readonly nextAccessExpiresAt: Date;
-  readonly nextRefreshToken: RefreshTokenRecord;
+  readonly nextRefreshToken: Omit<RefreshTokenRecord, "sessionId" | "familyId">;
 }
 
-export type RefreshRotationResult = "rotated" | "reuse_detected" | "not_found" | "expired" | "revoked";
+export type RefreshRotationResult =\n  | { readonly status: "rotated"; readonly sessionId: string }\n  | { readonly status: "reuse_detected" | "not_found" | "expired" | "revoked" };
 
 export interface SessionManagementPort {
   createSessionAtomically(input: CreateSessionInput): Promise<void>;

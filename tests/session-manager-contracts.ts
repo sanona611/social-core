@@ -19,7 +19,7 @@ const rotation: RotateRefreshTokenInput = {
 };
 export const sessionManagementPortContract: SessionManagementPort = {
   async createSessionAtomically() {},
-  async rotateRefreshTokenAtomically() { return "rotated"; },
+  async rotateRefreshTokenAtomically() { return { status: "rotated", sessionId: session.id }; },
   async revokeSessionAtomically() {},
 };
 void [session, refresh, rotation, sessionManagementPortContract];

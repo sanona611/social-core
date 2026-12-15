@@ -66,7 +66,7 @@ export class SessionManagerService {
     const refreshToken = this.token();
     const nextRefreshExpiresAt = new Date(now.getTime() + this.refreshTtl * 1000);
     const nextRefresh: RefreshTokenRecord = {
-      id: this.id(), sessionId: "", familyId: "", tokenHash: hashToken(refreshToken),
+      id: this.id(), tokenHash: hashToken(refreshToken),
       issuedAt: now, expiresAt: nextRefreshExpiresAt, consumedAt: null,
       replacedByTokenId: null, revokedAt: null,
     };
