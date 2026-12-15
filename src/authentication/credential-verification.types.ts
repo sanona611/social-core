@@ -31,6 +31,11 @@ export interface VerifyCredentialInput {
   readonly expectedNonce: string;
 }
 
+/** Must atomically consume a nonce previously issued and stored by the relying application. */
+export interface CredentialNonceStore {
+  consume(appId: AppId, nonce: string): Promise<boolean>;
+}
+
 export interface CredentialVerificationOptions {
   readonly now?: () => Date;
   readonly clockSkewSeconds?: number;

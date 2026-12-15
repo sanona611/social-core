@@ -43,12 +43,14 @@ import { CredentialVerificationService } from "@social-core/core";
 import type { AppId } from "@social-core/core";
 
 const credentials = new CredentialVerificationService([{
+  // Registration shown below
+
   appId: "shelemkadeh" as AppId,
   provider: "google",
   issuer: "https://accounts.google.com",
   audiences: [process.env.GOOGLE_CLIENT_ID!],
   verifier: googleIdTokenVerifier,
-}]);
+}], nonceStore);
 
 const identity = await credentials.verify({
   appId: "shelemkadeh" as AppId,
@@ -58,7 +60,7 @@ const identity = await credentials.verify({
 });
 ```
 
-The example's `googleIdTokenVerifier` is an application-supplied adapter; it is not included or implicitly trusted by SocialCore. Generate a cryptographically random nonce for every authentication attempt, bind it to that attempt, and consume it after successful verification. Never accept a provider subject, issuer, audience, or verified timestamp supplied directly by a client.
+The example's `googleIdTokenVerifier` is an application-supplied adapter; it is not included or implicitly trusted by SocialCore. Generate a cryptographically random nonce for every authentication attempt and persist it server-side. The required nonce store must atomically consume the app+nonce pair exactly once; SocialCore fails closed if consumption fails or the nonce was already used. Never accept a provider subject, issuer, audience, or verified timestamp supplied directly by a client.
 
 The resulting `VerifiedExternalIdentity` is a verified provider identity, not a SocialCore user ID. Resolve or provision an app-local account through a separate authenticated workflow. Never automatically merge accounts based on email or display name.
 

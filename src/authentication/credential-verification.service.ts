@@ -3,7 +3,7 @@ import {
   CredentialVerificationError,
   type CredentialProviderRegistration,
   type CredentialVerificationOptions,
-  type ProviderTokenVerifier,
+  type CredentialNonceStore,
   type VerifyCredentialInput,
   type VerifiedProviderClaims,
 } from "./credential-verification.types.js";
@@ -19,6 +19,7 @@ export class CredentialVerificationService {
 
   constructor(
     registrations: readonly CredentialProviderRegistration[],
+    private readonly nonces: CredentialNonceStore,
     options: CredentialVerificationOptions = {},
   ) {
     this.now = options.now ?? (() => new Date());
@@ -65,6 +66,13 @@ export class CredentialVerificationService {
     }
 
     this.validateClaims(claims, registration.issuer, registration.audiences, input.expectedNonce);
+    let consumed: boolean;
+    try {
+      consumed = await this.nonces.consume(input.appId, input.expectedNonce);
+    } catch {
+      throw new CredentialVerificationError();
+    }
+    if (!consumed) throw new CredentialVerificationError();
 
     return {
       provider: input.provider,

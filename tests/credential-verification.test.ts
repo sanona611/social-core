@@ -31,21 +31,28 @@ function registration(
   };
 }
 
-function service(...registrations: CredentialProviderRegistration[]): CredentialVerificationService {
-  return new CredentialVerificationService(registrations, { now: () => now });
+function service(
+  registrations: CredentialProviderRegistration[],
+  consume: (appId: AppId, value: string) => Promise<boolean> = async () => true,
+): CredentialVerificationService {
+  return new CredentialVerificationService(
+    registrations,
+    { consume },
+    { now: () => now },
+  );
 }
 
 const input = { appId: appA, provider: "google" as const, token: "signed-provider-token", expectedNonce: nonce };
 
 test("credential verification accepts only registered app/provider and returns provider subject", async () => {
-  const result = await service(registration()).verify(input);
+  const result = await service([registration()]).verify(input);
   assert.deepEqual(result, {
     provider: "google", subject: "provider-subject-123", verifiedAt: now,
   });
 });
 
 test("credential verification rejects an unregistered app/provider pair", async () => {
-  await assert.rejects(service(registration()).verify({ ...input, appId: appB }), CredentialVerificationError);
+  await assert.rejects(service([registration()]).verify({ ...input, appId: appB }), CredentialVerificationError);
 });
 
 test("credential verification rejects wrong issuer, audience and nonce", async () => {
@@ -54,7 +61,7 @@ test("credential verification rejects wrong issuer, audience and nonce", async (
     { ...validClaims, audience: "untrusted-client" },
     { ...validClaims, nonce: "different-nonce-value-long-enough" },
   ]) {
-    await assert.rejects(service(registration(appA, claims)).verify(input), CredentialVerificationError);
+    await assert.rejects(service([registration(appA, claims)]).verify(input), CredentialVerificationError);
   }
 });
 
@@ -65,17 +72,17 @@ test("credential verification rejects expired, future-issued and stale credentia
     { ...validClaims, issuedAt: seconds + 120 },
     { ...validClaims, issuedAt: seconds - 2_000 },
   ]) {
-    await assert.rejects(service(registration(appA, claims)).verify(input), CredentialVerificationError);
+    await assert.rejects(service([registration(appA, claims)]).verify(input), CredentialVerificationError);
   }
 });
 
 test("credential verification rejects malformed subjects and invalid token lifetimes", async () => {
   await assert.rejects(
-    service(registration(appA, { ...validClaims, subject: " " })).verify(input),
+    service([registration(appA, { ...validClaims, subject: " " })]).verify(input),
     CredentialVerificationError,
   );
   await assert.rejects(
-    service(registration(appA, { ...validClaims, expiresAt: validClaims.issuedAt })).verify(input),
+    service([registration(appA, { ...validClaims, expiresAt: validClaims.issuedAt })]).verify(input),
     CredentialVerificationError,
   );
 });
@@ -83,18 +90,36 @@ test("credential verification rejects malformed subjects and invalid token lifet
 test("provider adapter failures are normalized and do not leak verifier errors", async () => {
   const broken = registration(appA, validClaims, async () => { throw new Error("sensitive verifier detail"); });
   await assert.rejects(
-    service(broken).verify(input),
+    service([broken]).verify(input),
     (error: unknown) => error instanceof CredentialVerificationError &&
       !error.message.includes("sensitive verifier detail"),
   );
 });
 
+test("nonce is atomically consumed and replay is rejected", async () => {
+  let consumed = false;
+  const verifier = service([registration()], async (appId, value) => {
+    assert.equal(appId, appA);
+    assert.equal(value, nonce);
+    if (consumed) return false;
+    consumed = true;
+    return true;
+  });
+  await verifier.verify(input);
+  await assert.rejects(verifier.verify(input), CredentialVerificationError);
+});
+
+test("nonce-store failures fail closed", async () => {
+  const verifier = service([registration()], async () => { throw new Error("storage unavailable"); });
+  await assert.rejects(verifier.verify(input), CredentialVerificationError);
+});
+
 test("duplicate app/provider registrations are rejected", () => {
-  assert.throws(() => service(registration(), registration()), CredentialVerificationError);
+  assert.throws(() => service([registration(), registration()]), CredentialVerificationError);
 });
 
 test("token input bounds and nonce requirements are enforced", async () => {
-  const verifier = service(registration());
+  const verifier = service([registration()]);
   await assert.rejects(verifier.verify({ ...input, token: "" }), CredentialVerificationError);
   await assert.rejects(verifier.verify({ ...input, token: "x".repeat(16_385) }), CredentialVerificationError);
   await assert.rejects(verifier.verify({ ...input, expectedNonce: "short" }), CredentialVerificationError);
