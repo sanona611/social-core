@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AppId, AppUserId } from "../identity/identity.types.js";
 import type { AuthorizationService } from "../authorization/authorization.service.js";
-import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationEvidence, ModerationAction, ModerationActionType } from "./moderation.types.js";
+import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationEvidence, ModerationAction, ModerationActionType, ModerationAppeal } from "./moderation.types.js";
 import { InvalidModerationInputError, ModerationPermissionError } from "./moderation.types.js";
 
 export interface ModerationServiceOptions { readonly now?: () => Date; readonly maxPageSize?: number; }
@@ -77,6 +77,36 @@ export class ModerationService {
     if (!await this.authorization.authorize({appId:input.appId,appUserId:input.actorId,permission:"moderation.actions.execute"})) throw new ModerationPermissionError();
     return this.port.listActions({appId:input.appId,targetUserId:input.targetUserId,limit:input.limit??50,offset:input.offset??0});
   }
+
+  async appeal(input:{appId:AppId;actionId:string;appellantId:AppUserId;statement:string}):Promise<ModerationAppeal>{
+    if(!input.appId || !input.actionId?.trim() || !input.appellantId || typeof input.statement!=="string" ||
+      input.statement.trim().length<10 || input.statement.length>2000)
+      throw new InvalidModerationInputError("An appeal statement between 10 and 2000 characters is required.");
+    return this.port.createAppeal({...input,statement:input.statement.trim(),now:this.now()});
+  }
+  async myAppeals(input:{appId:AppId;appellantId:AppUserId;limit?:number;offset?:number}):Promise<readonly ModerationAppeal[]>{
+    this.validatePage(input.appId,input.appellantId,input.limit,input.offset);
+    return this.port.listOwnAppeals({appId:input.appId,appellantId:input.appellantId,limit:input.limit??50,offset:input.offset??0});
+  }
+  async appealQueue(input:{appId:AppId;reviewerId:AppUserId;limit?:number;offset?:number}):Promise<readonly ModerationAppeal[]>{
+    this.validatePage(input.appId,input.reviewerId,input.limit,input.offset);
+    if(!await this.authorization.authorize({appId:input.appId,appUserId:input.reviewerId,permission:"moderation.appeals.review"}))
+      throw new ModerationPermissionError();
+    return this.port.listAppealQueue({appId:input.appId,reviewerId:input.reviewerId,limit:input.limit??50,offset:input.offset??0});
+  }
+  async decideAppeal(input:{appId:AppId;appealId:string;reviewerId:AppUserId;decision:"upheld"|"overturned";decisionNote?:string}):Promise<ModerationAppeal>{
+    if(!input.appId || !input.appealId?.trim() || !input.reviewerId || !["upheld","overturned"].includes(input.decision) ||
+      (input.decisionNote!==undefined && (typeof input.decisionNote!=="string" || input.decisionNote.length>1000)))
+      throw new InvalidModerationInputError("Invalid appeal decision.");
+    if(!await this.authorization.authorize({appId:input.appId,appUserId:input.reviewerId,permission:"moderation.appeals.review"}))
+      throw new ModerationPermissionError();
+    return this.port.decideAppeal({...input,decisionNote:input.decisionNote?.trim()??"",now:this.now()});
+  }
+  async withdrawAppeal(input:{appId:AppId;appealId:string;appellantId:AppUserId}):Promise<boolean>{
+    if(!input.appId || !input.appealId?.trim() || !input.appellantId) throw new InvalidModerationInputError("Invalid appeal withdrawal.");
+    return this.port.withdrawAppeal({...input,now:this.now()});
+  }
+
   private validatePage(appId: AppId, userId: AppUserId, limit?: number, offset?: number): void {
     if (!appId || !userId || (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > this.maxPageSize)) ||
       (offset !== undefined && (!Number.isInteger(offset) || offset < 0))) throw new InvalidModerationInputError("Invalid pagination input.");

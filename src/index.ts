@@ -33,4 +33,4 @@ export { NotificationsService, createNotificationEventId, InvalidNotificationInp
 export type { NotificationsServiceOptions, NotificationRecord, NotificationPreference, NotificationPage, NotificationPort, NotificationOutboxEvent, ConversationReadState } from "./notifications/index.js";
 
 export { ModerationService, createModerationReportId, InvalidModerationInputError, ModerationPermissionError } from "./moderation/index.js";
-export type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence, ModerationAction, ModerationActionType, ModerationActionPort } from "./moderation/index.js";
+export type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence, ModerationAction, ModerationActionType, ModerationActionPort, ModerationAppeal, ModerationAppealStatus, ModerationAppealPort } from "./moderation/index.js";

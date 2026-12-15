@@ -27,7 +27,7 @@ export interface ModerationActionPort {
   expireRestrictions(input: { now: Date; limit: number }): Promise<number>;
 }
 
-export interface ModerationPort extends ModerationActionPort {
+export interface ModerationPort extends ModerationActionPort, ModerationAppealPort {
   createReport(input: { appId: AppId; reporterId: AppUserId; targetUserId: AppUserId | null; messageId: string | null; reason: ModerationReportReason; description: string; now: Date }): Promise<ModerationReport>;
   listOwnReports(input: { appId: AppId; reporterId: AppUserId; limit: number; offset: number }): Promise<readonly ModerationReport[]>;
   listQueue(input: { appId: AppId; reviewerId: AppUserId; status: "open" | "reviewing"; limit: number; offset: number }): Promise<readonly ModerationReport[]>;
@@ -39,4 +39,20 @@ export class InvalidModerationInputError extends Error {
 }
 export class ModerationPermissionError extends Error {
   constructor(message = "Permission denied.") { super(message); this.name = "ModerationPermissionError"; }
+}
+
+
+export type ModerationAppealStatus = "pending" | "upheld" | "overturned" | "withdrawn";
+export interface ModerationAppeal {
+  readonly appealId: string; readonly appId: AppId; readonly actionId: string;
+  readonly appellantId: AppUserId; readonly statement: string; readonly status: ModerationAppealStatus;
+  readonly reviewerId: AppUserId | null; readonly decisionNote: string | null;
+  readonly createdAt: Date; readonly updatedAt: Date; readonly decidedAt: Date | null;
+}
+export interface ModerationAppealPort {
+  createAppeal(input: {appId:AppId;actionId:string;appellantId:AppUserId;statement:string;now:Date}): Promise<ModerationAppeal>;
+  listOwnAppeals(input: {appId:AppId;appellantId:AppUserId;limit:number;offset:number}): Promise<readonly ModerationAppeal[]>;
+  listAppealQueue(input: {appId:AppId;reviewerId:AppUserId;limit:number;offset:number}): Promise<readonly ModerationAppeal[]>;
+  decideAppeal(input: {appId:AppId;appealId:string;reviewerId:AppUserId;decision:"upheld"|"overturned";decisionNote:string;now:Date}): Promise<ModerationAppeal>;
+  withdrawAppeal(input: {appId:AppId;appealId:string;appellantId:AppUserId;now:Date}): Promise<boolean>;
 }

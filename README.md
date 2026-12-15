@@ -214,3 +214,8 @@ await authorization.defineRole({
 ```
 
 The moderation APIs are backend operations. Resolve reporter, reviewer, and action actor IDs from verified SocialCore sessions; never accept them as authoritative client input. The admin interface and appeal workflow are intentionally separate from this persistence/core layer.
+
+
+## Moderation appeals
+
+Apply migration 014 after migration 013. Users may appeal their own warnings and messaging/account restrictions (message removals are not appealable). One appeal is allowed per action. Users can list and withdraw their own pending appeals. Review requires the separate `moderation.appeals.review` permission. A reviewer may uphold or overturn a pending appeal. Overturning atomically revokes the underlying action and any active restriction, then appends an audit event. Decisions are final in this initial version. Resolve appellant and reviewer IDs from verified server sessions; never accept them from client-controlled identity fields.

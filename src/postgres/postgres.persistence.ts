@@ -1225,6 +1225,93 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     });
   }
 
+
+  private mapModerationAppeal(row: QueryResultRow): import("../moderation/moderation.types.js").ModerationAppeal {
+    return {appealId:row.appeal_id,appId:row.app_id as AppId,actionId:row.action_id,
+      appellantId:row.appellant_id as AppUserId,statement:row.statement,status:row.status,
+      reviewerId:row.reviewer_id as AppUserId|null,decisionNote:row.decision_note,
+      createdAt:row.created_at,updatedAt:row.updated_at,decidedAt:row.decided_at};
+  }
+
+  async createAppeal(input:{appId:AppId;actionId:string;appellantId:AppUserId;statement:string;now:Date}):Promise<import("../moderation/moderation.types.js").ModerationAppeal>{
+    return inTransaction(this.pool,async client=>{
+      const action=await client.query(
+        "SELECT action_id,action_type,revoked_at FROM social_moderation_actions WHERE app_id=$1 AND action_id=$2 AND target_user_id=$3 FOR UPDATE",
+        [input.appId,input.actionId,input.appellantId]);
+      const row=action.rows[0];
+      if(!row || row.action_type==="remove_message" || row.revoked_at) throw new MessagingNotFoundError("This moderation action cannot be appealed.");
+      const saved=await client.query(
+        `INSERT INTO social_moderation_appeals(appeal_id,app_id,action_id,appellant_id,statement,status,created_at,updated_at)
+         VALUES($1,$2,$3,$4,$5,'pending',$6,$6) RETURNING *`,
+        [randomUUID(),input.appId,input.actionId,input.appellantId,input.statement,input.now]);
+      await this.appendAuditEventWithClient(client,{id:randomUUID(),appId:input.appId,actor:{type:"user",id:input.appellantId},
+        action:"moderation.appeal_created",resourceType:"moderation_appeal",resourceId:saved.rows[0].appeal_id,
+        outcome:"success",correlationId:input.actionId,occurredAt:input.now,metadata:{actionId:input.actionId}});
+      return this.mapModerationAppeal(saved.rows[0]);
+    });
+  }
+
+  async listOwnAppeals(input:{appId:AppId;appellantId:AppUserId;limit:number;offset:number}):Promise<readonly import("../moderation/moderation.types.js").ModerationAppeal[]>{
+    const r=await this.pool.query("SELECT * FROM social_moderation_appeals WHERE app_id=$1 AND appellant_id=$2 ORDER BY created_at DESC,appeal_id LIMIT $3 OFFSET $4",
+      [input.appId,input.appellantId,input.limit,input.offset]);
+    return r.rows.map(row=>this.mapModerationAppeal(row));
+  }
+
+  async listAppealQueue(input:{appId:AppId;reviewerId:AppUserId;limit:number;offset:number}):Promise<readonly import("../moderation/moderation.types.js").ModerationAppeal[]>{
+    const permission=await this.pool.query(
+      `SELECT 1 FROM social_user_roles ur JOIN social_role_permissions rp ON rp.app_id=ur.app_id AND rp.role_id=ur.role_id
+       WHERE ur.app_id=$1 AND ur.app_user_id=$2 AND rp.permission='moderation.appeals.review' LIMIT 1`,
+      [input.appId,input.reviewerId]);
+    if(!permission.rowCount) throw new ModerationPermissionError();
+    const r=await this.pool.query("SELECT * FROM social_moderation_appeals WHERE app_id=$1 AND status='pending' ORDER BY created_at,appeal_id LIMIT $2 OFFSET $3",
+      [input.appId,input.limit,input.offset]);
+    return r.rows.map(row=>this.mapModerationAppeal(row));
+  }
+
+  async decideAppeal(input:{appId:AppId;appealId:string;reviewerId:AppUserId;decision:"upheld"|"overturned";decisionNote:string;now:Date}):Promise<import("../moderation/moderation.types.js").ModerationAppeal>{
+    return inTransaction(this.pool,async client=>{
+      const permission=await client.query(
+        `SELECT 1 FROM social_user_roles ur JOIN social_role_permissions rp ON rp.app_id=ur.app_id AND rp.role_id=ur.role_id
+         WHERE ur.app_id=$1 AND ur.app_user_id=$2 AND rp.permission='moderation.appeals.review' LIMIT 1`,
+        [input.appId,input.reviewerId]);
+      if(!permission.rowCount) throw new ModerationPermissionError();
+      const found=await client.query("SELECT * FROM social_moderation_appeals WHERE app_id=$1 AND appeal_id=$2 FOR UPDATE",[input.appId,input.appealId]);
+      const appeal=found.rows[0];
+      if(!appeal) throw new MessagingNotFoundError("Appeal not found.");
+      if(appeal.status!=="pending") throw new Error("MODERATION_APPEAL_ALREADY_DECIDED");
+      if(input.decision==="overturned"){
+        const action=await client.query("SELECT * FROM social_moderation_actions WHERE app_id=$1 AND action_id=$2 FOR UPDATE",[input.appId,appeal.action_id]);
+        if(action.rows[0]?.action_type==="remove_message") throw new Error("MODERATION_MESSAGE_REMOVAL_IS_NOT_REVERSIBLE");
+        if(action.rows[0]?.revoked_at==null){
+          await client.query("UPDATE social_moderation_actions SET revoked_at=$3,revoked_by=$4,revoke_reason_code='appeal_overturned' WHERE app_id=$1 AND action_id=$2 AND revoked_at IS NULL",
+            [input.appId,appeal.action_id,input.now,input.reviewerId]);
+          await client.query("UPDATE social_moderation_restrictions SET revoked_at=$3 WHERE app_id=$1 AND action_id=$2 AND revoked_at IS NULL",
+            [input.appId,appeal.action_id,input.now]);
+        }
+      }
+      const updated=await client.query(
+        "UPDATE social_moderation_appeals SET status=$3,reviewer_id=$4,decision_note=$5,updated_at=$6,decided_at=$6 WHERE app_id=$1 AND appeal_id=$2 RETURNING *",
+        [input.appId,input.appealId,input.decision,input.reviewerId,input.decisionNote,input.now]);
+      await this.appendAuditEventWithClient(client,{id:randomUUID(),appId:input.appId,actor:{type:"admin",id:input.reviewerId},
+        action:input.decision==="overturned"?"moderation.appeal_overturned":"moderation.appeal_upheld",
+        resourceType:"moderation_appeal",resourceId:input.appealId,outcome:"success",correlationId:appeal.action_id,
+        occurredAt:input.now,metadata:{actionId:appeal.action_id}});
+      return this.mapModerationAppeal(updated.rows[0]);
+    });
+  }
+
+  async withdrawAppeal(input:{appId:AppId;appealId:string;appellantId:AppUserId;now:Date}):Promise<boolean>{
+    return inTransaction(this.pool,async client=>{
+      const r=await client.query(
+        "UPDATE social_moderation_appeals SET status='withdrawn',updated_at=$4,decided_at=$4 WHERE app_id=$1 AND appeal_id=$2 AND appellant_id=$3 AND status='pending' RETURNING appeal_id",
+        [input.appId,input.appealId,input.appellantId,input.now]);
+      if(r.rowCount) await this.appendAuditEventWithClient(client,{id:randomUUID(),appId:input.appId,actor:{type:"user",id:input.appellantId},
+        action:"moderation.appeal_withdrawn",resourceType:"moderation_appeal",resourceId:input.appealId,
+        outcome:"success",correlationId:input.appealId,occurredAt:input.now,metadata:{}});
+      return r.rowCount===1;
+    });
+  }
+
   private mapModerationReport(row: QueryResultRow): ModerationReport {
     return {
       reportId: row.report_id, appId: row.app_id as AppId, reporterId: row.reporter_id as AppUserId,
