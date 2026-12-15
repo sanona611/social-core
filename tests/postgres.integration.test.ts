@@ -466,25 +466,33 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         correlationId: `corr-${suffix}-${index}`, occurredAt: new Date(now.getTime() + index),
         metadata: { index },
       });
+      const before = await pool.query(
+        "SELECT sequence,last_hash FROM social_audit_chain_heads WHERE app_id=$1", [appA],
+      );
+      const previousSequence = Number(before.rows[0]?.sequence ?? 0);
+      const previousHash = before.rows[0]?.last_hash ?? "0".repeat(64);
       await Promise.all(Array.from({ length: 12 }, (_, i) => persistence.appendAtomically(makeEvent(i))));
       const result = await pool.query(
-        "SELECT sequence,previous_hash,event_hash FROM social_audit_events WHERE app_id=$1 ORDER BY sequence",
-        [appA],
+        "SELECT sequence,previous_hash,event_hash FROM social_audit_events WHERE app_id=$1 AND sequence > $2 ORDER BY sequence",
+        [appA, previousSequence],
       );
       assert.equal(result.rows.length, 12);
-      assert.deepEqual(result.rows.map((row) => Number(row.sequence)), Array.from({length:12},(_,i)=>i+1));
-      assert.equal(result.rows[0].previous_hash, "0".repeat(64));
+      assert.deepEqual(
+        result.rows.map((row) => Number(row.sequence)),
+        Array.from({length:12},(_,i)=>previousSequence+i+1),
+      );
+      assert.equal(result.rows[0].previous_hash, previousHash);
       for (let i = 1; i < result.rows.length; i++) {
         assert.equal(result.rows[i].previous_hash, result.rows[i - 1].event_hash);
       }
       await assert.rejects(pool.query(
         "UPDATE social_audit_events SET action='tampered' WHERE app_id=$1", [appA],
       ));
-      const head = await pool.query(
+      const chainHead = await pool.query(
         "SELECT sequence,last_hash FROM social_audit_chain_heads WHERE app_id=$1", [appA],
       );
-      assert.equal(Number(head.rows[0].sequence), 12);
-      assert.equal(head.rows[0].last_hash, result.rows[11].event_hash);
+      assert.equal(Number(chainHead.rows[0].sequence), previousSequence + 12);
+      assert.equal(chainHead.rows[0].last_hash, result.rows[11].event_hash);
     });
 
     await t.test("identity linking is atomic under concurrent attempts", async () => {
