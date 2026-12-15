@@ -369,6 +369,28 @@ return reply.send(result.value);
 The helper catches operation exceptions only to map them into the safe API envelope. It does not serialize error instances, stacks, or original messages. The host remains responsible for input validation, rate limiting, HTTP serialization, and resource-level authorization.
 
 
+### Integrated per-user API rate limiting
+
+Pass an optional `rateLimit` policy to `runtime.executeApiRequest()` to enforce the PostgreSQL-backed token bucket after bearer authentication and permission checks, but before the protected operation runs. The subject is derived internally from the verified `principal.appUserId`; callers cannot override it. A denied request returns `status: "rate_limited"` with `retryAfterSeconds`, `limit`, `remaining`, and `resetAt`, allowing the HTTP adapter to return 429 and set `Retry-After`. Requests without this option retain the previous behavior. Keep policy values identical across all instances for a given app and policy key.
+
+```ts
+const result = await social.executeApiRequest({
+  appId: routedAppId,
+  authorizationHeader: request.headers.authorization,
+  permission: "messages.send",
+  rateLimit: { policy: { key: "messages.send", capacity: 20, refillPerSecond: 1 } },
+}, ({ principal }) => social.messaging.sendMessage({
+  appId: principal.appId,
+  senderId: principal.appUserId,
+  // validated message fields
+}));
+
+if (result.status === "rate_limited") {
+  reply.header("Retry-After", String(result.retryAfterSeconds));
+  return reply.code(429).send({ error: "rate_limited" });
+}
+```
+
 The PostgreSQL runtime also exposes this integration as `runtime.executeApiRequest(input, operation)`. It uses the runtime's built-in `apiErrors` registry, which remains available as `runtime.apiErrors` for explicitly registering host-specific error classes. This is the recommended single entry point when using the standard SocialCore runtime; the standalone helper remains available for custom composition.
 
 

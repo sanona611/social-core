@@ -21,6 +21,7 @@ import { ModerationService } from "../moderation/moderation.service.js";
 import { PresenceService } from "../presence/presence.service.js";
 import { PostgresPersistence, PostgresPresencePersistence, PostgresAppCapabilitiesPersistence, PostgresRateLimitPersistence } from "../postgres/index.js";
 import { RateLimitService } from "../rate-limit/rate-limit.service.js";
+import type { TokenBucketPolicy } from "../rate-limit/rate-limit.types.js";
 import type { SessionManagerOptions } from "../authentication/session.types.js";
 import { AuthenticationService } from "../authentication/authentication.service.js";
 import { CredentialVerificationService } from "../authentication/credential-verification.service.js";
@@ -144,10 +145,14 @@ export class SocialCoreRuntime {
    * to the runtime's stable, redacted API error envelope.
    */
   executeApiRequest<T>(
-    input: RequestAuthenticationInput & { readonly permission: string },
+    input: RequestAuthenticationInput & { readonly permission: string; readonly rateLimit?: { readonly policy: TokenBucketPolicy; readonly cost?: number } },
     operation: (context: SocialCoreRequestContext) => Promise<T> | T,
   ): Promise<SocialCoreApiExecution<T>> {
-    return executeSocialCoreApiRequest(this.requestGuard, input, operation, this.apiErrors);
+    const { rateLimit, ...request } = input;
+    return executeSocialCoreApiRequest(
+      this.requestGuard, request, operation, this.apiErrors,
+      rateLimit ? { service: this.rateLimits, ...rateLimit } : undefined,
+    );
   }
 
   /** Issue a one-time OIDC nonce. Persist it before redirecting the user to the identity provider. */
