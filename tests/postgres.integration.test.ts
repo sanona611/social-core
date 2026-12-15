@@ -208,7 +208,7 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       const bob = `friend-b-${suffix}` as AppUserId;
       const carol = `friend-c-${suffix}` as AppUserId;
       const dave = `friend-d-${suffix}` as AppUserId;
-      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($4,$3),($4,$5)",[appA,alice,bob,appB,carol,dave]);
+      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($4,$5),($4,$6)",[appA,alice,bob,appB,carol,dave]);
       const request = await persistence.sendFriendRequest({appId:appA,requesterId:alice,addresseeId:bob,now});
       assert.equal(request.status,"pending");
       await assert.rejects(persistence.respondToFriendRequest({appId:appA,requestId:request.requestId,actorId:alice,accept:true,now}));
