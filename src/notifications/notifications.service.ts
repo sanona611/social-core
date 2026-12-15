@@ -1,0 +1,71 @@
+
+import { randomUUID } from "node:crypto";
+import type { AppId, AppUserId } from "../identity/identity.types.js";
+import type { NotificationPage, NotificationPort, NotificationPreference, ConversationReadState } from "./notifications.types.js";
+import { InvalidNotificationInputError } from "./notifications.types.js";
+
+export interface NotificationsServiceOptions {
+  readonly now?: () => Date;
+  readonly maxPageSize?: number;
+}
+
+export class NotificationsService {
+  private readonly now: () => Date;
+  private readonly maxPageSize: number;
+
+  constructor(private readonly port: NotificationPort, options: NotificationsServiceOptions = {}) {
+    this.now = options.now ?? (() => new Date());
+    this.maxPageSize = options.maxPageSize ?? 100;
+  }
+
+  list(input: { appId: AppId; userId: AppUserId; before?: string | null; limit?: number }): Promise<NotificationPage> {
+    this.validateIdentity(input.appId, input.userId);
+    const limit = input.limit ?? 50;
+    if (!Number.isInteger(limit) || limit < 1 || limit > this.maxPageSize) throw new InvalidNotificationInputError("Invalid notification page size.");
+    const before = input.before ?? null;
+    if (before !== null && (!/^\d+$/.test(before) || BigInt(before) < 1n)) throw new InvalidNotificationInputError("Invalid notification cursor.");
+    return this.port.listNotifications({ appId: input.appId, userId: input.userId, before, limit });
+  }
+
+  unreadCount(input: { appId: AppId; userId: AppUserId }): Promise<number> {
+    this.validateIdentity(input.appId, input.userId);
+    return this.port.unreadNotificationCount(input);
+  }
+
+  markRead(input: { appId: AppId; userId: AppUserId; notificationId: string }): Promise<boolean> {
+    this.validateIdentity(input.appId, input.userId);
+    if (!input.notificationId?.trim()) throw new InvalidNotificationInputError("notificationId is required.");
+    return this.port.markNotificationRead({ ...input, now: this.now() });
+  }
+
+  setPreference(input: { appId: AppId; userId: AppUserId; notificationType: string; enabled: boolean }): Promise<NotificationPreference> {
+    this.validateIdentity(input.appId, input.userId);
+    if (!/^[a-z][a-z0-9_.-]{1,63}$/.test(input.notificationType) || typeof input.enabled !== "boolean") {
+      throw new InvalidNotificationInputError("Invalid notification preference.");
+    }
+    return this.port.setNotificationPreference({ ...input, now: this.now() });
+  }
+
+  listPreferences(input: { appId: AppId; userId: AppUserId }): Promise<readonly NotificationPreference[]> {
+    this.validateIdentity(input.appId, input.userId);
+    return this.port.listNotificationPreferences(input);
+  }
+
+  markConversationRead(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<string> {
+    this.validateIdentity(input.appId, input.userId);
+    if (!input.conversationId?.trim()) throw new InvalidNotificationInputError("conversationId is required.");
+    return this.port.markConversationRead(input);
+  }
+
+  conversationReadState(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<readonly ConversationReadState[]> {
+    this.validateIdentity(input.appId, input.userId);
+    if (!input.conversationId?.trim()) throw new InvalidNotificationInputError("conversationId is required.");
+    return this.port.getConversationReadState(input);
+  }
+
+  private validateIdentity(appId: AppId, userId: AppUserId): void {
+    if (!appId || !userId) throw new InvalidNotificationInputError("appId and userId are required.");
+  }
+}
+
+export function createNotificationEventId(): string { return randomUUID(); }
