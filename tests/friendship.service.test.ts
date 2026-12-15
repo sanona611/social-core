@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { FriendshipService, InvalidFriendshipInputError } from "../src/friendship/index.js";
+import type { AppId, AppUserId } from "../src/identity/identity.types.js";
+import type { FriendshipPort, FriendshipRecord } from "../src/friendship/index.js";
+
+const appId="app-a" as AppId, alice="alice" as AppUserId, bob="bob" as AppUserId;
+function fixture() {
+  const rows=new Map<string,FriendshipRecord>();
+  const blocks=new Set<string>();
+  const key=(a:AppId,x:AppUserId,y:AppUserId)=>[a,x,y].sort().join(":");
+  const port:FriendshipPort={
+    async sendFriendRequest(i) {
+      const k=key(i.appId,i.requesterId,i.addresseeId), old=rows.get(k);
+      if(blocks.has(i.appId+":"+i.requesterId+":"+i.addresseeId)||blocks.has(i.appId+":"+i.addresseeId+":"+i.requesterId)) throw Error("blocked");
+      if(old?.status==="pending"||old?.status==="accepted") throw Error("conflict");
+      const r={requestId:"req-1",appId:i.appId,requesterId:i.requesterId,addresseeId:i.addresseeId,status:"pending" as const,createdAt:i.now,updatedAt:i.now}; rows.set(k,r); return r;
+    },
+    async respondToFriendRequest(i) { const r=[...rows.values()].find(x=>x.requestId===i.requestId)!; const n={...r,status:i.accept?"accepted" as const:"rejected" as const,updatedAt:i.now}; rows.set(key(r.appId,r.requesterId,r.addresseeId),n); return n; },
+    async cancelFriendRequest(){return true;}, async removeFriendship(){return true;},
+    async blockUser(i){blocks.add(i.appId+":"+i.blockerId+":"+i.blockedId);},
+    async unblockUser(i){return blocks.delete(i.appId+":"+i.blockerId+":"+i.blockedId);},
+    async listFriends(){return [bob];}, async listFriendRequests(){return [...rows.values()];},
+    async isBlocked(i){return blocks.has(i.appId+":"+i.blockerId+":"+i.blockedId);}
+  };
+  return new FriendshipService(port,{now:()=>new Date("2026-01-01T00:00:00Z")});
+}
+test("friend request lifecycle can be accepted",async()=>{
+ const s=fixture(); const request=await s.sendRequest({appId,requesterId:alice,addresseeId:bob});
+ assert.equal(request.status,"pending");
+ assert.equal((await s.acceptRequest({appId,requestId:request.requestId,actorId:bob})).status,"accepted");
+});
+test("blocking and unblocking are directional",async()=>{
+ const s=fixture(); await s.block({appId,blockerId:alice,blockedId:bob});
+ assert.equal(await s.isBlocked({appId,blockerId:alice,blockedId:bob}),true);
+ assert.equal(await s.isBlocked({appId,blockerId:bob,blockedId:alice}),false);
+ assert.equal(await s.unblock({appId,blockerId:alice,blockedId:bob}),true);
+});
+test("self requests and invalid pagination are rejected",async()=>{
+ const s=fixture();
+ await assert.rejects(s.sendRequest({appId,requesterId:alice,addresseeId:alice}),InvalidFriendshipInputError);
+ await assert.rejects(s.listFriends({appId,userId:alice,limit:101}),InvalidFriendshipInputError);
+});

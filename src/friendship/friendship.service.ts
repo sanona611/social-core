@@ -1,0 +1,66 @@
+import type { AppId, AppUserId } from "../identity/identity.types.js";
+import type { FriendshipPort, FriendshipRecord } from "./friendship.types.js";
+import { InvalidFriendshipInputError } from "./friendship.types.js";
+
+export interface FriendshipServiceOptions { readonly now?: () => Date; readonly maxPageSize?: number; }
+
+export class FriendshipService {
+  private readonly now: () => Date;
+  private readonly maxPageSize: number;
+  constructor(private readonly port: FriendshipPort, options: FriendshipServiceOptions = {}) {
+    this.now = options.now ?? (() => new Date());
+    this.maxPageSize = options.maxPageSize ?? 100;
+  }
+
+  async sendRequest(input: { appId: AppId; requesterId: AppUserId; addresseeId: AppUserId }): Promise<FriendshipRecord> {
+    this.validatePair(input.appId,input.requesterId,input.addresseeId);
+    return this.port.sendFriendRequest({...input,now:this.now()});
+  }
+  async acceptRequest(input: { appId: AppId; requestId: string; actorId: AppUserId }): Promise<FriendshipRecord> {
+    this.validateRequest(input.appId,input.requestId,input.actorId);
+    return this.port.respondToFriendRequest({...input,accept:true,now:this.now()});
+  }
+  async rejectRequest(input: { appId: AppId; requestId: string; actorId: AppUserId }): Promise<FriendshipRecord> {
+    this.validateRequest(input.appId,input.requestId,input.actorId);
+    return this.port.respondToFriendRequest({...input,accept:false,now:this.now()});
+  }
+  async cancelRequest(input: { appId: AppId; requestId: string; actorId: AppUserId }): Promise<boolean> {
+    this.validateRequest(input.appId,input.requestId,input.actorId);
+    return this.port.cancelFriendRequest({...input,now:this.now()});
+  }
+  async removeFriend(input: { appId: AppId; userId: AppUserId; friendId: AppUserId }): Promise<boolean> {
+    this.validatePair(input.appId,input.userId,input.friendId);
+    return this.port.removeFriendship({...input,now:this.now()});
+  }
+  async block(input: { appId: AppId; blockerId: AppUserId; blockedId: AppUserId }): Promise<void> {
+    this.validatePair(input.appId,input.blockerId,input.blockedId);
+    return this.port.blockUser({...input,now:this.now()});
+  }
+  async unblock(input: { appId: AppId; blockerId: AppUserId; blockedId: AppUserId }): Promise<boolean> {
+    this.validatePair(input.appId,input.blockerId,input.blockedId);
+    return this.port.unblockUser(input);
+  }
+  async listFriends(input: { appId: AppId; userId: AppUserId; limit?: number; offset?: number }): Promise<readonly AppUserId[]> {
+    this.validatePage(input.appId,input.userId,input.limit,input.offset);
+    return this.port.listFriends({...input,limit:input.limit ?? 50,offset:input.offset ?? 0});
+  }
+  async listRequests(input: { appId: AppId; userId: AppUserId; direction: "incoming" | "outgoing"; limit?: number; offset?: number }): Promise<readonly FriendshipRecord[]> {
+    this.validatePage(input.appId,input.userId,input.limit,input.offset);
+    if (input.direction !== "incoming" && input.direction !== "outgoing") throw new InvalidFriendshipInputError("Invalid request direction.");
+    return this.port.listFriendRequests({...input,limit:input.limit ?? 50,offset:input.offset ?? 0});
+  }
+  async isBlocked(input: { appId: AppId; blockerId: AppUserId; blockedId: AppUserId }): Promise<boolean> {
+    this.validatePair(input.appId,input.blockerId,input.blockedId);
+    return this.port.isBlocked(input);
+  }
+  private validatePair(appId: AppId, first: AppUserId, second: AppUserId): void {
+    if (!appId || !first || !second || first === second) throw new InvalidFriendshipInputError("A valid app and two distinct account IDs are required.");
+  }
+  private validateRequest(appId: AppId, requestId: string, actorId: AppUserId): void {
+    if (!appId || typeof requestId !== "string" || !requestId.trim() || !actorId) throw new InvalidFriendshipInputError("appId, requestId, and actorId are required.");
+  }
+  private validatePage(appId: AppId, userId: AppUserId, limit?: number, offset?: number): void {
+    if (!appId || !userId || (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > this.maxPageSize)) ||
+        (offset !== undefined && (!Number.isInteger(offset) || offset < 0))) throw new InvalidFriendshipInputError("Invalid pagination input.");
+  }
+}

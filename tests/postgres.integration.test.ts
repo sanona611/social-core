@@ -202,6 +202,27 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal(updated.createdAt.getTime(),first.createdAt.getTime());
     });
 
+
+    await t.test("friend requests, blocking, and app isolation are enforced", async () => {
+      const alice = `friend-a-${suffix}` as AppUserId;
+      const bob = `friend-b-${suffix}` as AppUserId;
+      const carol = `friend-c-${suffix}` as AppUserId;
+      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($4,$3)",[appA,alice,bob,appB,carol]);
+      const request = await persistence.sendFriendRequest({appId:appA,requesterId:alice,addresseeId:bob,now});
+      assert.equal(request.status,"pending");
+      await assert.rejects(persistence.respondToFriendRequest({appId:appA,requestId:request.requestId,actorId:alice,accept:true,now}));
+      const accepted = await persistence.respondToFriendRequest({appId:appA,requestId:request.requestId,actorId:bob,accept:true,now});
+      assert.equal(accepted.status,"accepted");
+      assert.deepEqual(await persistence.listFriends({appId:appA,userId:alice,limit:10,offset:0}),[bob]);
+      assert.equal(await persistence.removeFriendship({appId:appA,userId:alice,friendId:bob,now}),true);
+      await persistence.blockUser({appId:appA,blockerId:alice,blockedId:bob,now});
+      await assert.rejects(persistence.sendFriendRequest({appId:appA,requesterId:bob,addresseeId:alice,now}));
+      assert.equal(await persistence.isBlocked({appId:appA,blockerId:alice,blockedId:bob}),true);
+      assert.equal(await persistence.unblockUser({appId:appA,blockerId:alice,blockedId:bob}),true);
+      const appBRequest = await persistence.sendFriendRequest({appId:appB,requesterId:carol,addresseeId:alice,now}).catch(()=>null);
+      assert.equal(appBRequest,null);
+    });
+
     await t.test("authorization changes and hash-chain audit records commit atomically", async () => {
       const appUserId = `it-authz-user-${suffix}` as AppUserId;
       await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)", [appB, appUserId]);

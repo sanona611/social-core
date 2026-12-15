@@ -15,6 +15,9 @@ import type { ExternalIdentityRepository } from "../external-identity/index.js";
 import type { ExternalIdentityRecord, IdentityId, IdentityProvider } from "../identity/identity.types.js";
 import type { AppProfile, ProfileRepository } from "../profile/profile.types.js";
 import { ProfileUsernameConflictError } from "../profile/profile.types.js";
+import type { FriendshipPort, FriendshipRecord, FriendshipStatus } from "../friendship/friendship.types.js";
+import { FriendshipConflictError, FriendshipNotFoundError, FriendshipPermissionError } from "../friendship/friendship.types.js";
+
 
 interface AppRow extends QueryResultRow {
   app_id: string; slug: string; display_name: string; status: "active" | "suspended";
@@ -25,6 +28,10 @@ interface RefreshTokenRow extends QueryResultRow {
   id: string; session_id: string; family_id: string; expires_at: Date;
   consumed_at: Date | null; revoked_at: Date | null; app_id: string; app_user_id: string;
   session_revoked_at: Date | null;
+}
+interface FriendshipRow extends QueryResultRow {
+  app_id: string; requester_id: string; addressee_id: string; status: FriendshipStatus;
+  created_at: Date; updated_at: Date;
 }
 interface ProfileRow extends QueryResultRow {
   app_id: string; app_user_id: string; username: string | null; display_name: string;
@@ -38,6 +45,11 @@ interface ConsentRow extends QueryResultRow {
 function mapApp(row: AppRow): AppRegistration {
   return { appId: row.app_id as AppId, slug: row.slug, displayName: row.display_name,
     status: row.status, createdAt: row.created_at, updatedAt: row.updated_at };
+}
+function mapFriendship(row: FriendshipRow): FriendshipRecord {
+  return { appId: row.app_id as AppId, requesterId: row.requester_id as AppUserId,
+    addresseeId: row.addressee_id as AppUserId, status: row.status,
+    createdAt: row.created_at, updatedAt: row.updated_at };
 }
 function mapProfile(row: ProfileRow): AppProfile {
   return {
@@ -84,7 +96,7 @@ function translateUnique(error: unknown): never {
  * PostgreSQL adapter for the initial SocialCore persistence ports.
  * Run migrations before constructing services that use this adapter.
  */
-export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository, AuthorizationPort, ProfileRepository {
+export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository, AuthorizationPort, ProfileRepository, FriendshipPort {
   constructor(private readonly pool: Pool) {}
 
   async findById(appId: AppId): Promise<AppRegistration | null> {
@@ -450,6 +462,146 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     const r=await this.pool.query(`DELETE FROM social_external_identities WHERE identity_id=$1 AND app_id=$2 AND app_user_id=$3`,[input.identityId,input.appId,input.appUserId]); return r.rowCount===1;
   }
 
+
+
+  private async lockFriendshipPair(client: PoolClient, appId: AppId, first: AppUserId, second: AppUserId): Promise<void> {
+    const pair = [first, second].sort();
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`${appId}:${pair[0]}:${pair[1]}`]);
+  }
+
+  async sendFriendRequest(input: { appId: AppId; requesterId: AppUserId; addresseeId: AppUserId; now: Date }): Promise<FriendshipRecord> {
+    if (input.requesterId === input.addresseeId) throw new FriendshipConflictError("You cannot send a friend request to yourself.");
+    return inTransaction(this.pool, async (client) => {
+      await this.lockFriendshipPair(client,input.appId,input.requesterId,input.addresseeId);
+      const accounts = await client.query(
+        "SELECT app_user_id FROM social_app_accounts WHERE app_id=$1 AND app_user_id=ANY($2::varchar[]) ORDER BY app_user_id FOR UPDATE",
+        [input.appId,[input.requesterId,input.addresseeId]],
+      );
+      if (accounts.rowCount !== 2) throw new FriendshipNotFoundError("One or both accounts do not exist in this application.");
+      const blocked = await client.query(
+        "SELECT 1 FROM social_user_blocks WHERE app_id=$1 AND ((blocker_id=$2 AND blocked_id=$3) OR (blocker_id=$3 AND blocked_id=$2))",
+        [input.appId,input.requesterId,input.addresseeId],
+      );
+      if (blocked.rowCount) throw new FriendshipPermissionError("A friendship request cannot be sent because one account has blocked the other.");
+      const current = await client.query<FriendshipRow>(
+        "SELECT * FROM social_friendships WHERE app_id=$1 AND ((requester_id=$2 AND addressee_id=$3) OR (requester_id=$3 AND addressee_id=$2)) FOR UPDATE",
+        [input.appId,input.requesterId,input.addresseeId],
+      );
+      if (current.rows[0]?.status === "pending") throw new FriendshipConflictError("A friend request is already pending.");
+      if (current.rows[0]?.status === "accepted") throw new FriendshipConflictError("These accounts are already friends.");
+      const result = await client.query<FriendshipRow>(
+        `INSERT INTO social_friendships(app_id,requester_id,addressee_id,status,created_at,updated_at)
+         VALUES($1,$2,$3,'pending',$4,$4)
+         ON CONFLICT (app_id,least_user_id,greatest_user_id) DO UPDATE SET
+           requester_id=EXCLUDED.requester_id,addressee_id=EXCLUDED.addressee_id,
+           status='pending',created_at=EXCLUDED.created_at,updated_at=EXCLUDED.updated_at
+         RETURNING *`,
+        [input.appId,input.requesterId,input.addresseeId,input.now],
+      );
+      return mapFriendship(result.rows[0]);
+    });
+  }
+
+  async respondToFriendRequest(input: { appId: AppId; requestId: string; actorId: AppUserId; accept: boolean; now: Date }): Promise<FriendshipRecord> {
+    return inTransaction(this.pool, async (client) => {
+      const row = await client.query<FriendshipRow>(
+        "SELECT * FROM social_friendships WHERE request_id=$1 AND app_id=$2 FOR UPDATE",
+        [input.requestId,input.appId],
+      );
+      if (!row.rows[0]) throw new FriendshipNotFoundError("Friend request was not found.");
+      if (row.rows[0].addressee_id !== input.actorId) throw new FriendshipPermissionError("Only the recipient can respond to this request.");
+      if (row.rows[0].status !== "pending") throw new FriendshipConflictError("This request is no longer pending.");
+      const result = await client.query<FriendshipRow>(
+        "UPDATE social_friendships SET status=$3,updated_at=$4 WHERE request_id=$1 AND app_id=$2 RETURNING *",
+        [input.requestId,input.appId,input.accept ? "accepted" : "rejected",input.now],
+      );
+      return mapFriendship(result.rows[0]);
+    });
+  }
+
+  async cancelFriendRequest(input: { appId: AppId; requestId: string; actorId: AppUserId; now: Date }): Promise<boolean> {
+    return inTransaction(this.pool, async (client) => {
+      const result = await client.query(
+        "UPDATE social_friendships SET status='cancelled',updated_at=$4 WHERE request_id=$1 AND app_id=$2 AND requester_id=$3 AND status='pending'",
+        [input.requestId,input.appId,input.actorId,input.now],
+      );
+      if (result.rowCount === 0) {
+        const exists = await client.query("SELECT 1 FROM social_friendships WHERE request_id=$1 AND app_id=$2",[input.requestId,input.appId]);
+        if (!exists.rowCount) throw new FriendshipNotFoundError("Friend request was not found.");
+        throw new FriendshipPermissionError("Only the requester can cancel a pending request.");
+      }
+      return true;
+    });
+  }
+
+  async removeFriendship(input: { appId: AppId; userId: AppUserId; friendId: AppUserId; now: Date }): Promise<boolean> {
+    if (input.userId === input.friendId) throw new FriendshipConflictError("Invalid friendship pair.");
+    return inTransaction(this.pool, async (client) => {
+      await this.lockFriendshipPair(client,input.appId,input.userId,input.friendId);
+      const result = await client.query(
+        "UPDATE social_friendships SET status='removed',updated_at=$4 WHERE app_id=$1 AND status='accepted' AND ((requester_id=$2 AND addressee_id=$3) OR (requester_id=$3 AND addressee_id=$2))",
+        [input.appId,input.userId,input.friendId,input.now],
+      );
+      return result.rowCount === 1;
+    });
+  }
+
+  async blockUser(input: { appId: AppId; blockerId: AppUserId; blockedId: AppUserId; now: Date }): Promise<void> {
+    if (input.blockerId === input.blockedId) throw new FriendshipConflictError("You cannot block yourself.");
+    await inTransaction(this.pool, async (client) => {
+      await this.lockFriendshipPair(client,input.appId,input.blockerId,input.blockedId);
+      const accounts = await client.query(
+        "SELECT app_user_id FROM social_app_accounts WHERE app_id=$1 AND app_user_id=ANY($2::varchar[]) ORDER BY app_user_id FOR UPDATE",
+        [input.appId,[input.blockerId,input.blockedId]],
+      );
+      if (accounts.rowCount !== 2) throw new FriendshipNotFoundError("One or both accounts do not exist in this application.");
+      await client.query(
+        "INSERT INTO social_user_blocks(app_id,blocker_id,blocked_id,created_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+        [input.appId,input.blockerId,input.blockedId,input.now],
+      );
+      await client.query(
+        "UPDATE social_friendships SET status='removed',updated_at=$4 WHERE app_id=$1 AND status IN ('pending','accepted') AND ((requester_id=$2 AND addressee_id=$3) OR (requester_id=$3 AND addressee_id=$2))",
+        [input.appId,input.blockerId,input.blockedId,input.now],
+      );
+    });
+  }
+
+  async unblockUser(input: { appId: AppId; blockerId: AppUserId; blockedId: AppUserId }): Promise<boolean> {
+    const result = await this.pool.query(
+      "DELETE FROM social_user_blocks WHERE app_id=$1 AND blocker_id=$2 AND blocked_id=$3",
+      [input.appId,input.blockerId,input.blockedId],
+    );
+    return result.rowCount === 1;
+  }
+
+  async listFriends(input: { appId: AppId; userId: AppUserId; limit: number; offset: number }): Promise<readonly AppUserId[]> {
+    const result = await this.pool.query(
+      `SELECT CASE WHEN requester_id=$2 THEN addressee_id ELSE requester_id END AS friend_id
+       FROM social_friendships WHERE app_id=$1 AND status='accepted'
+       AND (requester_id=$2 OR addressee_id=$2)
+       ORDER BY updated_at DESC LIMIT $3 OFFSET $4`,
+      [input.appId,input.userId,input.limit,input.offset],
+    );
+    return result.rows.map(row => row.friend_id as AppUserId);
+  }
+
+  async listFriendRequests(input: { appId: AppId; userId: AppUserId; direction: "incoming" | "outgoing"; limit: number; offset: number }): Promise<readonly FriendshipRecord[]> {
+    const column = input.direction === "incoming" ? "addressee_id" : "requester_id";
+    const result = await this.pool.query<FriendshipRow>(
+      `SELECT * FROM social_friendships WHERE app_id=$1 AND status='pending' AND ${column}=$2
+       ORDER BY created_at DESC LIMIT $3 OFFSET $4`,
+      [input.appId,input.userId,input.limit,input.offset],
+    );
+    return result.rows.map(mapFriendship);
+  }
+
+  async isBlocked(input: { appId: AppId; blockerId: AppUserId; blockedId: AppUserId }): Promise<boolean> {
+    const result = await this.pool.query(
+      "SELECT 1 FROM social_user_blocks WHERE app_id=$1 AND blocker_id=$2 AND blocked_id=$3",
+      [input.appId,input.blockerId,input.blockedId],
+    );
+    return result.rowCount === 1;
+  }
 
   async findByAccount(input: { readonly appId: AppId; readonly appUserId: AppUserId }): Promise<AppProfile | null> {
     const result = await this.pool.query<ProfileRow>(

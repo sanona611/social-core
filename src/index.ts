@@ -22,3 +22,6 @@ export type {
 } from "./authentication/index.js";
 export { ProfileService, InvalidProfileInputError, ProfileUsernameConflictError } from "./profile/index.js";
 export type { AppProfile, ProfileRepository, SaveProfileInput } from "./profile/index.js";
+
+export { FriendshipService, FriendshipConflictError, FriendshipNotFoundError, FriendshipPermissionError, InvalidFriendshipInputError } from "./friendship/index.js";
+export type { FriendshipPort, FriendshipRecord, FriendshipStatus, FriendshipServiceOptions } from "./friendship/index.js";
