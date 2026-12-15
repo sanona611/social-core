@@ -1,0 +1,125 @@
+import { randomUUID } from "node:crypto";
+import { Pool, type PoolConfig } from "pg";
+import type { Pool as PgPool } from "pg";
+import type { AppUserId, GlobalUserId, IdentityId } from "../identity/identity.types.js";
+import type { AccountProofVerifier } from "../identity-linking/identity-linking.types.js";
+import { AppRegistryService } from "../app-registry/app-registry.service.js";
+import { AppCapabilitiesService } from "../app-capabilities/app-capabilities.service.js";
+import { AuditService } from "../audit/audit.service.js";
+import { AuditChainVerificationService } from "../audit/audit-verification.service.js";
+import { SessionManagerService } from "../authentication/session-manager.service.js";
+import { AccessTokenAuthenticator } from "../authentication/access-token-authenticator.service.js";
+import { ExternalIdentityRegistryService } from "../external-identity/index.js";
+import { IdentityLinkingService } from "../identity-linking/identity-linking.service.js";
+import { ConsentEngineService } from "../consent/consent-engine.service.js";
+import { AuthorizationService } from "../authorization/authorization.service.js";
+import { ProfileService } from "../profile/profile.service.js";
+import { FriendshipService } from "../friendship/friendship.service.js";
+import { MessagingService } from "../messaging/messaging.service.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
+import { ModerationService } from "../moderation/moderation.service.js";
+import { PresenceService } from "../presence/presence.service.js";
+import { PostgresPersistence, PostgresPresencePersistence, PostgresAppCapabilitiesPersistence } from "../postgres/index.js";
+import type { SessionManagerOptions } from "../authentication/session.types.js";
+
+export interface SocialCoreOptions {
+  /** A shared pg Pool. The runtime does not close it unless ownsPool is true. */
+  readonly pool: PgPool;
+  readonly ownsPool?: boolean;
+  readonly now?: () => Date;
+  readonly session?: SessionManagerOptions;
+  /** Linking is unavailable unless the host supplies an atomic, single-use proof verifier. */
+  readonly accountProofVerifier?: AccountProofVerifier;
+}
+
+export interface SocialCoreConnectionOptions {
+  readonly connectionString: string;
+  readonly pool?: Omit<PoolConfig, "connectionString">;
+  readonly now?: () => Date;
+  readonly session?: SessionManagerOptions;
+  readonly accountProofVerifier?: AccountProofVerifier;
+}
+
+/** Fully wired PostgreSQL-backed service graph. Construct through createSocialCore(). */
+export class SocialCoreRuntime {
+  readonly persistence: PostgresPersistence;
+  readonly presencePersistence: PostgresPresencePersistence;
+  readonly appRegistry: AppRegistryService;
+  readonly capabilities: AppCapabilitiesService;
+  readonly externalIdentities: ExternalIdentityRegistryService;
+  readonly sessions: SessionManagerService;
+  readonly accessTokens: AccessTokenAuthenticator;
+  readonly authorization: AuthorizationService;
+  readonly profiles: ProfileService;
+  readonly friendships: FriendshipService;
+  readonly messaging: MessagingService;
+  readonly notifications: NotificationsService;
+  readonly moderation: ModerationService;
+  readonly presence: PresenceService;
+  readonly audit: AuditService;
+  readonly auditVerification: AuditChainVerificationService;
+  readonly consent: ConsentEngineService;
+  readonly identityLinking: IdentityLinkingService | null;
+
+  private closed = false;
+
+  constructor(private readonly options: SocialCoreOptions) {
+    if (!options?.pool || typeof options.pool.query !== "function" || typeof options.pool.end !== "function") {
+      throw new TypeError("SocialCore requires a valid pg Pool.");
+    }
+    const now = options.now ?? (() => new Date());
+    const pool = options.pool;
+    this.persistence = new PostgresPersistence(pool);
+    this.presencePersistence = new PostgresPresencePersistence(pool);
+    this.appRegistry = new AppRegistryService(this.persistence, now);
+    this.capabilities = new AppCapabilitiesService(new PostgresAppCapabilitiesPersistence(pool), now);
+    this.externalIdentities = new ExternalIdentityRegistryService(this.persistence, {
+      generate: () => randomUUID() as IdentityId,
+    });
+    this.sessions = new SessionManagerService(this.persistence, options.session);
+    this.accessTokens = new AccessTokenAuthenticator(this.persistence, { now }, this.capabilities, this.appRegistry);
+    this.authorization = new AuthorizationService(this.persistence, { now });
+    this.profiles = new ProfileService(this.persistence, { now, capabilities: this.capabilities });
+    this.friendships = new FriendshipService(this.persistence, { now, capabilities: this.capabilities });
+    this.messaging = new MessagingService(this.persistence, { now, capabilities: this.capabilities });
+    this.notifications = new NotificationsService(this.persistence, { now, capabilities: this.capabilities });
+    this.moderation = new ModerationService(this.persistence, this.authorization, { now, capabilities: this.capabilities });
+    this.presence = new PresenceService(this.presencePersistence, { now, capabilities: this.capabilities });
+    this.audit = new AuditService(this.persistence, { generate: randomUUID }, now);
+    this.auditVerification = new AuditChainVerificationService(this.persistence);
+    this.consent = new ConsentEngineService(this.persistence, { generate: randomUUID }, now, this.capabilities);
+    this.identityLinking = options.accountProofVerifier
+      ? new IdentityLinkingService(options.accountProofVerifier, this.persistence,
+          { generate: () => randomUUID() as GlobalUserId }, now, this.capabilities)
+      : null;
+  }
+
+  /** Closes only a pool explicitly transferred to runtime ownership; safe to call repeatedly. */
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    if (this.options.ownsPool) await this.options.pool.end();
+  }
+}
+
+/** Build a runtime around a caller-managed pool. */
+export function createSocialCore(options: SocialCoreOptions): SocialCoreRuntime {
+  return new SocialCoreRuntime(options);
+}
+
+/** Build a runtime and transfer ownership of the internally-created pool to it. */
+export function createSocialCoreFromConnectionString(options: SocialCoreConnectionOptions): SocialCoreRuntime {
+  if (typeof options?.connectionString !== "string" || !options.connectionString.trim()) {
+    throw new TypeError("A PostgreSQL connectionString is required.");
+  }
+  const pool = new Pool({ ...options.pool, connectionString: options.connectionString });
+  try {
+    return new SocialCoreRuntime({
+      pool, ownsPool: true, now: options.now, session: options.session,
+      accountProofVerifier: options.accountProofVerifier,
+    });
+  } catch (error) {
+    void pool.end();
+    throw error;
+  }
+}
