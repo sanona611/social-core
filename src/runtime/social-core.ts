@@ -95,16 +95,16 @@ export class SocialCoreRuntime {
 
   private closed = false;
   private closePromise: Promise<void> | null = null;
-  private activeApiRequests = 0;
+  private activeOperations = 0;
   private drainWaiters: Array<() => void> = [];
 
-  private enterApiRequest(): boolean {
+  private enterOperation(): boolean {
     if (this.closed) return false;
-    this.activeApiRequests += 1;
+    this.activeOperations += 1;
     return true;
   }
 
-  private leaveApiRequest(): void {
+  private leaveOperation(): void {
     this.activeApiRequests -= 1;
     if (this.activeApiRequests === 0) {
       const waiters = this.drainWaiters;
@@ -128,8 +128,12 @@ export class SocialCoreRuntime {
     this.presencePersistence = new PostgresPresencePersistence(pool);
     this.rateLimitPersistence = new PostgresRateLimitPersistence(pool);
     this.rateLimits = new RateLimitService(this.rateLimitPersistence, now);
-    this.maintenance = new SocialCoreMaintenance(this.presencePersistence, this.rateLimitPersistence, now);
-    this.health = new SocialCoreHealth(pool, now, () => this.closed);
+    const trackOperation = <T>(operation: () => Promise<T>): Promise<T> | null => {
+      if (!this.enterOperation()) return null;
+      return operation().finally(() => this.leaveOperation());
+    };
+    this.maintenance = new SocialCoreMaintenance(this.presencePersistence, this.rateLimitPersistence, now, trackOperation);
+    this.health = new SocialCoreHealth(pool, now, () => this.closed, trackOperation);
     this.appRegistry = new AppRegistryService(this.persistence, now);
     this.capabilities = new AppCapabilitiesService(new PostgresAppCapabilitiesPersistence(pool), now);
     this.externalIdentities = new ExternalIdentityRegistryService(this.persistence, {
@@ -177,7 +181,7 @@ export class SocialCoreRuntime {
     input: RequestAuthenticationInput & { readonly permission: string; readonly rateLimit?: { readonly policy: TokenBucketPolicy; readonly cost?: number } },
     operation: (context: SocialCoreRequestContext) => Promise<T> | T,
   ): Promise<SocialCoreApiExecution<T>> {
-    if (!this.enterApiRequest()) {
+    if (!this.enterOperation()) {
       return Promise.resolve({
         status: "error",
         error: {
@@ -191,10 +195,11 @@ export class SocialCoreRuntime {
       });
     }
     const { rateLimit, ...request } = input;
-    return executeSocialCoreApiRequest(
+    const execution = executeSocialCoreApiRequest(
       this.requestGuard, request, operation, this.apiErrors,
       rateLimit ? { service: this.rateLimits, ...rateLimit } : undefined,
-    ).finally(() => this.leaveApiRequest());
+    );
+    return execution.finally(() => this.leaveOperation());
   }
 
   /** Issue a one-time OIDC nonce. Persist it before redirecting the user to the identity provider. */

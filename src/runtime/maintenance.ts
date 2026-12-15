@@ -16,24 +16,42 @@ export class SocialCoreMaintenance {
     private readonly presence: PostgresPresencePersistence,
     private readonly rateLimits: PostgresRateLimitPersistence,
     private readonly now: () => Date = () => new Date(),
+    private readonly trackOperation?: <T>(operation: () => Promise<T>) => Promise<T> | null,
   ) {}
 
   async prunePresence(options: MaintenanceBatchOptions = {}): Promise<number> {
-    return this.presence.pruneExpiredLeases({ now: this.now(), ...(options.limit !== undefined ? { limit: options.limit } : {}) });
+    const operation = () => this.presence.pruneExpiredLeases({ now: this.now(), ...(options.limit !== undefined ? { limit: options.limit } : {}) });
+    const result = this.trackOperation ? await this.trackOperation(operation) : await operation();
+    if (result === null) throw new Error("SocialCore runtime is shutting down.");
+    return result;
   }
 
   async pruneRateLimits(input: MaintenanceBatchOptions & { readonly olderThan: Date }): Promise<number> {
     if (!(input.olderThan instanceof Date) || !Number.isFinite(input.olderThan.getTime())) {
       throw new TypeError("A valid rate-limit retention cutoff is required.");
     }
-    return this.rateLimits.prune({ olderThan: input.olderThan, ...(input.limit !== undefined ? { limit: input.limit } : {}) });
+    const operation = () => this.rateLimits.prune({ olderThan: input.olderThan, ...(input.limit !== undefined ? { limit: input.limit } : {}) });
+    const result = this.trackOperation ? await this.trackOperation(operation) : await operation();
+    if (result === null) throw new Error("SocialCore runtime is shutting down.");
+    return result;
   }
 
   async runBatch(input: MaintenanceBatchOptions & { readonly rateLimitOlderThan: Date }): Promise<MaintenanceBatchResult> {
-    const [presenceLeasesDeleted, rateLimitBucketsDeleted] = await Promise.all([
-      this.prunePresence(input),
-      this.pruneRateLimits({ olderThan: input.rateLimitOlderThan, ...(input.limit !== undefined ? { limit: input.limit } : {}) }),
-    ]);
+    const presenceOperation = () => this.presence.pruneExpiredLeases({
+      now: this.now(), ...(input.limit !== undefined ? { limit: input.limit } : {}),
+    });
+    const rateLimitOperation = () => this.rateLimits.prune({
+      olderThan: input.rateLimitOlderThan, ...(input.limit !== undefined ? { limit: input.limit } : {}),
+    });
+    const operation = async () => {
+      const [presenceLeasesDeleted, rateLimitBucketsDeleted] = await Promise.all([
+        presenceOperation(), rateLimitOperation(),
+      ]);
+      return { presenceLeasesDeleted, rateLimitBucketsDeleted };
+    };
+    const result = this.trackOperation ? await this.trackOperation(operation) : await operation();
+    if (result === null) throw new Error("SocialCore runtime is shutting down.");
+    return result;
     return { presenceLeasesDeleted, rateLimitBucketsDeleted };
   }
 }

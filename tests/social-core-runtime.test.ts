@@ -184,3 +184,30 @@ test("runtime shutdown drains in-flight API requests and rejects new ones", asyn
   assert.equal(operationFinished, true);
   assert.equal(endCalls, 1);
 });
+
+
+test("runtime shutdown also drains active health checks", async () => {
+  let releaseQuery!: () => void;
+  const queryGate = new Promise<void>((resolve) => { releaseQuery = resolve; });
+  let endCalls = 0;
+  const pool = {
+    ...fakePool(async () => { endCalls += 1; }),
+    query: async () => { await queryGate; return { rows: [], rowCount: 1 }; },
+  } as unknown as Pool;
+  const runtime = createSocialCore({ pool, ownsPool: true });
+  const checking = runtime.health.check();
+  await Promise.resolve();
+  const closing = runtime.close();
+  assert.equal(endCalls, 0, "pool must remain open while readiness query is active");
+  releaseQuery();
+  const result = await checking;
+  await closing;
+  assert.equal(result.status, "ready");
+  assert.equal(endCalls, 1);
+});
+
+test("runtime shutdown rejects new maintenance work", async () => {
+  const runtime = createSocialCore({ pool: fakePool(async () => {}), ownsPool: true });
+  await runtime.close();
+  await assert.rejects(() => runtime.maintenance.prunePresence(), /shutting down/);
+});
