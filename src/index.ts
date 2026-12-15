@@ -4,8 +4,8 @@ export type { AppAccount, AppId, AppUserId, ExternalIdentityRecord, GlobalIdenti
 export { ExternalIdentityConflictError, InvalidExternalIdentityError, ExternalIdentityRegistryService } from "./external-identity/index.js";
 export type { ExternalIdentityIdGenerator, ExternalIdentityRepository, ResolveOrCreateAccountInput, ResolveOrCreateAccountResult } from "./external-identity/index.js";
 export type { ConsentDecision, ShareablePermission, SharingConsent } from "./consent/consent.types.js";
-export { AppNotFoundError, AppRegistryConflictError, InvalidAppRegistrationError, AppRegistryService } from "./app-registry/index.js";
-export type { AppRegistration, AppRegistryPort, AppStatus, RegisterAppInput } from "./app-registry/index.js";
+export { AppNotFoundError, AppRegistryConflictError, AppSuspendedError, InvalidAppRegistrationError, AppRegistryService } from "./app-registry/index.js";
+export type { AppRegistration, AppRegistryPort, AppStatus, AppStatusChecker, RegisterAppInput } from "./app-registry/index.js";
 export { AccountLinkConflictError, AccountOwnershipProofError, InvalidAccountLinkRequestError, IdentityLinkingService } from "./identity-linking/index.js";
 export type { AccountOwnershipProof, AccountProofVerifier, GlobalUserIdGenerator, IdentityLinkAuditEvent, IdentityLinkingPort, LinkAccountsInput } from "./identity-linking/index.js";
 export { ConsentNotFoundError, InvalidConsentRequestError, ConsentEngineService } from "./consent/consent-engine.index.js";

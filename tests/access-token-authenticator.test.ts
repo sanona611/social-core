@@ -26,7 +26,7 @@ function repository(session: {
 test("access token authentication returns the active, unexpired app session", async () => {
   const authenticator = new AccessTokenAuthenticator(repository({
     sessionId: "session-1", appId, appUserId, accessExpiresAt: expiresAt,
-  }), { now: () => new Date("2029-01-01T00:00:00.000Z") }, allowCapabilities);
+  }), { now: () => new Date("2029-01-01T00:00:00.000Z") }, allowCapabilities, { async assertActive() {} });
 
   assert.deepEqual(await authenticator.authenticate({ appId, accessToken: token }), {
     sessionId: "session-1", appId, appUserId, accessExpiresAt: expiresAt,

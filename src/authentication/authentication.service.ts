@@ -1,5 +1,6 @@
 import type { AppId, AppUserId, VerifiedExternalIdentity } from "../identity/identity.types.js";
 import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
+import type { AppStatusChecker } from "../app-registry/app-registry.types.js";
 import type { CredentialVerificationPort, VerifyCredentialInput } from "./credential-verification.types.js";
 import type { SessionTokenPair } from "./session.types.js";
 import { SessionManagerService } from "./session-manager.service.js";
@@ -13,7 +14,6 @@ export interface AuthenticationResult {
   readonly session: SessionTokenPair;
 }
 
-/** Orchestrates provider verification, account provisioning and session issuance. */
 export class AuthenticationService {
   constructor(
     private readonly credentials: CredentialVerificationPort,
@@ -21,9 +21,11 @@ export class AuthenticationService {
     private readonly sessions: SessionManagerService,
     private readonly userIds: AppUserIdGenerator,
     private readonly capabilities: AppCapabilityChecker,
+    private readonly appStatus: AppStatusChecker,
   ) {}
 
   async authenticate(input: VerifyCredentialInput): Promise<AuthenticationResult> {
+    await this.appStatus.assertActive(input.appId);
     await this.capabilities.assertEnabled(input.appId, "identity");
     const identity = await this.credentials.verify(input);
     return this.completeAuthentication(input.appId, identity);
@@ -35,6 +37,7 @@ export class AuthenticationService {
     readonly verifier: TelegramMiniAppVerifier;
     readonly replayStore: TelegramInitDataReplayStore;
   }): Promise<AuthenticationResult> {
+    await this.appStatus.assertActive(input.appId);
     await this.capabilities.assertEnabled(input.appId, "identity");
     const verified = await input.verifier.verifyOnce(input.initData, input.replayStore);
     const identity: VerifiedExternalIdentity = {
@@ -46,14 +49,9 @@ export class AuthenticationService {
     return this.completeAuthentication(input.appId, identity);
   }
 
-  private async completeAuthentication(
-    appId: AppId,
-    identity: VerifiedExternalIdentity,
-  ): Promise<AuthenticationResult> {
+  private async completeAuthentication(appId: AppId, identity: VerifiedExternalIdentity): Promise<AuthenticationResult> {
     const resolved = await this.identities.resolveOrCreateAccount({
-      appId,
-      appUserId: this.userIds.generate(),
-      identity,
+      appId, appUserId: this.userIds.generate(), identity,
     });
     const session = await this.sessions.createSession({ appId, appUserId: resolved.appUserId });
     return { appUserId: resolved.appUserId, accountCreated: resolved.created, session };

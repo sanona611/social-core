@@ -26,33 +26,30 @@ export interface AppRegistryPort {
   list(): Promise<readonly AppRegistration[]>;
 }
 
-/**
- * Storage adapters must enforce unique constraints for app_id and slug.
- * This protects registration against concurrent requests, not only pre-checks.
- */
+/** Runtime guard used by authentication and request-entry services. */
+export interface AppStatusChecker {
+  assertActive(appId: AppId): Promise<void>;
+}
+
 export class AppRegistryConflictError extends Error {
   readonly code = "APP_REGISTRY_CONFLICT";
-
-  constructor(message: string) {
-    super(message);
-    this.name = "AppRegistryConflictError";
-  }
+  constructor(message: string) { super(message); this.name = "AppRegistryConflictError"; }
 }
 
 export class AppNotFoundError extends Error {
   readonly code = "APP_NOT_FOUND";
+  constructor(appId: AppId) { super(`Application not found: ${appId}`); this.name = "AppNotFoundError"; }
+}
 
-  constructor(appId: AppId) {
-    super(`Application not found: ${appId}`);
-    this.name = "AppNotFoundError";
+export class AppSuspendedError extends Error {
+  readonly code = "APP_SUSPENDED";
+  constructor(readonly appId: AppId) {
+    super(`Application '${appId}' is suspended.`);
+    this.name = "AppSuspendedError";
   }
 }
 
 export class InvalidAppRegistrationError extends Error {
   readonly code = "INVALID_APP_REGISTRATION";
-
-  constructor(message: string) {
-    super(message);
-    this.name = "InvalidAppRegistrationError";
-  }
+  constructor(message: string) { super(message); this.name = "InvalidAppRegistrationError"; }
 }
