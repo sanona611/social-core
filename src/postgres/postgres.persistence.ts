@@ -8,6 +8,7 @@ import type { ConsentEnginePort, ConsentAuditEvent } from "../consent/consent-en
 import type { SharingConsent } from "../consent/consent.types.js";
 import type { AuditEvent, AuditLogPort } from "../audit/audit.types.js";
 import type { SessionManagementPort, CreateSessionInput, RotateRefreshTokenInput, RefreshRotationResult } from "../authentication/session.types.js";
+import type { AccessTokenAuthenticationPort } from "../authentication/access-token-authenticator.service.js";
 import type { TelegramInitDataReplayStore } from "../authentication/telegram-mini-app-verifier.js";
 import type { ExternalIdentityRepository } from "../external-identity/index.js";
 import type { ExternalIdentityRecord, IdentityId, IdentityProvider } from "../identity/identity.types.js";
@@ -69,7 +70,7 @@ function translateUnique(error: unknown): never {
  * PostgreSQL adapter for the initial SocialCore persistence ports.
  * Run migrations before constructing services that use this adapter.
  */
-export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, TelegramInitDataReplayStore, ExternalIdentityRepository {
+export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository {
   constructor(private readonly pool: Pool) {}
 
   async findById(appId: AppId): Promise<AppRegistration | null> {
