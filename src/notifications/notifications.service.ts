@@ -14,7 +14,7 @@ export interface NotificationsServiceOptions {
 export class NotificationsService {
   private readonly now: () => Date;
   private readonly maxPageSize: number;
-  private readonly capabilities?: AppCapabilityChecker;
+  private readonly capabilities: AppCapabilityChecker | undefined;
 
   constructor(private readonly port: NotificationPort, options: NotificationsServiceOptions = {}) {
     this.now = options.now ?? (() => new Date());

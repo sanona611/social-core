@@ -10,7 +10,7 @@ const REASONS = new Set<ModerationReportReason>(["harassment","spam","hate","imp
 export class ModerationService {
   private readonly now: () => Date;
   private readonly maxPageSize: number;
-  private readonly capabilities?: AppCapabilityChecker;
+  private readonly capabilities: AppCapabilityChecker | undefined;
   constructor(private readonly port: ModerationPort, private readonly authorization: AuthorizationService,
     options: ModerationServiceOptions = {}) {
     this.now = options.now ?? (() => new Date()); this.maxPageSize = options.maxPageSize ?? 100; this.capabilities = options.capabilities;

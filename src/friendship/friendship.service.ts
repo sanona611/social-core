@@ -8,7 +8,7 @@ export interface FriendshipServiceOptions { readonly now?: () => Date; readonly 
 export class FriendshipService {
   private readonly now: () => Date;
   private readonly maxPageSize: number;
-  private readonly capabilities?: AppCapabilityChecker;
+  private readonly capabilities: AppCapabilityChecker | undefined;
   constructor(private readonly port: FriendshipPort, options: FriendshipServiceOptions = {}) {
     this.now = options.now ?? (() => new Date());
     this.maxPageSize = options.maxPageSize ?? 100;
