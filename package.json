@@ -29,7 +29,7 @@
     "test": "tsc -p tsconfig.test.json && npm run test:runtime",
     "test:runtime": "npm run clean:test && tsc -p tsconfig.runtime-test.json && node --test dist-tests/tests/*.test.js",
     "clean:test": "node -e \"import('node:fs').then(fs => fs.rmSync('dist-tests', { recursive: true, force: true }))\"",
-    "test:postgres": "npm run clean:test && tsc -p tsconfig.runtime-test.json && node --test dist-tests/tests/postgres.integration.test.js"
+    "test:postgres": "npm run clean:test && tsc -p tsconfig.runtime-test.json && node --test dist-tests/tests/postgres*.test.js"
   },
   "dependencies": {
     "pg": "^8.16.3",
