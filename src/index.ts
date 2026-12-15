@@ -31,3 +31,6 @@ export type { ConversationListItem, ConversationRecord, MessagePage, MessageReco
 
 export { NotificationsService, createNotificationEventId, InvalidNotificationInputError, NotificationNotFoundError } from "./notifications/index.js";
 export type { NotificationsServiceOptions, NotificationRecord, NotificationPreference, NotificationPage, NotificationPort, NotificationOutboxEvent, ConversationReadState } from "./notifications/index.js";
+
+export { ModerationService, createModerationReportId, InvalidModerationInputError, ModerationPermissionError } from "./moderation/index.js";
+export type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus } from "./moderation/index.js";

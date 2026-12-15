@@ -21,6 +21,8 @@ import type { ConversationRecord, ConversationListItem, MessageRecord, MessagePa
 import type { NotificationPort, NotificationRecord, NotificationPreference, NotificationPage, NotificationOutboxEvent, ConversationReadState } from "../notifications/notifications.types.js";
 import { NotificationNotFoundError } from "../notifications/notifications.types.js";
 import { MessagingConflictError, MessagingNotFoundError, MessagingPermissionError } from "../messaging/messaging.types.js";
+import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus } from "../moderation/moderation.types.js";
+import { ModerationPermissionError } from "../moderation/moderation.types.js";
 
 
 interface AppRow extends QueryResultRow {
@@ -137,7 +139,7 @@ function translateUnique(error: unknown): never {
  * PostgreSQL adapter for the initial SocialCore persistence ports.
  * Run migrations before constructing services that use this adapter.
  */
-export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository, AuthorizationPort, ProfileRepository, FriendshipPort, MessagingPort, NotificationPort {
+export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository, AuthorizationPort, ProfileRepository, FriendshipPort, MessagingPort, NotificationPort, ModerationPort {
   constructor(private readonly pool: Pool) {}
 
   async findById(appId: AppId): Promise<AppRegistration | null> {
@@ -1090,5 +1092,88 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     );
     return result.rowCount === 1;
   }
+
+
+  private mapModerationReport(row: QueryResultRow): ModerationReport {
+    return {
+      reportId: row.report_id, appId: row.app_id as AppId, reporterId: row.reporter_id as AppUserId,
+      targetUserId: row.target_user_id as AppUserId | null, messageId: row.message_id,
+      reason: row.reason as ModerationReportReason, description: row.description,
+      status: row.status as ModerationReportStatus, reviewerId: row.reviewer_id as AppUserId | null,
+      resolutionCode: row.resolution_code, resolutionNote: row.resolution_note,
+      createdAt: row.created_at, updatedAt: row.updated_at, reviewedAt: row.reviewed_at,
+    };
+  }
+
+  async createReport(input: { appId: AppId; reporterId: AppUserId; targetUserId: AppUserId | null; messageId: string | null; reason: ModerationReportReason; description: string; now: Date }): Promise<ModerationReport> {
+    return inTransaction(this.pool, async (client) => {
+      if (input.messageId) {
+        const message = await client.query(
+          "SELECT 1 FROM social_messages WHERE app_id=$1 AND message_id=$2",
+          [input.appId,input.messageId],
+        );
+        if (!message.rowCount) throw new MessagingNotFoundError("Reported message was not found in this application.");
+      }
+      const result = await client.query(
+        `INSERT INTO social_moderation_reports
+         (report_id,app_id,reporter_id,target_user_id,message_id,reason,description,status,created_at,updated_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,'open',$8,$8) RETURNING *`,
+        [randomUUID(),input.appId,input.reporterId,input.targetUserId,input.messageId,input.reason,input.description,input.now],
+      );
+      if (!result.rows[0]) throw new Error("MODERATION_REPORT_CREATE_FAILED");
+      await this.appendAuditEventWithClient(client, {
+        id:randomUUID(), appId:input.appId, actor:{type:"user",id:input.reporterId},
+        action:"moderation.report_created", resourceType:"moderation_report",
+        resourceId:result.rows[0].report_id, outcome:"success",
+        correlationId:result.rows[0].report_id, occurredAt:input.now,
+        metadata:{ reason:input.reason, targetType:input.targetUserId ? "user" : "message" },
+      });
+      return this.mapModerationReport(result.rows[0]);
+    });
+  }
+
+  async listOwnReports(input: { appId: AppId; reporterId: AppUserId; limit: number; offset: number }): Promise<readonly ModerationReport[]> {
+    const result = await this.pool.query(
+      "SELECT * FROM social_moderation_reports WHERE app_id=$1 AND reporter_id=$2 ORDER BY created_at DESC,report_id LIMIT $3 OFFSET $4",
+      [input.appId,input.reporterId,input.limit,input.offset],
+    );
+    return result.rows.map(row => this.mapModerationReport(row));
+  }
+
+  async listQueue(input: { appId: AppId; status: "open" | "reviewing"; limit: number; offset: number }): Promise<readonly ModerationReport[]> {
+    const result = await this.pool.query(
+      "SELECT * FROM social_moderation_reports WHERE app_id=$1 AND status=$2 ORDER BY created_at,report_id LIMIT $3 OFFSET $4",
+      [input.appId,input.status,input.limit,input.offset],
+    );
+    return result.rows.map(row => this.mapModerationReport(row));
+  }
+
+  async reviewReport(input: { appId: AppId; reportId: string; reviewerId: AppUserId; status: "reviewing" | "resolved" | "dismissed"; resolutionCode: string | null; resolutionNote: string | null; now: Date }): Promise<ModerationReport> {
+    return inTransaction(this.pool, async (client) => {
+      const current = await client.query(
+        "SELECT * FROM social_moderation_reports WHERE app_id=$1 AND report_id=$2 FOR UPDATE",
+        [input.appId,input.reportId],
+      );
+      const row = current.rows[0];
+      if (!row) throw new MessagingNotFoundError("Moderation report was not found.");
+      if (row.status === "resolved" || row.status === "dismissed") throw new Error("MODERATION_REPORT_ALREADY_CLOSED");
+      const result = await client.query(
+        `UPDATE social_moderation_reports SET status=$3,reviewer_id=$4,resolution_code=$5,
+         resolution_note=$6,updated_at=$7,reviewed_at=CASE WHEN $3='reviewing' THEN reviewed_at ELSE $7 END
+         WHERE app_id=$1 AND report_id=$2 RETURNING *`,
+        [input.appId,input.reportId,input.status,input.reviewerId,input.resolutionCode,input.resolutionNote,input.now],
+      );
+      const saved = result.rows[0];
+      if (!saved) throw new Error("MODERATION_REPORT_UPDATE_FAILED");
+      await this.appendAuditEventWithClient(client, {
+        id:randomUUID(), appId:input.appId, actor:{type:"admin",id:input.reviewerId},
+        action:"moderation.report_reviewed", resourceType:"moderation_report",
+        resourceId:input.reportId, outcome:"success", correlationId:input.reportId,
+        occurredAt:input.now, metadata:{ status:input.status, resolutionCode:input.resolutionCode },
+      });
+      return this.mapModerationReport(saved);
+    });
+  }
+
 
 }
