@@ -7,7 +7,7 @@ import { Pool } from "pg";
 // only permits a superuser to SET SESSION AUTHORIZATION to another login role.
 const adminDatabaseUrl = process.env.SOCIAL_CORE_ADMIN_DATABASE_URL;
 
-test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, async () => {
+test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, async (t) => {
   const pool = new Pool({ connectionString: adminDatabaseUrl, max: 2 });
   const suffix = randomUUID().replaceAll("-", "");
   const appA = `tenant-a-${suffix}`;
@@ -49,11 +49,8 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
 
     for (const role of [roleA, roleB]) {
       await pool.query(`CREATE ROLE "${role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`);
-      await pool.query(`GRANT CONNECT ON DATABASE current_database() TO "${role}"`).catch(async () => {
-        // GRANT CONNECT requires a literal database identifier, not an expression.
-        const db = await pool.query("SELECT current_database() AS name");
-        await pool.query(`GRANT CONNECT ON DATABASE "${db.rows[0].name}" TO "${role}"`);
-      });
+      const db = await pool.query("SELECT current_database() AS name");
+      await pool.query(`GRANT CONNECT ON DATABASE "${db.rows[0].name}" TO "${role}"`);
       await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}"`);
       await pool.query(
         `GRANT SELECT ON social_apps,social_app_accounts,social_consents,social_consent_audit,social_audit_events,social_audit_chain_heads TO "${role}"`,
@@ -95,7 +92,7 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       );
     }
 
-    await test("tenant account and audit visibility is isolated; consent scope is explicit", async () => {
+    await t.test("tenant account and audit visibility is isolated; consent scope is explicit", async () => {
       const resultA = await asTenant(roleA, async (client) => ({
         app: await client.query("SELECT app_id FROM social_apps ORDER BY app_id"),
         accounts: await client.query("SELECT app_id,app_user_id FROM social_app_accounts ORDER BY app_id"),
@@ -124,7 +121,7 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       assert.equal(resultB.currentApp.rows[0].app_id, appB);
     });
 
-    await test("tenant cannot assign or change global_user_id", async () => {
+    await t.test("tenant cannot assign or change global_user_id", async () => {
       await asTenant(roleA, async (client) => {
         await assert.rejects(
           client.query(
@@ -148,7 +145,7 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       });
     });
 
-    await test("tenant cannot write consent or audit records", async () => {
+    await t.test("tenant cannot write consent or audit records", async () => {
       await asTenant(roleA, async (client) => {
         await assert.rejects(
           client.query("UPDATE social_consents SET policy_version='tampered' WHERE id=$1", [consentId]),
