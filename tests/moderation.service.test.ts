@@ -11,6 +11,7 @@ function fixture(allowed=true) {
  const port:ModerationPort={
   async createReport(input){calls.push("create");return {...input,reportId:"r1",status:"open",reviewerId:null,resolutionCode:null,resolutionNote:null,createdAt:input.now,updatedAt:input.now,reviewedAt:null};},
   async listOwnReports(){calls.push("own");return [];}, async listQueue(){calls.push("queue");return [];},
+  async getEvidence(){calls.push("evidence");return null;},
   async reviewReport(input){calls.push("review");return {...input,reporterId:reporter,targetUserId:null,messageId:"m1",reason:"spam",description:"",status:input.status,createdAt:now,updatedAt:input.now,reviewedAt:input.now};}
  };
  const auth={authorize:async()=>allowed} as unknown as AuthorizationService;

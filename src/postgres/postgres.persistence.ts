@@ -21,7 +21,7 @@ import type { ConversationRecord, ConversationListItem, MessageRecord, MessagePa
 import type { NotificationPort, NotificationRecord, NotificationPreference, NotificationPage, NotificationOutboxEvent, ConversationReadState } from "../notifications/notifications.types.js";
 import { NotificationNotFoundError } from "../notifications/notifications.types.js";
 import { MessagingConflictError, MessagingNotFoundError, MessagingPermissionError } from "../messaging/messaging.types.js";
-import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus } from "../moderation/moderation.types.js";
+import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence } from "../moderation/moderation.types.js";
 import { ModerationPermissionError } from "../moderation/moderation.types.js";
 
 
@@ -1120,6 +1120,53 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
          VALUES($1,$2,$3,$4,$5,$6,$7,'open',$8,$8) RETURNING *`,
         [randomUUID(),input.appId,input.reporterId,input.targetUserId,input.messageId,input.reason,input.description,input.now],
       );
+      if (input.messageId) {
+        const message = await client.query(
+          `SELECT message_id,conversation_id,sender_id,body,created_at,message_sequence
+           FROM social_messages WHERE app_id=$1 AND message_id=$2`,
+          [input.appId,input.messageId],
+        );
+        const reported = message.rows[0];
+        const context = await client.query(
+          `SELECT message_id,sender_id,body,created_at FROM social_messages
+           WHERE app_id=$1 AND conversation_id=$2 AND message_sequence BETWEEN GREATEST(1,$3::bigint-5) AND $3::bigint+5
+           ORDER BY message_sequence`,
+          [input.appId,reported.conversation_id,reported.message_sequence],
+        );
+        await client.query(
+          `INSERT INTO social_moderation_report_evidence
+           (report_id,app_id,message_id,conversation_id,sender_id,message_body,message_created_at,context_messages,captured_at)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)`,
+          [result.rows[0].report_id,input.appId,reported.message_id,reported.conversation_id,
+           reported.sender_id,reported.body,reported.created_at,
+           JSON.stringify(context.rows.filter(row=>row.message_id!==reported.message_id)),input.now],
+        );
+      }
+      const moderators = await client.query(
+        `SELECT DISTINCT ur.app_user_id FROM social_user_roles ur
+         JOIN social_role_permissions rp ON rp.app_id=ur.app_id AND rp.role_id=ur.role_id
+         WHERE ur.app_id=$1 AND rp.permission='reports.review' AND ur.app_user_id<>$2`,
+        [input.appId,input.reporterId],
+      );
+      for (const moderator of moderators.rows) {
+        const notificationId=randomUUID(), eventId=randomUUID();
+        const eventKey=`moderation.report:${result.rows[0].report_id}`;
+        const payload={reportId:result.rows[0].report_id,reason:input.reason,messageId:input.messageId};
+        await client.query(
+          `INSERT INTO social_notifications
+           (notification_id,app_id,recipient_id,event_key,notification_type,title,body,payload,created_at)
+           VALUES($1,$2,$3,$4,'moderation.report.created','New moderation report','A report requires review.',$5::jsonb,$6)
+           ON CONFLICT(app_id,recipient_id,event_key) DO NOTHING`,
+          [notificationId,input.appId,moderator.app_user_id,eventKey,JSON.stringify(payload),input.now],
+        );
+        await client.query(
+          `INSERT INTO social_notification_outbox
+           (event_id,app_id,event_key,recipient_id,event_type,payload,created_at,available_at)
+           VALUES($1,$2,$3,$4,'moderation.report.created',$5::jsonb,$6,$6)
+           ON CONFLICT(app_id,event_key) DO NOTHING`,
+          [eventId,input.appId,eventKey,moderator.app_user_id,JSON.stringify(payload),input.now],
+        );
+      }
       if (!result.rows[0]) throw new Error("MODERATION_REPORT_CREATE_FAILED");
       await this.appendAuditEventWithClient(client, {
         id:randomUUID(), appId:input.appId, actor:{type:"user",id:input.reporterId},
@@ -1153,6 +1200,21 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       [input.appId,input.status,input.limit,input.offset],
     );
     return result.rows.map(row => this.mapModerationReport(row));
+  }
+
+  async getEvidence(input: { appId: AppId; reportId: string }): Promise<ModerationEvidence | null> {
+    const result = await this.pool.query(
+      `SELECT report_id,message_id,conversation_id,sender_id,message_body,message_created_at,context_messages
+       FROM social_moderation_report_evidence WHERE app_id=$1 AND report_id=$2`,
+      [input.appId,input.reportId],
+    );
+    const row=result.rows[0];
+    if (!row) return null;
+    return {
+      reportId:row.report_id,
+      message:{messageId:row.message_id,conversationId:row.conversation_id,senderId:row.sender_id as AppUserId,body:row.message_body,createdAt:row.message_created_at},
+      context:(row.context_messages ?? []).map((item: any)=>({messageId:item.messageId,senderId:item.senderId as AppUserId,body:item.body,createdAt:new Date(item.createdAt)})),
+    };
   }
 
   async reviewReport(input: { appId: AppId; reportId: string; reviewerId: AppUserId; status: "reviewing" | "resolved" | "dismissed"; resolutionCode: string | null; resolutionNote: string | null; now: Date }): Promise<ModerationReport> {
