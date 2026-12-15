@@ -52,6 +52,5 @@ export class SocialCoreMaintenance {
     const result = this.trackOperation ? await this.trackOperation(operation) : await operation();
     if (result === null) throw new Error("SocialCore runtime is shutting down.");
     return result;
-    return { presenceLeasesDeleted, rateLimitBucketsDeleted };
   }
 }

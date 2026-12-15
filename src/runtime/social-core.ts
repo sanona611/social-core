@@ -105,8 +105,8 @@ export class SocialCoreRuntime {
   }
 
   private leaveOperation(): void {
-    this.activeApiRequests -= 1;
-    if (this.activeApiRequests === 0) {
+    this.activeOperations -= 1;
+    if (this.activeOperations === 0) {
       const waiters = this.drainWaiters;
       this.drainWaiters = [];
       for (const resolve of waiters) resolve();
@@ -114,7 +114,7 @@ export class SocialCoreRuntime {
   }
 
   private waitForApiRequests(): Promise<void> {
-    if (this.activeApiRequests === 0) return Promise.resolve();
+    if (this.activeOperations === 0) return Promise.resolve();
     return new Promise((resolve) => this.drainWaiters.push(resolve));
   }
 
