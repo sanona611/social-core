@@ -48,6 +48,7 @@ const globalIdentity: GlobalIdentity = {
 
 const externalIdentity: VerifiedExternalIdentity = {
   provider: "telegram",
+  issuer: "https://telegram.org",
   subject: "provider-subject-is-not-a-socialcore-id",
   verifiedAt: new Date(),
 };
