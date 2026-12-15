@@ -1,6 +1,5 @@
 import type { GlobalIdentity } from "../identity/identity.types.js";
 import {
-  AccountLinkConflictError,
   AccountOwnershipProofError,
   InvalidAccountLinkRequestError,
   type AccountProofVerifier,
@@ -34,12 +33,9 @@ export class IdentityLinkingService {
       throw new InvalidAccountLinkRequestError("Linked accounts must belong to different applications.");
     }
 
-    // Consume proofs sequentially. Tokens must never be logged or persisted.
-    const firstVerified = await this.proofs.verifyAndConsume(first);
-    if (!firstVerified) throw new AccountOwnershipProofError();
-
-    const secondVerified = await this.proofs.verifyAndConsume(second);
-    if (!secondVerified) throw new AccountOwnershipProofError();
+    // Validate and consume both proofs atomically; neither is consumed if either fails.
+    const bothVerified = await this.proofs.verifyAndConsumePair(first, second);
+    if (!bothVerified) throw new AccountOwnershipProofError();
 
     const createdAt = this.now();
     const globalIdentity: GlobalIdentity = {
@@ -57,17 +53,12 @@ export class IdentityLinkingService {
       occurredAt: createdAt,
     };
 
-    try {
-      await this.repository.linkAccountsAtomically({
-        globalIdentity,
-        first: { appId: first.appId, appUserId: first.appUserId },
-        second: { appId: second.appId, appUserId: second.appUserId },
-        auditEvent,
-      });
-    } catch (error) {
-      if (error instanceof AccountLinkConflictError) throw error;
-      throw error;
-    }
+    await this.repository.linkAccountsAtomically({
+      globalIdentity,
+      first: { appId: first.appId, appUserId: first.appUserId },
+      second: { appId: second.appId, appUserId: second.appUserId },
+      auditEvent,
+    });
 
     return globalIdentity;
   }

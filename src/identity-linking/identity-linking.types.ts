@@ -41,12 +41,16 @@ export interface IdentityLinkingPort {
     readonly first: { readonly appId: AppId; readonly appUserId: AppUserId };
     readonly second: { readonly appId: AppId; readonly appUserId: AppUserId };
     readonly auditEvent: IdentityLinkAuditEvent;
-  }): Promise<readonly [AppAccount, AppAccount]>;
+  }): Promise<void>;
 }
 
 export interface AccountProofVerifier {
   /** Validates and consumes a single-use proof bound to the exact app/account pair. */
-  verifyAndConsume(proof: AccountOwnershipProof): Promise<boolean>;
+  /** Validates and consumes both single-use proofs atomically, or consumes neither. */
+  verifyAndConsumePair(
+    first: AccountOwnershipProof,
+    second: AccountOwnershipProof,
+  ): Promise<boolean>;
 }
 
 export interface GlobalUserIdGenerator {
