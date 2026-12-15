@@ -481,10 +481,16 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       );
       if (!current.rowCount) throw new Error("CURRENT_SESSION_NOT_OWNED_OR_REVOKED");
       const revoked = await client.query(
-        `UPDATE social_sessions
-         SET revoked_at=COALESCE(revoked_at,$4)
-         WHERE app_id=$1 AND app_user_id=$2 AND session_id<>$3 AND revoked_at IS NULL
-         RETURNING session_id`,
+        `UPDATE social_sessions s
+         SET revoked_at=COALESCE(s.revoked_at,$4)
+         WHERE s.app_id=$1 AND s.app_user_id=$2 AND s.session_id<>$3
+           AND s.revoked_at IS NULL AND s.access_expires_at>$4
+           AND EXISTS (
+             SELECT 1 FROM social_refresh_tokens r
+             WHERE r.session_id=s.session_id AND r.revoked_at IS NULL
+               AND r.consumed_at IS NULL AND r.expires_at>$4
+           )
+         RETURNING s.session_id`,
         [input.appId,input.appUserId,input.exceptSessionId,input.revokedAt],
       );
       if (revoked.rowCount) {
