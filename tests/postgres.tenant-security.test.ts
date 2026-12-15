@@ -1,0 +1,175 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+
+// This suite needs a dedicated database-admin connection because PostgreSQL
+// only permits a superuser to SET SESSION AUTHORIZATION to another login role.
+const adminDatabaseUrl = process.env.SOCIAL_CORE_ADMIN_DATABASE_URL;
+
+test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, async () => {
+  const pool = new Pool({ connectionString: adminDatabaseUrl, max: 2 });
+  const suffix = randomUUID().replaceAll("-", "");
+  const appA = `tenant-a-${suffix}`;
+  const appB = `tenant-b-${suffix}`;
+  const roleA = `sc_ta_${suffix.slice(0, 20)}`;
+  const roleB = `sc_tb_${suffix.slice(0, 20)}`;
+  const globalUser = `tenant-global-${suffix}`;
+  const accountA = `account-a-${suffix}`;
+  const accountB = `account-b-${suffix}`;
+  const consentId = `consent-${suffix}`;
+  const auditIdA = `audit-a-${suffix}`;
+  const auditIdB = `audit-b-${suffix}`;
+  const now = new Date();
+
+  const asTenant = async <T>(role: string, callback: (client: import("pg").PoolClient) => Promise<T>): Promise<T> => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`SET LOCAL SESSION AUTHORIZATION "${role}"`);
+      return await callback(client);
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  };
+
+  try {
+    const privilege = await pool.query(
+      "SELECT rolsuper FROM pg_roles WHERE rolname = current_user",
+    );
+    assert.equal(privilege.rows[0]?.rolsuper, true,
+      "SOCIAL_CORE_ADMIN_DATABASE_URL must connect as a PostgreSQL superuser");
+
+    await pool.query(
+      "INSERT INTO social_apps(app_id,slug,display_name,status,created_at,updated_at) VALUES " +
+      "($1,$2,$2,'active',$4,$4),($3,$5,$5,'active',$4,$4)",
+      [appA, `tenant-a-${suffix}`, appB, now, `tenant-b-${suffix}`],
+    );
+
+    for (const role of [roleA, roleB]) {
+      await pool.query(`CREATE ROLE "${role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`);
+      await pool.query(`GRANT CONNECT ON DATABASE current_database() TO "${role}"`).catch(async () => {
+        // GRANT CONNECT requires a literal database identifier, not an expression.
+        const db = await pool.query("SELECT current_database() AS name");
+        await pool.query(`GRANT CONNECT ON DATABASE "${db.rows[0].name}" TO "${role}"`);
+      });
+      await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}"`);
+      await pool.query(
+        `GRANT SELECT ON social_apps,social_app_accounts,social_consents,social_consent_audit,social_audit_events,social_audit_chain_heads TO "${role}"`,
+      );
+      await pool.query(`GRANT INSERT,UPDATE ON social_app_accounts TO "${role}"`);
+    }
+
+    await pool.query(
+      "INSERT INTO social_app_runtime_roles(role_name,app_id) VALUES ($1,$2),($3,$4)",
+      [roleA, appA, roleB, appB],
+    );
+    await pool.query(
+      "INSERT INTO social_global_identities(global_user_id,created_at) VALUES ($1,$2)",
+      [globalUser, now],
+    );
+    await pool.query(
+      "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES ($1,$2),($3,$4)",
+      [appA, accountA, appB, accountB],
+    );
+    await pool.query(
+      "INSERT INTO social_consents(id,global_user_id,source_app_id,target_app_id,permission,granted_at,policy_version) " +
+      "VALUES ($1,$2,$3,$4,'profile.display_name',$5,'tenant-test-v1')",
+      [consentId, globalUser, appA, appB, now],
+    );
+    await pool.query(
+      "INSERT INTO social_consent_audit(event_type,consent_id,global_user_id,source_app_id,target_app_id,permission,policy_version,occurred_at) " +
+      "VALUES ('consent.granted',$1,$2,$3,$4,'profile.display_name','tenant-test-v1',$5)",
+      [consentId, globalUser, appA, appB, now],
+    );
+    for (const [id, appId] of [[auditIdA, appA], [auditIdB, appB]]) {
+      await pool.query(
+        "INSERT INTO social_audit_events(id,app_id,sequence,actor_type,actor_id,action,resource_type,outcome,correlation_id,metadata,occurred_at,previous_hash,event_hash) " +
+        "VALUES ($1,$2,1,'system','tenant-test','tenant.test','test','success',$3,'{}',$4,$5,$6)",
+        [id, appId, id, now, "0".repeat(64), "1".repeat(64)],
+      );
+      await pool.query(
+        "INSERT INTO social_audit_chain_heads(app_id,sequence,last_hash) VALUES ($1,1,$2)",
+        [appId, "1".repeat(64)],
+      );
+    }
+
+    await test("tenant account and audit visibility is isolated; consent scope is explicit", async () => {
+      const resultA = await asTenant(roleA, async (client) => ({
+        app: await client.query("SELECT app_id FROM social_apps ORDER BY app_id"),
+        accounts: await client.query("SELECT app_id,app_user_id FROM social_app_accounts ORDER BY app_id"),
+        events: await client.query("SELECT id,app_id FROM social_audit_events"),
+        consents: await client.query("SELECT id,source_app_id,target_app_id FROM social_consents"),
+        consentAudit: await client.query("SELECT consent_id FROM social_consent_audit"),
+        currentApp: await client.query("SELECT social_current_app_id() AS app_id"),
+      }));
+      assert.deepEqual(resultA.app.rows.map((r) => r.app_id), [appA]);
+      assert.deepEqual(resultA.accounts.rows.map((r) => r.app_user_id), [accountA]);
+      assert.deepEqual(resultA.events.rows.map((r) => r.id), [auditIdA]);
+      assert.equal(resultA.currentApp.rows[0].app_id, appA);
+      // Consent metadata is intentionally visible to both participating apps.
+      assert.deepEqual(resultA.consents.rows.map((r) => r.id), [consentId]);
+      assert.equal(resultA.consentAudit.rows.length, 1);
+
+      const resultB = await asTenant(roleB, async (client) => ({
+        app: await client.query("SELECT app_id FROM social_apps"),
+        accounts: await client.query("SELECT app_id,app_user_id FROM social_app_accounts"),
+        events: await client.query("SELECT id,app_id FROM social_audit_events"),
+        currentApp: await client.query("SELECT social_current_app_id() AS app_id"),
+      }));
+      assert.deepEqual(resultB.app.rows.map((r) => r.app_id), [appB]);
+      assert.deepEqual(resultB.accounts.rows.map((r) => r.app_user_id), [accountB]);
+      assert.deepEqual(resultB.events.rows.map((r) => r.id), [auditIdB]);
+      assert.equal(resultB.currentApp.rows[0].app_id, appB);
+    });
+
+    await test("tenant cannot assign or change global_user_id", async () => {
+      await asTenant(roleA, async (client) => {
+        await assert.rejects(
+          client.query(
+            "UPDATE social_app_accounts SET global_user_id=$1 WHERE app_id=$2 AND app_user_id=$3",
+            [globalUser, appA, accountA],
+          ),
+          (error: { code?: string }) => error.code === "42501",
+        );
+        await assert.rejects(
+          client.query(
+            "INSERT INTO social_app_accounts(app_id,app_user_id,global_user_id) VALUES ($1,$2,$3)",
+            [appA, `forged-${suffix}`, globalUser],
+          ),
+          (error: { code?: string }) => error.code === "42501",
+        );
+        const unchanged = await client.query(
+          "SELECT global_user_id FROM social_app_accounts WHERE app_id=$1 AND app_user_id=$2",
+          [appA, accountA],
+        );
+        assert.equal(unchanged.rows[0].global_user_id, null);
+      });
+    });
+
+    await test("tenant cannot write consent or audit records", async () => {
+      await asTenant(roleA, async (client) => {
+        await assert.rejects(
+          client.query("UPDATE social_consents SET policy_version='tampered' WHERE id=$1", [consentId]),
+          (error: { code?: string }) => error.code === "42501",
+        );
+        await assert.rejects(
+          client.query("UPDATE social_consent_audit SET policy_version='tampered' WHERE consent_id=$1", [consentId]),
+          (error: { code?: string }) => error.code === "42501",
+        );
+        await assert.rejects(
+          client.query("UPDATE social_audit_events SET action='tampered' WHERE id=$1", [auditIdA]),
+          (error: { code?: string }) => error.code === "42501",
+        );
+      });
+    });
+  } finally {
+    await pool.query("DELETE FROM social_app_runtime_roles WHERE role_name IN ($1,$2)", [roleA, roleB]).catch(() => undefined);
+    await pool.query("DROP OWNED BY " + `"${roleA}"`).catch(() => undefined);
+    await pool.query(`DROP ROLE IF EXISTS "${roleA}"`).catch(() => undefined);
+    await pool.query("DROP OWNED BY " + `"${roleB}"`).catch(() => undefined);
+    await pool.query(`DROP ROLE IF EXISTS "${roleB}"`).catch(() => undefined);
+    await pool.end();
+  }
+});
