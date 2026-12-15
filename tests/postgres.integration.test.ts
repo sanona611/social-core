@@ -300,7 +300,8 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
     await t.test("notifications, outbox idempotency, preferences, and read receipts are app-scoped", async () => {
       const alice = `notify-a-${suffix}` as AppUserId;
       const bob = `notify-b-${suffix}` as AppUserId;
-      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3)", [appA,alice,bob]);
+      const admin = `notify-admin-${suffix}` as AppUserId;
+      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($1,$4)", [appA,alice,bob,admin]);
       const request = await persistence.sendFriendRequest({appId:appA,requesterId:alice,addresseeId:bob,now});
       await persistence.respondToFriendRequest({appId:appA,requestId:request.requestId,actorId:bob,accept:true,now});
       const first = await persistence.sendMessage({
@@ -311,12 +312,25 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal(inbox.notifications.length,1);
       assert.equal(inbox.notifications[0]?.payload.messageId,first.messageId);
       assert.equal(await persistence.unreadNotificationCount({appId:appA,userId:bob}),1);
+
+      // Admin inspection must not mutate the recipient's notification or read receipt.
+      assert.equal(await persistence.markNotificationRead({
+        appId:appA,userId:admin,notificationId:inbox.notifications[0]!.notificationId,now,
+      }),false);
+      assert.equal(await persistence.unreadNotificationCount({appId:appA,userId:bob}),1);
+      const conversationId = first.conversationId;
+      await assert.rejects(persistence.listMessages({
+        appId:appA,conversationId,actorId:admin,beforeSequence:null,limit:10,
+      }));
+      await assert.rejects(persistence.markConversationRead({appId:appA,conversationId,userId:admin}));
+      const untouchedReadState = await persistence.getConversationReadState({appId:appA,conversationId,userId:alice});
+      assert.equal(untouchedReadState.find(item => item.appUserId===bob)?.lastReadSequence,"0");
+
+      // Only the actual recipient may mark their notification and conversation as read.
       assert.equal(await persistence.markNotificationRead({
         appId:appA,userId:bob,notificationId:inbox.notifications[0]!.notificationId,now,
       }),true);
       assert.equal(await persistence.unreadNotificationCount({appId:appA,userId:bob}),0);
-
-      const conversationId = first.conversationId;
       const readSequence = await persistence.markConversationRead({appId:appA,conversationId,userId:bob});
       assert.equal(readSequence,first.messageSequence);
       const readState = await persistence.getConversationReadState({appId:appA,conversationId,userId:alice});
