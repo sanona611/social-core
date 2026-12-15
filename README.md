@@ -55,4 +55,4 @@ npm test
 npm run build
 ```
 
-The test suite has two layers: `npm test` type-checks contract assertions and runs runtime tests matching `tests/**/*.test.ts`; `npm run test:postgres` runs the PostgreSQL integration suite directly. Configure `DATABASE_URL` to a dedicated test database before running integration tests. The PostgreSQL suite writes test records and should never target a production database.
+The test suite has two layers: `npm test` type-checks contract assertions and runs runtime tests matching `tests/**/*.test.ts`; `npm run test:postgres` runs the PostgreSQL integration suite directly. Configure `DATABASE_URL` to a dedicated test database before running integration tests. The PostgreSQL suite writes test records and should never target a production database. The tenant RLS suite additionally requires `SOCIAL_CORE_ADMIN_DATABASE_URL` pointing to the same dedicated test database through a PostgreSQL superuser connection; it creates temporary tenant roles and exercises `SET SESSION AUTHORIZATION`. Keep this variable unset for ordinary runs that do not have a dedicated admin test connection.
