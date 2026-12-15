@@ -56,3 +56,6 @@ export { createSocialCoreApiErrorMapper } from "./api-errors/default-social-core
 
 export { executeSocialCoreApiRequest } from "./api-errors/guarded-api-execution.js";
 export type { SocialCoreApiExecution } from "./api-errors/guarded-api-execution.js";
+
+export { RateLimitService, InvalidRateLimitInputError } from "./rate-limit/index.js";
+export type { TokenBucketPolicy, ConsumeRateLimitInput, RateLimitDecision, RateLimitPersistence } from "./rate-limit/index.js";

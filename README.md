@@ -370,3 +370,22 @@ The helper catches operation exceptions only to map them into the safe API envel
 
 
 The PostgreSQL runtime also exposes this integration as `runtime.executeApiRequest(input, operation)`. It uses the runtime's built-in `apiErrors` registry, which remains available as `runtime.apiErrors` for explicitly registering host-specific error classes. This is the recommended single entry point when using the standard SocialCore runtime; the standalone helper remains available for custom composition.
+
+
+## Distributed rate limiting
+
+Apply migration 018 before using the runtime rate limiter. The runtime exposes `rateLimits.consume()` backed by a PostgreSQL token bucket, so limits are shared across application instances and survive process restarts. Buckets are isolated by app, policy key, and a SHA-256 digest of the server-derived subject; raw subject identifiers are not stored. Define stable policy values centrally and keep subject derivation on the backend (for example, the authenticated `principal.appUserId` or a normalized client IP obtained from trusted proxy configuration).
+
+```ts
+const decision = await social.rateLimits.consume({
+  appId: context.principal.appId,
+  policy: { key: "messages.send", capacity: 20, refillPerSecond: 1 },
+  subject: `user:${context.principal.appUserId}`,
+});
+
+if (!decision.allowed) {
+  // Map to HTTP 429 and set Retry-After to decision.retryAfterSeconds.
+}
+```
+
+The token bucket allows a burst up to `capacity`, then replenishes at `refillPerSecond`. A denied attempt does not consume tokens. Policies with the same app and key must use consistent capacity/refill settings across all application instances. The host HTTP adapter remains responsible for choosing the correct policy, deriving trusted subjects, setting response headers, and deciding whether to rate-limit before or after authentication. Never use client-supplied app IDs or user IDs as rate-limit scope. The trusted maintenance adapter exposes `rateLimitPersistence.prune({ olderThan, limit })`; run it periodically to remove stale buckets in bounded batches.

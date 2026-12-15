@@ -19,7 +19,8 @@ import { MessagingService } from "../messaging/messaging.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { ModerationService } from "../moderation/moderation.service.js";
 import { PresenceService } from "../presence/presence.service.js";
-import { PostgresPersistence, PostgresPresencePersistence, PostgresAppCapabilitiesPersistence } from "../postgres/index.js";
+import { PostgresPersistence, PostgresPresencePersistence, PostgresAppCapabilitiesPersistence, PostgresRateLimitPersistence } from "../postgres/index.js";
+import { RateLimitService } from "../rate-limit/rate-limit.service.js";
 import type { SessionManagerOptions } from "../authentication/session.types.js";
 import { AuthenticationService } from "../authentication/authentication.service.js";
 import { CredentialVerificationService } from "../authentication/credential-verification.service.js";
@@ -62,6 +63,8 @@ export interface SocialCoreConnectionOptions {
 export class SocialCoreRuntime {
   readonly persistence: PostgresPersistence;
   readonly presencePersistence: PostgresPresencePersistence;
+  readonly rateLimitPersistence: PostgresRateLimitPersistence;
+  readonly rateLimits: RateLimitService;
   readonly appRegistry: AppRegistryService;
   readonly capabilities: AppCapabilitiesService;
   readonly externalIdentities: ExternalIdentityRegistryService;
@@ -95,6 +98,8 @@ export class SocialCoreRuntime {
     const pool = options.pool;
     this.persistence = new PostgresPersistence(pool);
     this.presencePersistence = new PostgresPresencePersistence(pool);
+    this.rateLimitPersistence = new PostgresRateLimitPersistence(pool);
+    this.rateLimits = new RateLimitService(this.rateLimitPersistence, now);
     this.appRegistry = new AppRegistryService(this.persistence, now);
     this.capabilities = new AppCapabilitiesService(new PostgresAppCapabilitiesPersistence(pool), now);
     this.externalIdentities = new ExternalIdentityRegistryService(this.persistence, {
