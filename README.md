@@ -17,7 +17,7 @@ Game-agnostic, multi-application social platform core.
 - App-scoped role-based authorization with explicit permissions and default-deny evaluation.
 - Private direct messaging restricted to accepted friends, with per-user history clearing and idempotent sends.
 - App-scoped notification inbox and preferences, transactional message notification outbox, and per-conversation read receipts.
-- Moderation reports with immutable message evidence, reviewer alerts, audited enforcement actions, reversible restrictions, and account-level access enforcement.\n- App-scoped presence leases with multi-session online state, friend-aware visibility, and configurable last-seen privacy.
+- Moderation reports with immutable message evidence, reviewer alerts, audited enforcement actions, reversible restrictions, and account-level access enforcement.\n- App-scoped presence leases with multi-session online state, friend-aware visibility, and configurable last-seen privacy.\n- Per-app capability registry with dependency validation and runtime enforcement for presence and last-seen.
 
 ## PostgreSQL setup
 
@@ -26,7 +26,7 @@ Requires PostgreSQL 14+ and Node.js 20+.
 Apply all schema migrations in order using a migration role:
 
 ```bash
-for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql migrations/011_moderation_reports.sql migrations/012_moderation_evidence_and_alerts.sql migrations/013_moderation_actions.sql migrations/014_moderation_appeals.sql migrations/015_presence.sql; do
+for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql migrations/011_moderation_reports.sql migrations/012_moderation_evidence_and_alerts.sql migrations/013_moderation_actions.sql migrations/014_moderation_appeals.sql migrations/015_presence.sql migrations/016_app_capabilities.sql; do
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" || exit 1
 done
 ```
@@ -123,6 +123,26 @@ Clearing history advances only that member's cleared_through_sequence watermark.
 The messaging port is a backend persistence boundary, not a client authorization boundary. Resolve actorId/senderId from a verified SocialCore session on the server; never accept those identifiers as authoritative client claims. Keep the PostgreSQL service connection private. App-level RLS prevents cross-app access; membership checks in the adapter prevent access by non-participants. No message content is shared through the cross-app consent engine. Subscription or premium message quotas are intentionally not enforced by this foundation and can be added as a separate policy before calling sendMessage.
 
 Apply migration 009 after migration 008 before using the messaging adapter.
+
+
+## Per-app capabilities
+
+Apply migration 016. Each application can enable or disable SocialCore modules and supported subfeatures independently. Capability updates are validated against dependencies (for example, `presence.lastSeen` requires `presence`; messaging requires friendships). A module cannot be disabled while an enabled feature depends on it. Defaults preserve the existing module behavior, while privacy-sensitive last-seen remains disabled.
+
+Use the capability service from trusted backend administration code:
+
+```ts
+import { AppCapabilitiesService } from "@social-core/core";
+import { PostgresAppCapabilitiesPersistence } from "@social-core/core/postgres";
+
+const capabilities = new AppCapabilitiesService(new PostgresAppCapabilitiesPersistence(pool));
+await capabilities.update(appId, {
+  presence: false,
+  "presence.lastSeen": false,
+});
+```
+
+Pass the same checker to feature services that support runtime enforcement. PresenceService checks the `presence` capability on every operation and independently enforces `presence.lastSeen`; disabled last-seen values are stripped from responses. Keep capability writes behind trusted server-side administration. Disabling a capability does not delete data; re-enabling it restores access to retained data. The capability catalogue is intentionally explicit: unknown keys are rejected, and adding a module requires defining its dependency and enforcement contract before exposing it.
 
 ## Presence
 

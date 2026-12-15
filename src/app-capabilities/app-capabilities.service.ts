@@ -1,0 +1,76 @@
+import type { AppId } from "../identity/identity.types.js";
+import {
+  APP_CAPABILITY_KEYS, AppCapabilityDisabledError, InvalidAppCapabilitiesError,
+  type AppCapabilities, type AppCapabilitiesPort, type AppCapabilityChecker, type AppCapabilityKey,
+} from "./app-capabilities.types.js";
+
+const DEFAULTS: AppCapabilities = Object.freeze({
+  identity: true, profiles: true, friendships: true, messaging: true,
+  notifications: true, moderation: true, presence: true,
+  "presence.lastSeen": false, "notifications.readReceipts": true,
+});
+const DEPENDENCIES: Partial<Record<AppCapabilityKey, readonly AppCapabilityKey[]>> = {
+  "presence.lastSeen": ["presence"],
+  "notifications.readReceipts": ["notifications", "messaging"],
+  messaging: ["friendships"],
+  notifications: ["identity"],
+  moderation: ["identity"],
+  profiles: ["identity"],
+  friendships: ["identity"],
+  presence: ["identity"],
+};
+
+export class AppCapabilitiesService implements AppCapabilityChecker {
+  constructor(
+    private readonly port: AppCapabilitiesPort,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  async get(appId: AppId): Promise<AppCapabilities> {
+    this.validateAppId(appId);
+    return (await this.port.getCapabilities(appId)) ?? DEFAULTS;
+  }
+
+  async update(appId: AppId, changes: Partial<Record<AppCapabilityKey, boolean>>): Promise<AppCapabilities> {
+    this.validateAppId(appId);
+    if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
+      throw new InvalidAppCapabilitiesError("Capability changes must be an object.");
+    }
+    for (const [key, value] of Object.entries(changes)) {
+      if (!(APP_CAPABILITY_KEYS as readonly string[]).includes(key) || typeof value !== "boolean") {
+        throw new InvalidAppCapabilitiesError(`Unknown capability or non-boolean value: ${key}`);
+      }
+    }
+    const next = { ...(await this.get(appId)), ...changes } as Record<AppCapabilityKey, boolean>;
+    for (const key of APP_CAPABILITY_KEYS) {
+      if (!next[key]) {
+        for (const dependent of APP_CAPABILITY_KEYS) {
+          if (DEPENDENCIES[dependent]?.includes(key) && next[dependent]) {
+            throw new InvalidAppCapabilitiesError(`Cannot disable '${key}' while dependent capability '${dependent}' is enabled.`);
+          }
+        }
+      }
+      if (next[key]) {
+        for (const dependency of DEPENDENCIES[key] ?? []) {
+          if (!next[dependency]) throw new InvalidAppCapabilitiesError(`'${key}' requires '${dependency}'.`);
+        }
+      }
+    }
+    await this.port.saveCapabilities(appId, next, this.now());
+    return next;
+  }
+
+  async isEnabled(appId: AppId, capability: AppCapabilityKey): Promise<boolean> {
+    return (await this.get(appId))[capability];
+  }
+
+  async assertEnabled(appId: AppId, capability: AppCapabilityKey): Promise<void> {
+    if (!(await this.isEnabled(appId, capability))) throw new AppCapabilityDisabledError(appId, capability);
+  }
+
+  private validateAppId(appId: AppId): void {
+    if (typeof appId !== "string" || appId.length < 1 || appId.length > 128) {
+      throw new InvalidAppCapabilitiesError("appId is required.");
+    }
+  }
+}

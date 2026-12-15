@@ -1,5 +1,6 @@
 import type { AppId, AppUserId } from "../identity/identity.types.js";
 import type { PresencePort, PresencePrivacy, UserPresence } from "./presence.types.js";
+import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
 import { InvalidPresenceInputError } from "./presence.types.js";
 
 export interface PresenceServiceOptions {
@@ -18,7 +19,7 @@ export class PresenceService {
   private readonly leaseTtlSeconds: number;
   private readonly maxFriendsPageSize: number;
 
-  constructor(private readonly port: PresencePort, options: PresenceServiceOptions = {}) {
+  constructor(private readonly port: PresencePort, options: PresenceServiceOptions = {}, private readonly capabilities?: AppCapabilityChecker) {
     this.now = options.now ?? (() => new Date());
     this.leaseTtlSeconds = options.leaseTtlSeconds ?? 90;
     this.maxFriendsPageSize = options.maxFriendsPageSize ?? 100;
@@ -32,6 +33,7 @@ export class PresenceService {
 
   async heartbeat(input: { appId: AppId; userId: AppUserId; sessionId: string }): Promise<PresenceHeartbeat> {
     this.validateIdentity(input.appId, input.userId);
+    await this.capabilities?.assertEnabled(input.appId, "presence");
     const sessionId = input.sessionId;
     if (typeof sessionId !== "string" || sessionId.length < 8 || sessionId.length > 128) {
       throw new InvalidPresenceInputError("sessionId must contain between 8 and 128 characters");
@@ -44,6 +46,7 @@ export class PresenceService {
 
   async disconnect(input: { appId: AppId; userId: AppUserId; sessionId: string }): Promise<boolean> {
     this.validateIdentity(input.appId, input.userId);
+    await this.capabilities?.assertEnabled(input.appId, "presence");
     if (typeof input.sessionId !== "string" || input.sessionId.length < 8 || input.sessionId.length > 128) {
       throw new InvalidPresenceInputError("sessionId must contain between 8 and 128 characters");
     }
@@ -54,6 +57,8 @@ export class PresenceService {
     appId: AppId; userId: AppUserId; visibility: PresencePrivacy["visibility"]; showLastSeen: boolean;
   }): Promise<PresencePrivacy> {
     this.validateIdentity(input.appId, input.userId);
+    await this.capabilities?.assertEnabled(input.appId, "presence");
+    if (input.showLastSeen) await this.capabilities?.assertEnabled(input.appId, "presence.lastSeen");
     if (!["everyone", "friends", "nobody"].includes(input.visibility) || typeof input.showLastSeen !== "boolean") {
       throw new InvalidPresenceInputError("Invalid presence privacy settings");
     }
@@ -68,11 +73,17 @@ export class PresenceService {
   async get(input: { appId: AppId; viewerId: AppUserId; targetId: AppUserId }): Promise<UserPresence | null> {
     this.validateIdentity(input.appId, input.viewerId);
     this.validateIdentity(input.appId, input.targetId);
-    return this.port.getPresence({ ...input, now: this.now() });
+    await this.capabilities?.assertEnabled(input.appId, "presence");
+    const result = await this.port.getPresence({ ...input, now: this.now() });
+    if (result && !(await this.capabilities?.isEnabled(input.appId, "presence.lastSeen") ?? false)) {
+      return { ...result, lastSeenAt: null };
+    }
+    return result;
   }
 
   async friends(input: { appId: AppId; viewerId: AppUserId; limit?: number }): Promise<readonly UserPresence[]> {
     this.validateIdentity(input.appId, input.viewerId);
+    await this.capabilities?.assertEnabled(input.appId, "presence");
     const limit = input.limit ?? 50;
     if (!Number.isInteger(limit) || limit < 1 || limit > this.maxFriendsPageSize) {
       throw new InvalidPresenceInputError(`limit must be an integer between 1 and ${this.maxFriendsPageSize}`);

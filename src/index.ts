@@ -37,3 +37,6 @@ export type { ModerationPort, ModerationReport, ModerationReportReason, Moderati
 
 export { PresenceService, InvalidPresenceInputError } from "./presence/index.js";
 export type { PresencePort, PresencePrivacy, PresenceStatus, PresenceVisibility, UserPresence, PresenceServiceOptions, PresenceHeartbeat } from "./presence/index.js";
+
+export { AppCapabilitiesService, AppCapabilityDisabledError, InvalidAppCapabilitiesError, APP_CAPABILITY_KEYS } from "./app-capabilities/index.js";
+export type { AppCapabilities, AppCapabilitiesPort, AppCapabilityChecker, AppCapabilityKey } from "./app-capabilities/index.js";
