@@ -25,7 +25,7 @@ import { AuthenticationService } from "../authentication/authentication.service.
 import { CredentialVerificationService } from "../authentication/credential-verification.service.js";
 import type { CredentialNonceStore, CredentialProviderRegistration, CredentialVerificationOptions } from "../authentication/credential-verification.types.js";
 import type { TelegramMiniAppVerifier } from "../authentication/telegram-mini-app-verifier.js";
-import type { AppId, AppUserId } from "../identity/identity.types.js";
+import type { AppId, AppUserId, IdentityProvider } from "../identity/identity.types.js";
 
 export interface SocialCoreOptions {
   /** A shared pg Pool. The runtime does not close it unless ownsPool is true. */
@@ -125,7 +125,7 @@ export class SocialCoreRuntime {
   /** Authenticate credentials using the configured app/provider verifier registry. */
   authenticate(input: {
     readonly appId: AppId;
-    readonly provider: string;
+    readonly provider: IdentityProvider;
     readonly token: string;
     readonly expectedNonce: string;
   }) {
