@@ -1,0 +1,216 @@
+import { createHash } from "node:crypto";
+import type { Pool, PoolClient, QueryResultRow } from "pg";
+import type { AppId, AppUserId, GlobalUserId, GlobalIdentity } from "../identity/identity.types.js";
+import type { AppRegistration, AppRegistryPort } from "../app-registry/app-registry.types.js";
+import { AppRegistryConflictError } from "../app-registry/app-registry.types.js";
+import type { IdentityLinkingPort, IdentityLinkAuditEvent } from "../identity-linking/identity-linking.types.js";
+import type { ConsentEnginePort, ConsentAuditEvent } from "../consent/consent-engine.types.js";
+import type { SharingConsent } from "../consent/consent.types.js";
+import type { AuditEvent, AuditLogPort } from "../audit/audit.types.js";
+
+interface AppRow extends QueryResultRow {
+  app_id: string; slug: string; display_name: string; status: "active" | "suspended";
+  created_at: Date; updated_at: Date;
+}
+interface ConsentRow extends QueryResultRow {
+  id: string; global_user_id: string; source_app_id: string; target_app_id: string;
+  permission: SharingConsent["permission"]; granted_at: Date; revoked_at: Date | null; policy_version: string;
+}
+
+function mapApp(row: AppRow): AppRegistration {
+  return { appId: row.app_id as AppId, slug: row.slug, displayName: row.display_name,
+    status: row.status, createdAt: row.created_at, updatedAt: row.updated_at };
+}
+function mapConsent(row: ConsentRow): SharingConsent {
+  return { id: row.id, globalUserId: row.global_user_id as GlobalUserId,
+    sourceAppId: row.source_app_id as AppId, targetAppId: row.target_app_id as AppId,
+    permission: row.permission, grantedAt: row.granted_at, revokedAt: row.revoked_at,
+    policyVersion: row.policy_version };
+}
+function stableJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  const object = value as Record<string, unknown>;
+  return `{${Object.keys(object).sort().map((key) => `${JSON.stringify(key)}:${stableJson(object[key])}`).join(",")}}`;
+}
+async function inTransaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+function translateUnique(error: unknown): never {
+  if (typeof error === "object" && error !== null && "code" in error &&
+      (error as { code?: string }).code === "23505") {
+    throw new AppRegistryConflictError("An application with this appId or slug already exists.");
+  }
+  throw error;
+}
+
+/**
+ * PostgreSQL adapter for the initial SocialCore persistence ports.
+ * Run migrations before constructing services that use this adapter.
+ */
+export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort {
+  constructor(private readonly pool: Pool) {}
+
+  async findById(appId: AppId): Promise<AppRegistration | null> {
+    const result = await this.pool.query<AppRow>("SELECT * FROM social_apps WHERE app_id = $1", [appId]);
+    return result.rows[0] ? mapApp(result.rows[0]) : null;
+  }
+  async findBySlug(slug: string): Promise<AppRegistration | null> {
+    const result = await this.pool.query<AppRow>("SELECT * FROM social_apps WHERE slug = $1", [slug]);
+    return result.rows[0] ? mapApp(result.rows[0]) : null;
+  }
+  async create(app: AppRegistration): Promise<void> {
+    try {
+      await this.pool.query(
+        "INSERT INTO social_apps (app_id, slug, display_name, status, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6)",
+        [app.appId, app.slug, app.displayName, app.status, app.createdAt, app.updatedAt],
+      );
+    } catch (error) { translateUnique(error); }
+  }
+  async update(app: AppRegistration): Promise<void> {
+    await this.pool.query(
+      "UPDATE social_apps SET display_name=$2, status=$3, updated_at=$4 WHERE app_id=$1",
+      [app.appId, app.displayName, app.status, app.updatedAt],
+    );
+  }
+  async list(): Promise<readonly AppRegistration[]> {
+    const result = await this.pool.query<AppRow>("SELECT * FROM social_apps ORDER BY created_at, app_id");
+    return result.rows.map(mapApp);
+  }
+
+  async linkAccountsAtomically(input: {
+    readonly globalIdentity: GlobalIdentity;
+    readonly first: { readonly appId: AppId; readonly appUserId: AppUserId };
+    readonly second: { readonly appId: AppId; readonly appUserId: AppUserId };
+    readonly auditEvent: IdentityLinkAuditEvent;
+  }): Promise<void> {
+    await inTransaction(this.pool, async (client) => {
+      const accounts = [input.first, input.second].sort((a,b) =>
+        `${a.appId}:${a.appUserId}`.localeCompare(`${b.appId}:${b.appUserId}`));
+      for (const account of accounts) {
+        const row = await client.query(
+          "SELECT global_user_id FROM social_app_accounts WHERE app_id=$1 AND app_user_id=$2 FOR UPDATE",
+          [account.appId, account.appUserId],
+        );
+        if (!row.rows[0]) throw new Error("ACCOUNT_NOT_FOUND");
+        if (row.rows[0].global_user_id !== null) throw new Error("ACCOUNT_LINK_CONFLICT");
+      }
+      await client.query("INSERT INTO social_global_identities (global_user_id, created_at) VALUES ($1,$2)",
+        [input.globalIdentity.id, input.globalIdentity.createdAt]);
+      for (const account of accounts) {
+        const updated = await client.query(
+          "UPDATE social_app_accounts SET global_user_id=$3 WHERE app_id=$1 AND app_user_id=$2 AND global_user_id IS NULL",
+          [account.appId, account.appUserId, input.globalIdentity.id],
+        );
+        if (updated.rowCount !== 1) throw new Error("ACCOUNT_LINK_CONFLICT");
+      }
+      await client.query(
+        "INSERT INTO social_identity_link_audit (global_user_id, accounts, occurred_at) VALUES ($1,$2::jsonb,$3)",
+        [input.auditEvent.globalUserId, JSON.stringify(input.auditEvent.accounts), input.auditEvent.occurredAt],
+      );
+    });
+  }
+
+  async findActive(input: {
+    readonly globalUserId: GlobalUserId; readonly sourceAppId: AppId;
+    readonly targetAppId: AppId; readonly permission: SharingConsent["permission"];
+  }): Promise<SharingConsent | null> {
+    const result = await this.pool.query<ConsentRow>(
+      "SELECT * FROM social_consents WHERE global_user_id=$1 AND source_app_id=$2 AND target_app_id=$3 AND permission=$4 AND revoked_at IS NULL",
+      [input.globalUserId, input.sourceAppId, input.targetAppId, input.permission],
+    );
+    return result.rows[0] ? mapConsent(result.rows[0]) : null;
+  }
+
+  async grantAtomically(input: { readonly consent: SharingConsent; readonly auditEvent: ConsentAuditEvent }): Promise<SharingConsent> {
+    return inTransaction(this.pool, async (client) => {
+      const c = input.consent;
+      const inserted = await client.query<ConsentRow>(
+        `INSERT INTO social_consents (id,global_user_id,source_app_id,target_app_id,permission,granted_at,revoked_at,policy_version)
+         VALUES ($1,$2,$3,$4,$5,$6,NULL,$7)
+         ON CONFLICT (global_user_id,source_app_id,target_app_id,permission) WHERE revoked_at IS NULL DO NOTHING
+         RETURNING *`,
+        [c.id,c.globalUserId,c.sourceAppId,c.targetAppId,c.permission,c.grantedAt,c.policyVersion],
+      );
+      if (inserted.rows[0]) {
+        const e=input.auditEvent;
+        await client.query(
+          "INSERT INTO social_consent_audit (event_type,consent_id,global_user_id,source_app_id,target_app_id,permission,policy_version,occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+          [e.type,e.consentId,e.globalUserId,e.sourceAppId,e.targetAppId,e.permission,e.policyVersion,e.occurredAt],
+        );
+        return mapConsent(inserted.rows[0]);
+      }
+      const existing = await client.query<ConsentRow>(
+        "SELECT * FROM social_consents WHERE global_user_id=$1 AND source_app_id=$2 AND target_app_id=$3 AND permission=$4 AND revoked_at IS NULL FOR UPDATE",
+        [c.globalUserId,c.sourceAppId,c.targetAppId,c.permission],
+      );
+      if (!existing.rows[0]) throw new Error("CONSENT_CONCURRENT_WRITE");
+      return mapConsent(existing.rows[0]);
+    });
+  }
+
+  async revokeAtomically(input: {
+    readonly consentId: string; readonly globalUserId: GlobalUserId; readonly sourceAppId: AppId;
+    readonly targetAppId: AppId; readonly permission: SharingConsent["permission"];
+    readonly revokedAt: Date; readonly auditEvent: ConsentAuditEvent;
+  }): Promise<SharingConsent | null> {
+    return inTransaction(this.pool, async (client) => {
+      const result = await client.query<ConsentRow>(
+        `UPDATE social_consents SET revoked_at=$7
+         WHERE id=$1 AND global_user_id=$2 AND source_app_id=$3 AND target_app_id=$4 AND permission=$5 AND revoked_at IS NULL
+         RETURNING *`,
+        [input.consentId,input.globalUserId,input.sourceAppId,input.targetAppId,input.permission,input.revokedAt,input.revokedAt],
+      );
+      if (!result.rows[0]) return null;
+      const e=input.auditEvent;
+      await client.query(
+        "INSERT INTO social_consent_audit (event_type,consent_id,global_user_id,source_app_id,target_app_id,permission,policy_version,occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+        [e.type,e.consentId,e.globalUserId,e.sourceAppId,e.targetAppId,e.permission,e.policyVersion,e.occurredAt],
+      );
+      return mapConsent(result.rows[0]);
+    });
+  }
+
+  async appendAtomically(event: AuditEvent): Promise<AuditEvent> {
+    return inTransaction(this.pool, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [event.appId]);
+      const head = await client.query<{ sequence: string; last_hash: string }>(
+        "SELECT sequence,last_hash FROM social_audit_chain_heads WHERE app_id=$1 FOR UPDATE", [event.appId],
+      );
+      const sequence = head.rows[0] ? BigInt(head.rows[0].sequence) + 1n : 1n;
+      const previousHash = head.rows[0]?.last_hash ?? "0".repeat(64);
+      const payload = {
+        id:event.id, appId:event.appId, actor:event.actor, action:event.action,
+        resourceType:event.resourceType, resourceId:event.resourceId ?? null,
+        outcome:event.outcome, reasonCode:event.reasonCode ?? null,
+        correlationId:event.correlationId, metadata:event.metadata, occurredAt:event.occurredAt.toISOString(),
+      };
+      const hash = createHash("sha256").update(previousHash).update(stableJson(payload)).digest("hex");
+      await client.query(
+        `INSERT INTO social_audit_events
+         (id,app_id,sequence,actor_type,actor_id,action,resource_type,resource_id,outcome,reason_code,correlation_id,metadata,occurred_at,previous_hash,event_hash)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15)`,
+        [event.id,event.appId,sequence.toString(),event.actor.type,event.actor.id,event.action,event.resourceType,
+          event.resourceId ?? null,event.outcome,event.reasonCode ?? null,event.correlationId,
+          JSON.stringify(event.metadata),event.occurredAt,previousHash,hash],
+      );
+      await client.query(
+        `INSERT INTO social_audit_chain_heads (app_id,sequence,last_hash) VALUES ($1,$2,$3)
+         ON CONFLICT (app_id) DO UPDATE SET sequence=EXCLUDED.sequence,last_hash=EXCLUDED.last_hash`,
+        [event.appId,sequence.toString(),hash],
+      );
+      return event;
+    });
+  }
+}
