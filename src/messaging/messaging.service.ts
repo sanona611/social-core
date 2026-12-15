@@ -10,7 +10,6 @@ export interface MessagingServiceOptions {
   readonly maxPageSize?: number;
   readonly maxMessageLength?: number;
   readonly capabilities?: AppCapabilityChecker;
-  readonly capabilities?: AppCapabilityChecker;
 }
 
 export class MessagingService {
@@ -18,7 +17,6 @@ export class MessagingService {
   private readonly idGenerator: () => string;
   private readonly maxPageSize: number;
   private readonly maxMessageLength: number;
-  private readonly capabilities?: AppCapabilityChecker;
   private readonly capabilities?: AppCapabilityChecker;
 
   constructor(private readonly port: MessagingPort, options: MessagingServiceOptions = {}) {

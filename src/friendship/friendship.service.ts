@@ -4,12 +4,10 @@ import { InvalidFriendshipInputError } from "./friendship.types.js";
 import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
 
 export interface FriendshipServiceOptions { readonly now?: () => Date; readonly maxPageSize?: number; readonly capabilities?: AppCapabilityChecker; }
-  readonly capabilities?: AppCapabilityChecker;
 
 export class FriendshipService {
   private readonly now: () => Date;
   private readonly maxPageSize: number;
-  private readonly capabilities?: AppCapabilityChecker;
   private readonly capabilities?: AppCapabilityChecker;
   constructor(private readonly port: FriendshipPort, options: FriendshipServiceOptions = {}) {
     this.now = options.now ?? (() => new Date());

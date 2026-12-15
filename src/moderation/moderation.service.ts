@@ -6,12 +6,10 @@ import { InvalidModerationInputError, ModerationPermissionError } from "./modera
 import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
 
 export interface ModerationServiceOptions { readonly now?: () => Date; readonly maxPageSize?: number; readonly capabilities?: AppCapabilityChecker; }
-  readonly capabilities?: AppCapabilityChecker;
 const REASONS = new Set<ModerationReportReason>(["harassment","spam","hate","impersonation","inappropriate_content","threats","other"]);
 export class ModerationService {
   private readonly now: () => Date;
   private readonly maxPageSize: number;
-  private readonly capabilities?: AppCapabilityChecker;
   private readonly capabilities?: AppCapabilityChecker;
   constructor(private readonly port: ModerationPort, private readonly authorization: AuthorizationService,
     options: ModerationServiceOptions = {}) {

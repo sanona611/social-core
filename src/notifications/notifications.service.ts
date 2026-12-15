@@ -9,13 +9,11 @@ export interface NotificationsServiceOptions {
   readonly now?: () => Date;
   readonly maxPageSize?: number;
   readonly capabilities?: AppCapabilityChecker;
-  readonly capabilities?: AppCapabilityChecker;
 }
 
 export class NotificationsService {
   private readonly now: () => Date;
   private readonly maxPageSize: number;
-  private readonly capabilities?: AppCapabilityChecker;
   private readonly capabilities?: AppCapabilityChecker;
 
   constructor(private readonly port: NotificationPort, options: NotificationsServiceOptions = {}) {
@@ -32,9 +30,6 @@ export class NotificationsService {
     const before = input.before ?? null;
     if (before !== null && (!/^\d+$/.test(before) || BigInt(before) < 1n)) throw new InvalidNotificationInputError("Invalid notification cursor.");
 
-    await this.capabilities?.assertEnabled(input.appId, "notifications.readReceipts");
-
-    await this.capabilities?.assertEnabled(input.appId, "notifications.readReceipts");
     return this.port.listNotifications({ appId: input.appId, userId: input.userId, before, limit });
   }
 
@@ -66,17 +61,19 @@ export class NotificationsService {
     return this.port.listNotificationPreferences(input);
   }
 
-  markConversationRead(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<string> {
+  async markConversationRead(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<string> {
     await this.capabilities?.assertEnabled(input.appId, "notifications");
     this.validateIdentity(input.appId, input.userId);
     if (!input.conversationId?.trim()) throw new InvalidNotificationInputError("conversationId is required.");
+    await this.capabilities?.assertEnabled(input.appId, "notifications.readReceipts");
     return this.port.markConversationRead(input);
   }
 
-  conversationReadState(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<readonly ConversationReadState[]> {
+  async conversationReadState(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<readonly ConversationReadState[]> {
     await this.capabilities?.assertEnabled(input.appId, "notifications");
     this.validateIdentity(input.appId, input.userId);
     if (!input.conversationId?.trim()) throw new InvalidNotificationInputError("conversationId is required.");
+    await this.capabilities?.assertEnabled(input.appId, "notifications.readReceipts");
     return this.port.getConversationReadState(input);
   }
 
