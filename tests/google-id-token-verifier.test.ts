@@ -29,7 +29,7 @@ async function fixture() {
       .setExpirationTime(now + 300)
       .sign(privateKey);
 
-  return { verifier, sign };
+  return { verifier, sign, privateKey };
 }
 
 test("Google verifier accepts a correctly signed RS256 ID token and maps OIDC claims", async () => {
@@ -53,8 +53,7 @@ test("Google verifier rejects invalid signatures", async () => {
 });
 
 test("Google verifier rejects untrusted issuer and audience", async () => {
-  const { verifier } = await fixture();
-  const { privateKey } = await generateKeyPair("RS256");
+  const { verifier, privateKey } = await fixture();
   const wrongIssuer = await new SignJWT({ nonce })
     .setProtectedHeader({ alg: "RS256", kid: "google-test-key" })
     .setIssuer("https://attacker.example")
@@ -63,7 +62,16 @@ test("Google verifier rejects untrusted issuer and audience", async () => {
     .setIssuedAt(now)
     .setExpirationTime(now + 300)
     .sign(privateKey);
+  const wrongAudience = await new SignJWT({ nonce })
+    .setProtectedHeader({ alg: "RS256", kid: "google-test-key" })
+    .setIssuer(issuer)
+    .setAudience("attacker-client")
+    .setSubject("subject")
+    .setIssuedAt(now)
+    .setExpirationTime(now + 300)
+    .sign(privateKey);
   await assert.rejects(verifier.verify(wrongIssuer));
+  await assert.rejects(verifier.verify(wrongAudience));
 });
 
 test("Google verifier rejects expired tokens and unsupported signing algorithms", async () => {
