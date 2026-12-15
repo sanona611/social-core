@@ -1,3 +1,5 @@
+export { AuthorizationService, InvalidAuthorizationInputError } from "./authorization/authorization.service.js";
+export type { AppRole, AuthorizationPort, AuthorizationServiceOptions, RoleAssignment } from "./authorization/authorization.service.js";
 export type { AppAccount, AppId, AppUserId, ExternalIdentityRecord, GlobalIdentity, GlobalUserId, IdentityId, IdentityProvider, VerifiedExternalIdentity } from "./identity/identity.types.js";
 export { ExternalIdentityConflictError, InvalidExternalIdentityError, ExternalIdentityRegistryService } from "./external-identity/index.js";
 export type { ExternalIdentityIdGenerator, ExternalIdentityRepository, ResolveOrCreateAccountInput, ResolveOrCreateAccountResult } from "./external-identity/index.js";

@@ -194,6 +194,51 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
   }
 
 
+  async defineRoleAtomically(input: { appId: AppId; roleId: string; name: string; permissions: readonly string[]; createdAt: Date }): Promise<import("../authorization/authorization.service.js").AppRole> {
+    return inTransaction(this.pool, async (client) => {
+      const inserted = await client.query(
+        "INSERT INTO social_app_roles(app_id,role_id,role_name,created_at) VALUES($1,$2,$3,$4) RETURNING created_at",
+        [input.appId,input.roleId,input.name,input.createdAt],
+      );
+      for (const permission of input.permissions) {
+        await client.query(
+          "INSERT INTO social_role_permissions(app_id,role_id,permission) VALUES($1,$2,$3)",
+          [input.appId,input.roleId,permission],
+        );
+      }
+      return { appId: input.appId, roleId: input.roleId, name: input.name, permissions: input.permissions, createdAt: inserted.rows[0].created_at };
+    });
+  }
+
+  async assignRoleAtomically(input: import("../authorization/authorization.service.js").RoleAssignment): Promise<void> {
+    await this.pool.query(
+      "INSERT INTO social_user_roles(app_id,app_user_id,role_id,assigned_at,assigned_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT(app_id,app_user_id,role_id) DO NOTHING",
+      [input.appId,input.appUserId,input.roleId,input.assignedAt,input.assignedBy],
+    );
+  }
+
+  async revokeRoleAtomically(input: { appId: AppId; appUserId: AppUserId; roleId: string }): Promise<boolean> {
+    const result = await this.pool.query(
+      "DELETE FROM social_user_roles WHERE app_id=$1 AND app_user_id=$2 AND role_id=$3",
+      [input.appId,input.appUserId,input.roleId],
+    );
+    return result.rowCount === 1;
+  }
+
+  async hasPermission(input: { appId: AppId; appUserId: AppUserId; permission: string }): Promise<boolean> {
+    const result = await this.pool.query(
+      `SELECT EXISTS (
+        SELECT 1
+        FROM social_user_roles ur
+        JOIN social_role_permissions rp
+          ON rp.app_id=ur.app_id AND rp.role_id=ur.role_id
+        WHERE ur.app_id=$1 AND ur.app_user_id=$2 AND rp.permission=$3
+      ) AS allowed`,
+      [input.appId,input.appUserId,input.permission],
+    );
+    return result.rows[0]?.allowed === true;
+  }
+
   async findActiveSessionByAccessTokenHash(input: { readonly appId: AppId; readonly accessTokenHash: string }): Promise<{
     readonly sessionId: string; readonly appId: AppId; readonly appUserId: AppUserId; readonly accessExpiresAt: Date;
   } | null> {

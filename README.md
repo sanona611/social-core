@@ -14,6 +14,7 @@ Game-agnostic, multi-application social platform core.
 - Telegram Mini App initData verifier with HMAC-SHA-256 validation, freshness checks, and atomic replay prevention.
 - Session management with refresh-token rotation and reuse detection.
 - App-scoped external identity registry for linking verified provider subjects to local accounts.
+- App-scoped role-based authorization with explicit permissions and default-deny evaluation.
 
 ## PostgreSQL setup
 
@@ -127,3 +128,34 @@ npm run build
 ```
 
 The test suite has two layers: `npm test` type-checks contract assertions and runs runtime tests matching `tests/**/*.test.ts`; `npm run test:postgres` runs the PostgreSQL integration suite directly. Configure `DATABASE_URL` to a dedicated test database before running integration tests. The PostgreSQL suite writes test records and should never target a production database. The tenant RLS suite additionally requires `SOCIAL_CORE_ADMIN_DATABASE_URL` pointing to the same dedicated test database through a PostgreSQL superuser connection; it creates temporary tenant roles and exercises `SET SESSION AUTHORIZATION`. Keep this variable unset for ordinary runs that do not have a dedicated admin test connection.
+
+
+## App-scoped authorization
+
+Define roles with explicit permissions, assign them to app-local accounts, and check authorization on every protected server operation. Roles and assignments are scoped by `app_id`; there are no wildcard permissions or implicit administrator grants. A role assignment in one app never grants access in another. Role creation, assignment, and revocation must use the trusted SocialCore persistence connection; tenant SQL roles receive read-only visibility through RLS. Apply migration 006 before using `AuthorizationService`.
+
+```ts
+import { AuthorizationService } from "@social-core/core";
+import { PostgresPersistence } from "@social-core/core/postgres";
+
+const authorization = new AuthorizationService(persistence);
+await authorization.defineRole({
+  appId: "shelemkadeh" as AppId,
+  roleId: "moderator",
+  name: "Moderator",
+  permissions: ["reports.review", "users.suspend"],
+});
+await authorization.assignRole({
+  appId: "shelemkadeh" as AppId,
+  appUserId,
+  roleId: "moderator",
+  assignedBy: "system",
+});
+const allowed = await authorization.authorize({
+  appId: "shelemkadeh" as AppId,
+  appUserId,
+  permission: "reports.review",
+});
+```
+
+The service is a policy primitive, not an HTTP middleware. Resolve the authenticated account from the verified session first; never accept `appUserId`, `assignedBy`, or permission decisions as trusted client claims. Enforce object ownership and resource-specific rules in the domain operation as well.
