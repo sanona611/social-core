@@ -297,6 +297,47 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       }));
     });
 
+    await t.test("notifications, outbox idempotency, preferences, and read receipts are app-scoped", async () => {
+      const alice = `notify-a-${suffix}` as AppUserId;
+      const bob = `notify-b-${suffix}` as AppUserId;
+      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3)", [appA,alice,bob]);
+      const request = await persistence.sendFriendRequest({appId:appA,requesterId:alice,addresseeId:bob,now});
+      await persistence.respondToFriendRequest({appId:appA,requestId:request.requestId,actorId:bob,accept:true,now});
+      const first = await persistence.sendMessage({
+        appId:appA,senderId:alice,recipientId:bob,messageId:`notify-message-1-${suffix}`,
+        clientMessageId:`notify-client-1-${suffix}`,body:"notification test",now,
+      });
+      const inbox = await persistence.listNotifications({appId:appA,userId:bob,before:null,limit:10});
+      assert.equal(inbox.notifications.length,1);
+      assert.equal(inbox.notifications[0]?.payload.messageId,first.messageId);
+      assert.equal(await persistence.unreadNotificationCount({appId:appA,userId:bob}),1);
+      assert.equal(await persistence.markNotificationRead({
+        appId:appA,userId:bob,notificationId:inbox.notifications[0]!.notificationId,now,
+      }),true);
+      assert.equal(await persistence.unreadNotificationCount({appId:appA,userId:bob}),0);
+
+      const conversationId = first.conversationId;
+      const readSequence = await persistence.markConversationRead({appId:appA,conversationId,userId:bob});
+      assert.equal(readSequence,first.messageSequence);
+      const readState = await persistence.getConversationReadState({appId:appA,conversationId,userId:alice});
+      assert.equal(readState.find(item => item.appUserId===bob)?.lastReadSequence,first.messageSequence);
+
+      await persistence.setNotificationPreference({
+        appId:appA,userId:bob,notificationType:"message.received",enabled:false,now,
+      });
+      await persistence.sendMessage({
+        appId:appA,senderId:alice,recipientId:bob,messageId:`notify-message-2-${suffix}`,
+        clientMessageId:`notify-client-2-${suffix}`,body:"muted notification",now:new Date(now.getTime()+1),
+      });
+      assert.equal((await persistence.listNotifications({appId:appA,userId:bob,before:null,limit:10})).notifications.length,1);
+      const claimed = await persistence.claimNotificationOutbox({
+        now:new Date(now.getTime()+1000),lockUntil:new Date(now.getTime()+60000),limit:10,
+      });
+      assert.equal(claimed.filter(event => event.eventKey.includes(first.messageId)).length,1);
+      assert.equal(await persistence.completeNotificationOutbox({eventId:claimed[0]!.eventId,now}),true);
+      assert.equal(await persistence.unreadNotificationCount({appId:appB,userId:bob}),0);
+    });
+
     await t.test("authorization changes and hash-chain audit records commit atomically", async () => {
       const appUserId = `it-authz-user-${suffix}` as AppUserId;
       await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)", [appB, appUserId]);
