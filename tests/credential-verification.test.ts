@@ -12,6 +12,7 @@ const validClaims: VerifiedProviderClaims = {
   issuer: "https://issuer.example",
   subject: "provider-subject-123",
   audience: ["social-core-client", "other-client"],
+  authorizedParty: "social-core-client",
   issuedAt: Math.floor(now.getTime() / 1000) - 30,
   expiresAt: Math.floor(now.getTime() / 1000) + 300,
   nonce,
@@ -63,6 +64,31 @@ test("credential verification rejects wrong issuer, audience and nonce", async (
   ]) {
     await assert.rejects(service([registration(appA, claims)]).verify(input), CredentialVerificationError);
   }
+});
+
+test("OIDC authorized party is required and validated for multiple audiences", async () => {
+  const invalidClaims = [
+    { ...validClaims, authorizedParty: undefined },
+    { ...validClaims, authorizedParty: "attacker-client" },
+    { ...validClaims, authorizedParty: "other-client" },
+    { ...validClaims, audience: ["social-core-client", ""] },
+  ];
+  for (const claims of invalidClaims) {
+    await assert.rejects(
+      service([registration(appA, claims as VerifiedProviderClaims)]).verify(input),
+      CredentialVerificationError,
+    );
+  }
+  await service([registration()]).verify(input);
+});
+
+test("OIDC authorized party is validated when present with a single audience", async () => {
+  const singleAudience = { ...validClaims, audience: "social-core-client" };
+  await service([registration(appA, singleAudience)]).verify(input);
+  await assert.rejects(
+    service([registration(appA, { ...singleAudience, authorizedParty: "attacker-client" })]).verify(input),
+    CredentialVerificationError,
+  );
 });
 
 test("credential verification rejects expired, future-issued and stale credentials", async () => {

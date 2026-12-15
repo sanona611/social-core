@@ -5,6 +5,8 @@ export interface VerifiedProviderClaims {
   readonly issuer: string;
   readonly subject: string;
   readonly audience: string | readonly string[];
+  /** OIDC authorized party (azp); required when the ID token has multiple audiences. */
+  readonly authorizedParty?: string;
   readonly expiresAt: number;
   readonly issuedAt: number;
   readonly nonce: string;

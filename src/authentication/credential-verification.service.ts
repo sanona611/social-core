@@ -99,7 +99,20 @@ export class CredentialVerificationService {
 
     const audiences = typeof claims.audience === "string" ? [claims.audience] : claims.audience;
     if (!Array.isArray(audiences) ||
+        audiences.length === 0 ||
+        audiences.some((audience) => typeof audience !== "string" || audience.length === 0) ||
         !audiences.some((audience) => expectedAudiences.includes(audience))) {
+      throw new CredentialVerificationError();
+    }
+
+    // OIDC Core: azp must be checked when present and is required for multiple audiences.
+    if (audiences.length > 1 && !claims.authorizedParty) {
+      throw new CredentialVerificationError();
+    }
+    if (claims.authorizedParty !== undefined &&
+        (typeof claims.authorizedParty !== "string" ||
+         !expectedAudiences.includes(claims.authorizedParty) ||
+         !audiences.includes(claims.authorizedParty))) {
       throw new CredentialVerificationError();
     }
 
