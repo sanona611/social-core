@@ -334,7 +334,9 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         now:new Date(now.getTime()+1000),lockUntil:new Date(now.getTime()+60000),limit:10,
       });
       assert.equal(claimed.filter(event => event.eventKey.includes(first.messageId)).length,1);
-      assert.equal(await persistence.completeNotificationOutbox({eventId:claimed[0]!.eventId,now}),true);
+      const ownEvent = claimed.find(event => event.eventKey.includes(first.messageId));
+      assert.ok(ownEvent);
+      assert.equal(await persistence.completeNotificationOutbox({eventId:ownEvent.eventId,now}),true);
       assert.equal(await persistence.unreadNotificationCount({appId:appB,userId:bob}),0);
     });
 
