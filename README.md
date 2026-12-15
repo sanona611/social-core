@@ -1,5 +1,186 @@
-export { PostgresPersistence } from "./postgres.persistence.js";
-export type { PostgresPersistenceOptions } from "./postgres.types.js";
+# SocialCore
+
+Game-agnostic, multi-application social platform core.
+
+## Foundation
+
+- App registry and app-local account identity contracts.
+- Optional cross-app identity linking with paired, single-use ownership proofs.
+- Explicit permission-scoped consent (default deny).
+- Append-only audit service with per-app SHA-256 hash chaining.
+- PostgreSQL persistence adapters for app registry, identity linking, consent, and audit.
+- Provider-agnostic external credential verification with app-scoped issuer/audience and nonce validation.
+- Native Google OpenID Connect ID-token verifier using RS256 and Google's rotating JWKS.
+- Telegram Mini App initData verifier with HMAC-SHA-256 validation, freshness checks, and atomic replay prevention.
+- Session management with refresh-token rotation and reuse detection.
+- App-scoped external identity registry for linking verified provider subjects to local accounts.
+- App-scoped role-based authorization with explicit permissions and default-deny evaluation.
+- Private direct messaging restricted to accepted friends, with per-user history clearing and idempotent sends.
+- App-scoped notification inbox and preferences, transactional message notification outbox, and per-conversation read receipts.
+
+## PostgreSQL setup
+
+Requires PostgreSQL 14+ and Node.js 20+.
+
+Apply all schema migrations in order using a migration role:
+
+```bash
+for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql migrations/011_moderation_reports.sql; do
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" || exit 1
+done
+```
+
+Create a `pg.Pool` in the consuming backend and pass it to `PostgresPersistence`:
+
+```ts
+import { Pool } from "pg";
+import { PostgresPersistence } from "@social-core/core/postgres";
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const persistence = new PostgresPersistence(pool);
+```
+
+## External credential verification
+
+### Google OpenID Connect
+
+SocialCore includes a Google ID-token adapter. It verifies the JWT signature locally against Google's remote JWKS, pins the accepted signing algorithm to RS256, validates Google's issuer, checks the configured OAuth client audience, and requires the standard identity/time/nonce claims. JWKS rotation and HTTP cache behavior are handled by the JOSE remote-JWKS implementation.
+
+Install dependencies and configure the same client ID in both the adapter and the app-scoped registration:
+
+```ts
+import {
+  CredentialVerificationService,
+  GoogleIdTokenVerifier,
+} from "@social-core/core";
+import type { AppId } from "@social-core/core";
+
+const googleClientId = process.env.GOOGLE_CLIENT_ID!;
+const googleVerifier = new GoogleIdTokenVerifier({
+  audiences: [googleClientId],
+});
+
+const credentials = new CredentialVerificationService([{
+  appId: "shelemkadeh" as AppId,
+  provider: "google",
+  issuer: "https://accounts.google.com",
+  audiences: [googleClientId],
+  verifier: googleVerifier,
+}], nonceStore);
+
+const identity = await credentials.verify({
+  appId: "shelemkadeh" as AppId,
+  provider: "google",
+  token: googleIdToken,
+  expectedNonce: authenticationAttemptNonce,
+});
+```
+
+Generate a cryptographically random nonce for every authentication attempt and persist it server-side. The required nonce store must atomically consume the app+nonce pair exactly once; SocialCore fails closed if consumption fails or the nonce was already used. Never accept a provider subject, issuer, audience, or verified timestamp supplied directly by a client.
+
+The Google adapter accepts Google's documented issuer identifiers `https://accounts.google.com` and `accounts.google.com`. Configure the matching issuer string in the registration. Use Google's stable `sub` claim as the provider identity; email and display name are not account identifiers. The adapter does not fetch or trust user profile data.
+
+### Telegram Mini App
+
+SocialCore includes a server-side Telegram Mini App initData verifier. Pass the original raw `Telegram.WebApp.initData` string; never trust `initDataUnsafe`. The verifier derives the WebAppData secret from the bot token, validates the HMAC-SHA-256 hash with a timing-safe comparison, rejects duplicate parameters, validates the user ID, and enforces a configurable `auth_date` age and future-clock tolerance. Keep the bot token on the server.
+
+```ts
+import { TelegramMiniAppVerifier } from "@social-core/core";
+
+const telegramVerifier = new TelegramMiniAppVerifier({
+  botToken: process.env.TELEGRAM_BOT_TOKEN!,
+  maxAuthAgeSeconds: 300,
+});
+const verified = await telegramVerifier.verifyOnce(rawTelegramInitData, persistence);
+// verified.subject is Telegram user.id, not a SocialCore user ID.
+```
+
+Telegram initData has no OIDC nonce claim. This adapter intentionally remains separate from the OIDC credential-verification flow; a server nonce is not cryptographically bound to Telegram data. For production login, use `verifyOnce` with a shared atomic `TelegramInitDataReplayStore` (the `PostgresPersistence` adapter implements this port after migration 004). It stores only a SHA-256 digest of Telegram’s signed hash, rejects repeated/concurrent use, and prunes expired records during consumption. The synchronous `verify` method checks authenticity and freshness only; it does not prevent replay.
+
+### Custom provider adapters
+
+Register a verifier for each allowed app/provider pair. A custom verifier is a security boundary: it must validate the provider's cryptographic signature, permitted signing algorithm, trusted key source, and token format before returning claims. SocialCore independently checks the configured issuer, audience, one-time nonce, subject, issue time, and expiration.
+
+The resulting `VerifiedExternalIdentity` is a verified provider identity, not a SocialCore user ID. Resolve or provision an app-local account through a separate authenticated workflow. Never automatically merge accounts based on email or display name.
+
+## External identity registry
+
+After verifying a provider credential on the server, attach its `VerifiedExternalIdentity` to an existing app-local account using `ExternalIdentityRegistryService`. The unique key is `(app_id, provider, issuer, subject)`: one account can have multiple providers, while one provider identity cannot belong to two accounts in the same app. The same provider identity can exist independently in another app. Account resolution is app-scoped. Tenant database roles receive read-only visibility through RLS; attach and detach operations must run through the trusted SocialCore service connection. No account merging or email/display-name matching occurs. Apply migration 005 before using this adapter.
+
+## Tenant database security
+
+Per-application PostgreSQL row-level security and role provisioning are documented in [Tenant database security](docs/tenant-security.md). Apply migrations 002, 003, 004, and 005 after the initial schema. Provision a distinct restricted LOGIN role for each app. Keep the SocialCore service connection separate and trusted.
+
+## Private messaging
+
+Direct conversations are app-scoped and can be opened or used only while both accounts have an accepted friendship and neither account has blocked the other. The PostgreSQL adapter serializes message sends against friendship removal and blocking using the same per-account-pair transaction lock as the friendship subsystem.
+
+MessagingService exposes conversation creation/listing, message sending, cursor-based history pagination, and per-user history clearing. Every send requires a caller-generated idempotency key (clientMessageId); replays with the same key and payload return the original message, while key reuse with a different payload is rejected. Message bodies are limited to 10,000 characters by default.
+
+Clearing history advances only that member's cleared_through_sequence watermark. It does not delete message rows or alter the other participant's history. A later message appears normally for the member who cleared their history. Message history is ordered by a database-generated monotonic sequence and paginated with the returned nextCursor.
+
+The messaging port is a backend persistence boundary, not a client authorization boundary. Resolve actorId/senderId from a verified SocialCore session on the server; never accept those identifiers as authoritative client claims. Keep the PostgreSQL service connection private. App-level RLS prevents cross-app access; membership checks in the adapter prevent access by non-participants. No message content is shared through the cross-app consent engine. Subscription or premium message quotas are intentionally not enforced by this foundation and can be added as a separate policy before calling sendMessage.
+
+Apply migration 009 after migration 008 before using the messaging adapter.
+
+## Important boundaries
+
+- Run migrations before using the persistence adapter.
+- Authentication provider adapters must verify signatures and key trust; claim validation alone is not cryptographic verification.
+- The adapter does not implement ownership-proof verification. Supply a production proof verifier separately.
+- Authorization and app-status checks remain server responsibilities and must be applied before invoking cross-app operations.
+- Hash chains are tamper-evident, not tamper-proof. Protect backups and periodically verify/export chain checkpoints independently.
+- Audit metadata must never contain credentials, tokens, request bodies, message contents, or moderation evidence.
+
+## Development
+
+```bash
+npm install
+npm run typecheck
+npm test
+npm run build
+```
+
+The test suite has two layers: `npm test` type-checks contract assertions and runs runtime tests matching `tests/**/*.test.ts`; `npm run test:postgres` runs the PostgreSQL integration suite directly. Configure `DATABASE_URL` to a dedicated test database before running integration tests. The PostgreSQL suite writes test records and should never target a production database. The tenant RLS suite additionally requires `SOCIAL_CORE_ADMIN_DATABASE_URL` pointing to the same dedicated test database through a PostgreSQL superuser connection; it creates temporary tenant roles and exercises `SET SESSION AUTHORIZATION`. Keep this variable unset for ordinary runs that do not have a dedicated admin test connection.
+
+
+## App-scoped authorization
+
+Define roles with explicit permissions, assign them to app-local accounts, and check authorization on every protected server operation. Roles and assignments are scoped by `app_id`; there are no wildcard permissions or implicit administrator grants. A role assignment in one app never grants access in another. Role creation, assignment, and revocation must use the trusted SocialCore persistence connection; tenant SQL roles receive read-only visibility through RLS. Apply migration 006 before using `AuthorizationService`.
+
+```ts
+import { AuthorizationService } from "@social-core/core";
+import { PostgresPersistence } from "@social-core/core/postgres";
+
+const authorization = new AuthorizationService(persistence);
+await authorization.defineRole({
+  appId: "shelemkadeh" as AppId,
+  roleId: "moderator",
+  name: "Moderator",
+  permissions: ["reports.review", "users.suspend"],
+});
+await authorization.assignRole({
+  appId: "shelemkadeh" as AppId,
+  appUserId,
+  roleId: "moderator",
+  assignedBy: "system",
+});
+const allowed = await authorization.authorize({
+  appId: "shelemkadeh" as AppId,
+  appUserId,
+  permission: "reports.review",
+});
+```
+
+The service is a policy primitive, not an HTTP middleware. Resolve the authenticated account from the verified session first; never accept `appUserId`, `assignedBy`, or permission decisions as trusted client claims. Enforce object ownership and resource-specific rules in the domain operation as well.
+
+## Notifications and read receipts
+
+Apply migration 010 after migration 009. `NotificationsService` provides an app-scoped notification inbox, unread counts, per-type preferences, mark-as-read operations, and conversation read watermarks. Read receipts use each conversation member's monotonic `last_read_sequence`, avoiding one receipt row per message.
+
+A newly inserted message creates its recipient's in-app notification and an outbox event in the same PostgreSQL transaction. Idempotent message retries do not create duplicate notifications or outbox events. The default preference is enabled; an explicit disabled preference suppresses both inbox and outbox records for that notification type. The outbox uses leases and retry scheduling so a separate worker can deliver events at least once; downstream providers should use `eventId` or `eventKey` for idempotency. Provider delivery is intentionally an adapter responsibility and is not coupled to Telegram, email, or push services.
+
+Resolve user IDs from verified server sessions. The `userId` passed to `markRead` and `markConversationRead` must be the authenticated acting account, never a target account selected by an administrator or client. Conversation read receipts are updated only for the matching conversation member. Administrative/moderation inspection, when implemented, must use a separate read-only path and must never invoke notification mark-as-read or conversation read-receipt operations on behalf of the inspected user. An administrator viewing a message therefore cannot clear the recipient's unread notification or advance that recipient's `last_read_sequence`; only the recipient's own authenticated action can do so. Integration tests cover this boundary. Do not expose outbox claiming or completion methods to untrusted clients. Notification and messaging data remain app-scoped and are not shared by cross-app consent.
 
 
 ## Moderation reports
