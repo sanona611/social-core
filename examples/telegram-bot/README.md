@@ -95,3 +95,21 @@ ssh -L 8787:127.0.0.1:8787 <server>
 
 Then open `http://127.0.0.1:8787` locally. Disable the console by setting
 `ADMIN_CONSOLE_ENABLED=false` or removing the setting.
+
+
+## Telegram Mini App (initial foundation)
+
+The optional Mini App server is disabled by default. It serves the initial profile, friends,
+and conversation views and authenticates using the original `Telegram.WebApp.initData`
+string. The server verifies the Telegram HMAC, enforces a five-minute auth window, and
+atomically rejects replay through Social Core's PostgreSQL replay store. Browser sessions
+use an HttpOnly, Secure, SameSite=Strict cookie; Social Core access tokens are never
+returned to JavaScript. The in-memory session map is intended for this single-process sample;
+use a shared session store before running multiple server instances.
+
+Apply `MINI_APP_ENABLED=true`, then configure `MINI_APP_HOST` and `MINI_APP_PORT`.
+The server defaults to loopback port 8790. Publish it only behind HTTPS, then configure
+the bot's Main Mini App URL with @BotFather. The app is available at `/` on that host.
+Do not test the Secure cookie over plain HTTP; use a local TLS reverse proxy or a trusted
+HTTPS tunnel. The initial UI is read-only; message sending and live updates are the next
+implementation stage.

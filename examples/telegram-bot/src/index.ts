@@ -2,6 +2,7 @@ import "dotenv/config";
 import { createSocialCoreFromConnectionString } from "@social-core/core";
 import { Pool } from "pg";
 import { startAdminConsole } from "./admin-server.js";
+import { startTelegramMiniApp } from "./mini-app-server.js";
 import type { AppId, AppUserId } from "@social-core/core";
 import { Bot, type Context } from "grammy";
 import { SocksProxyAgent } from "socks-proxy-agent";
@@ -465,6 +466,7 @@ if (!social.notificationOutboxWorker) throw new Error("Notification outbox worke
 void social.notificationOutboxWorker.start();
 console.log("Social Core notification delivery worker started.");
 const adminServer = await startAdminConsole({ social, appId });
+const miniAppServer = await startTelegramMiniApp({ social, appId, botToken });
 await bot.api.setMyCommands([
   { command: "start", description: "شروع و ورود" },
   { command: "username", description: "ثبت نام کاربری" },
@@ -482,6 +484,7 @@ await bot.api.setMyCommands([
 const shutdown = async () => {
   bot.stop();
   if (adminServer) await new Promise<void>((resolve, reject) => adminServer.close(error => error ? reject(error) : resolve()));
+  if (miniAppServer) await new Promise<void>((resolve, reject) => miniAppServer.close(error => error ? reject(error) : resolve()));
   await social.notificationOutboxWorker?.stop();
   await telegramProfilePool.end();
   await social.close();
