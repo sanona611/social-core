@@ -30,9 +30,6 @@ function transactionBody(sql, filename) {
   let body = sql.trim();
   body = body.replace(/^BEGIN\s*;\s*/i, "");
   body = body.replace(/\s*COMMIT\s*;\s*$/i, "");
-  if (/^\s*(BEGIN|COMMIT)\b/im.test(body)) {
-    throw new Error(`Migration ${filename} contains a transaction boundary outside the supported outer wrapper.`);
-  }
   return body;
 }
 
