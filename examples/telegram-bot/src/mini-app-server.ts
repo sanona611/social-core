@@ -56,7 +56,7 @@ export async function startTelegramMiniApp(input: { social: MiniSocial; appId: A
         res.writeHead(200, {
           "Content-Type": "application/json; charset=utf-8",
           "Cache-Control": "no-store",
-          "Set-Cookie": `sc_mini_session=${sid}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=3600`,
+          "Set-Cookie": `sc_mini_session=${sid}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${Math.max(0, Math.floor((auth.session.accessExpiresAt.getTime() - Date.now()) / 1000))}`,
           "X-Content-Type-Options": "nosniff",
         });
         return res.end(JSON.stringify({ authenticated: true }));
@@ -70,6 +70,7 @@ export async function startTelegramMiniApp(input: { social: MiniSocial; appId: A
           return json(res, 401, { error: "UNAUTHENTICATED" });
         }
         const auth = { appId: input.appId, authorizationHeader: `Bearer ${session.token}` };
+        for (const [key, value] of sessions) if (value.expiresAt <= Date.now()) sessions.delete(key);
         if (req.method !== "GET") return json(res, 405, { error: "METHOD_NOT_ALLOWED" });
         if (url.pathname === "/api/me") {
           const result = await input.social.client.profiles.get(auth);
