@@ -52,9 +52,9 @@ export class SocialCoreClient {
       openConversation: input => this.execute({ ...input, permission: "messaging.create" }, context =>
         messaging.openConversation({ appId: context.principal.appId, actorId: context.principal.appUserId, otherUserId: input.otherUserId })),
       listConversations: input => this.execute({ ...input, permission: "messaging.read" }, context =>
-        messaging.listConversations({ appId: context.principal.appId, userId: context.principal.appUserId, limit: input.limit, offset: input.offset })),
+        messaging.listConversations({ appId: context.principal.appId, userId: context.principal.appUserId, ...(input.limit === undefined ? {} : { limit: input.limit }), ...(input.offset === undefined ? {} : { offset: input.offset }) })),
       listMessages: input => this.execute({ ...input, permission: "messaging.read" }, context =>
-        messaging.listMessages({ appId: context.principal.appId, actorId: context.principal.appUserId, conversationId: input.conversationId, beforeSequence: input.beforeSequence, limit: input.limit })),
+        messaging.listMessages({ appId: context.principal.appId, actorId: context.principal.appUserId, conversationId: input.conversationId, ...(input.beforeSequence === undefined ? {} : { beforeSequence: input.beforeSequence }), ...(input.limit === undefined ? {} : { limit: input.limit }) })),
       clearHistory: input => this.execute({ ...input, permission: "messaging.manageHistory" }, context =>
         messaging.clearHistory({ appId: context.principal.appId, actorId: context.principal.appUserId, conversationId: input.conversationId })),
     };
@@ -74,7 +74,7 @@ export class SocialCoreClient {
     };
     this.notifications = {
       list: input => this.execute({ ...input, permission: "notifications.read" }, context =>
-        notifications.list({ appId: context.principal.appId, userId: context.principal.appUserId, before: input.before, limit: input.limit })),
+        notifications.list({ appId: context.principal.appId, userId: context.principal.appUserId, ...(input.before === undefined ? {} : { before: input.before }), ...(input.limit === undefined ? {} : { limit: input.limit }) })),
       unreadCount: input => this.execute({ ...input, permission: "notifications.read" }, context =>
         notifications.unreadCount({ appId: context.principal.appId, userId: context.principal.appUserId })),
       markRead: input => this.execute({ ...input, permission: "notifications.manage" }, context =>
