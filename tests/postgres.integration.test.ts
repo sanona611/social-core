@@ -773,18 +773,19 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
     await t.test("security artifact cleanup is bounded and removes only expired rows", async () => {
       const cleanupApp = `cleanup-${suffix}` as AppId;
       await register(cleanupApp, `cleanup-${suffix}`);
+      const createdAt = new Date(now.getTime() - 120_000);
       const expired = new Date(now.getTime() - 60_000);
       const future = new Date(now.getTime() + 60_000);
       const nonceDigest = (value: string) => createHash("sha256").update(value).digest("hex");
       await pool.query(
         `INSERT INTO social_credential_nonces(app_id,digest,expires_at,created_at)
          VALUES($1,$2,$3,$4),($1,$5,$6,$4)`,
-        [cleanupApp,nonceDigest(`expired-${suffix}`),expired,now,nonceDigest(`future-${suffix}`),future],
+        [cleanupApp,nonceDigest(`expired-${suffix}`),expired,createdAt,nonceDigest(`future-${suffix}`),future],
       );
       await pool.query(
         `INSERT INTO social_telegram_initdata_replays(digest,expires_at,created_at)
          VALUES($1,$2,$3),($4,$5,$3)`,
-        [nonceDigest(`replay-expired-${suffix}`),expired,now,nonceDigest(`replay-future-${suffix}`),future],
+        [nonceDigest(`replay-expired-${suffix}`),expired,createdAt,nonceDigest(`replay-future-${suffix}`),future],
       );
       assert.deepEqual(await persistence.pruneExpiredSecurityArtifacts({now,limit:1}),
         {credentialNoncesDeleted:1,telegramReplaysDeleted:1});
