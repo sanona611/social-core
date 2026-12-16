@@ -744,10 +744,14 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
     });
 
     await t.test("notification outbox operational stats are app-scoped and classify lifecycle states", async () => {
+      const statsAppA = `stats-app-a-${suffix}` as AppId;
+      const statsAppB = `stats-app-b-${suffix}` as AppId;
+      await register(statsAppA, `stats-app-a-${suffix}`);
+      await register(statsAppB, `stats-app-b-${suffix}`);
       const statsRecipient = `stats-user-${suffix}` as AppUserId;
       await pool.query(
         "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)",
-        [appA, statsRecipient],
+        [statsAppA, statsRecipient],
       );
       const states = ["ready","scheduled","leased","dispatched","dead"] as const;
       for (const state of states) {
@@ -758,13 +762,13 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         await pool.query(`INSERT INTO social_notification_outbox
           (event_id,app_id,event_key,recipient_id,event_type,payload,created_at,available_at,locked_until,dispatched_at,dead_lettered_at)
           VALUES($1,$2,$3,$4,'stats.test','{}'::jsonb,$5,$6,$7,$8,$9)`,
-          [`stats-${state}-${suffix}`,appA,`stats-${state}-${suffix}`,statsRecipient,now,availableAt,lockedUntil,dispatchedAt,deadLetteredAt]);
+          [`stats-${state}-${suffix}`,statsAppA,`stats-${state}-${suffix}`,statsRecipient,now,availableAt,lockedUntil,dispatchedAt,deadLetteredAt]);
       }
-      assert.deepEqual(await persistence.getNotificationOutboxStats({appId:appA,now}),
+      assert.deepEqual(await persistence.getNotificationOutboxStats({appId:statsAppA,now}),
         {pending:3,ready:1,scheduled:1,leased:1,dispatched:1,deadLettered:1,oldestPendingAt:now});
-      assert.deepEqual(await persistence.getNotificationOutboxStats({appId:appB,now}),
+      assert.deepEqual(await persistence.getNotificationOutboxStats({appId:statsAppB,now}),
         {pending:0,ready:0,scheduled:0,leased:0,dispatched:0,deadLettered:0,oldestPendingAt:null});
-      await assert.rejects(persistence.getNotificationOutboxStats({appId:appA,now:new Date(Number.NaN)}));
+      await assert.rejects(persistence.getNotificationOutboxStats({appId:statsAppA,now:new Date(Number.NaN)}));
     });
     await t.test("identity linking is atomic under concurrent attempts", async () => {
       const user1 = `it-account-1-${suffix}` as AppUserId;
