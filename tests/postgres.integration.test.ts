@@ -773,8 +773,10 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
     await t.test("security artifact cleanup is bounded and removes only expired rows", async () => {
       const cleanupApp = `cleanup-${suffix}` as AppId;
       await register(cleanupApp, `cleanup-${suffix}`);
-      const createdAt = new Date(now.getTime() - 120_000);
-      const expired = new Date(now.getTime() - 60_000);
+      // Replay storage is global (not app-scoped), so make this fixture the oldest
+      // expired row to keep the bounded-delete assertion deterministic across suites.
+      const createdAt = new Date(0);
+      const expired = new Date(1);
       const future = new Date(now.getTime() + 60_000);
       const nonceDigest = (value: string) => createHash("sha256").update(value).digest("hex");
       await pool.query(
