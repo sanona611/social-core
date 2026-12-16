@@ -33,7 +33,41 @@ const permissions = [
   "presence.read", "presence.update", "presence.manage",
 ];
 
-const social = createSocialCoreFromConnectionString({
+const bot = new Bot(botToken, {
+  client: {
+    baseFetchConfig: {
+      agent: telegramProxyAgent,
+      compress: true,
+    },
+  },
+});
+
+let social: ReturnType<typeof createSocialCoreFromConnectionString>;
+social = createSocialCoreFromConnectionString({
+  notificationDeliveryHandler: async (event) => {
+    if (event.eventType !== "message.received") return;
+    if (event.appId !== appId) throw new Error("Notification belongs to an unsupported app.");
+
+    const identities = await social.externalIdentities.listForAccount({
+      appId,
+      appUserId: event.recipientId,
+    });
+    const telegramIdentity = identities.find((identity) =>
+      identity.provider === "telegram" && identity.issuer === "https://telegram.org",
+    );
+    if (!telegramIdentity) throw new Error("TELEGRAM_IDENTITY_NOT_LINKED");
+
+    const chatId = Number(telegramIdentity.subject);
+    if (!Number.isSafeInteger(chatId) || chatId <= 0) {
+      throw new Error("INVALID_TELEGRAM_SUBJECT");
+    }
+
+    await bot.api.sendMessage(
+      chatId,
+      "پیام جدیدی دریافت کردی. برای مشاهده گفت‌وگو، دستور /inbox را بزن.",
+    );
+  },
+
   connectionString,
   defaultUserRoleId: roleId,
   credentialProviders: [{
@@ -45,14 +79,6 @@ const social = createSocialCoreFromConnectionString({
   }],
 });
 
-const bot = new Bot(botToken, {
-  client: {
-    baseFetchConfig: {
-      agent: telegramProxyAgent,
-      compress: true,
-    },
-  },
-});
 const sessions = new Map<number, { accessToken: string; expiresAt: number }>();
 const conversationAliases = new Map<string, string>();
 
@@ -346,6 +372,9 @@ bot.catch((error) => {
 });
 
 await bootstrap();
+if (!social.notificationOutboxWorker) throw new Error("Notification outbox worker was not configured.");
+void social.notificationOutboxWorker.start();
+console.log("Social Core notification delivery worker started.");
 await bot.api.setMyCommands([
   { command: "start", description: "شروع و ورود" },
   { command: "username", description: "ثبت نام کاربری" },
@@ -359,6 +388,7 @@ await bot.api.setMyCommands([
 
 const shutdown = async () => {
   bot.stop();
+  await social.notificationOutboxWorker?.stop();
   await social.close();
   process.exit(0);
 };
