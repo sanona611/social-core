@@ -33,6 +33,16 @@ npm run db:migrate:baseline -- --baseline=20
 
 Baseline mode only records the historical migration checksums; it does not execute or prove that every migration was applied. It checks a small set of required schema marker tables, so an operator must independently verify the full schema and choose the correct version before using it. Never baseline an incomplete database. After baselining, run `npm run db:migrate:status` and keep applied migration files immutable; make schema changes in new numbered files.
 
+## نصب مستقیم از Git
+
+این مخزن فعلاً در npm منتشر نشده و به‌صورت خصوصی/مستقیم از Git قابل نصب است. Node.js 20+ و دسترسی SSH به GitHub لازم است:
+
+```bash
+npm install git+ssh://git@github.com/sanona611/social-core.git#main
+```
+
+اسکریپت `prepare` هنگام نصب کتابخانه را build می‌کند. فایل‌های migration و `scripts/migrate.mjs` نیز در بسته قرار دارند. برای استفاده در محیط پایدار، پس از تثبیت نسخه یک commit مشخص را به‌جای `main` pin کنید.
+
 ## PostgreSQL setup
 
 Requires PostgreSQL 14+ and Node.js 20+.

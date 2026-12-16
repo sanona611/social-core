@@ -68,6 +68,23 @@ response.json({
 
 توکن‌ها را فقط از طریق HTTPS تحویل دهید و در log ثبت نکنید. برای ورود Google، از `createCredentialNonce` و verifier ثبت‌شده در `credentialProviders` استفاده کنید؛ nonce باید برای هر تلاش ورود تازه باشد.
 
+## ورود Google در Backend
+
+برای هر تلاش ورود، ابتدا از `social.createCredentialNonce(appId)` nonce تازه بگیرید و آن را در session سمت سرور ذخیره کنید. همان nonce را به درخواست OIDC ارسال کنید. در callback، ID token را به `social.authenticate` بدهید؛ هرگز از `email` یا پروفایل ارسالی مرورگر برای اتصال حساب استفاده نکنید.
+
+هنگام ساخت runtime، `GoogleIdTokenVerifier` را با audience مربوط به OAuth Client بسازید و در `credentialProviders` برای همان `appId` و provider برابر `google` ثبت کنید. issuer باید `https://accounts.google.com` و audiences باید شامل Client ID باشد. در callback:
+
+```ts
+const login = await social.authenticate({
+  appId,
+  provider: "google",
+  token: request.body.idToken,
+  expectedNonce: request.session.googleNonce,
+});
+```
+
+nonce را پس از callback از session حذف کنید. SocialCore امضای ID token، issuer، audience، زمان و nonce یک‌بارمصرف را بررسی می‌کند. redirect، state و تبادل authorization code با Google بر عهده backend میزبان است. نمونه verifier در بخش Google OpenID Connect در README آمده است.
+
 ## 4. تعریف نقش و مجوزها
 
 مجوزها باید از سمت backend و در فرایند bootstrap تعریف شوند. نمونه نقش پایه برای کاربر عادی:
