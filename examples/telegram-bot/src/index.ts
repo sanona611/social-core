@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { createSocialCoreFromConnectionString } from "@social-core/core";
-import type { AppId } from "@social-core/core";
+import type { AppId, AppUserId } from "@social-core/core";
 import { Bot, type Context } from "grammy";
 import { TelegramBotCredentialVerifier, signTelegramBotAssertion } from "./telegram-bot-credential-verifier.js";
 
@@ -198,7 +198,7 @@ bot.command("friends", async (ctx) => {
     await ctx.reply("هنوز دوستی ثبت نشده است.");
     return;
   }
-  await ctx.reply("شناسه دوستان شما:\n" + result.value.map((friend) => friend.friendId).join("\n"));
+  await ctx.reply("شناسه دوستان شما:\n" + result.value.join("\n"));
 });
 
 bot.command("message", async (ctx) => {
@@ -237,7 +237,7 @@ bot.command("inbox", async (ctx) => {
 
 bot.callbackQuery(/^friend:add:(.+)$/, async (ctx) => {
   const auth = await requestContext(ctx);
-  const addresseeId = ctx.match[1]!;
+  const addresseeId = ctx.match[1]! as AppUserId;
   const result = await social.client.friendships.sendRequest({ ...auth, addresseeId });
   await ctx.answerCallbackQuery({ text: result.status === "success" ? "درخواست ارسال شد." : "ارسال درخواست ممکن نشد." });
 });
