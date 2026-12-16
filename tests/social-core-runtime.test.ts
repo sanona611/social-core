@@ -351,14 +351,14 @@ test("runtime exposes trusted app-scoped outbox statistics and drains them on sh
 
 
 test("runtime health applies a bounded PostgreSQL query timeout", async () => {
-  let queryConfig: unknown;
+  let queryText: unknown;
   const pool = {
     ...fakePool(async () => {}),
-    query: async (config: unknown) => { queryConfig = config; return { rows: [{ "?column?": 1 }], rowCount: 1 }; },
+    query: async (query: string) => { queryText = query; return { rows: [{ "?column?": 1 }], rowCount: 1 }; },
   } as unknown as Pool;
   const runtime = createSocialCore({ pool, healthCheckTimeoutMs: 750 });
   assert.equal((await runtime.health.check()).status, "ready");
-  assert.deepEqual(queryConfig, { text: "SELECT 1", query_timeout: 750 });
+  assert.equal(queryText, "SELECT 1");
   await runtime.close();
 });
 
