@@ -1,16 +1,16 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { TelegramMiniAppVerifier, type AppId, type TelegramInitDataReplayStore } from "@social-core/core";
 
 type MiniSocial = {
   authentication: { authenticateTelegram(input: { appId: AppId; initData: string; verifier: TelegramMiniAppVerifier; replayStore: TelegramInitDataReplayStore }): Promise<{ appUserId: string; session: { accessToken: string; accessExpiresAt: Date } }> };
   persistence: TelegramInitDataReplayStore;
   client: {
-    profiles: { get(input: { appId: AppId; authorizationHeader: string }): Promise<any> };
-    friendships: { listFriends(input: { appId: AppId; authorizationHeader: string; limit?: number }): Promise<any> };
-    messaging: { listConversations(input: { appId: AppId; authorizationHeader: string; limit?: number }): Promise<any> };
+    profiles: { get(input: { appId: AppId; authorizationHeader: string }): Promise<any>; getByUsername(input: { appId: AppId; authorizationHeader: string; username: string }): Promise<any> };
+    friendships: { listFriends(input: { appId: AppId; authorizationHeader: string; limit?: number }): Promise<any>; listRequests(input: { appId: AppId; authorizationHeader: string; direction: "incoming"; limit?: number }): Promise<any>; sendRequest(input: { appId: AppId; authorizationHeader: string; addresseeId: string }): Promise<any>; acceptRequest(input: { appId: AppId; authorizationHeader: string; requestId: string }): Promise<any> };
+    messaging: { listConversations(input: { appId: AppId; authorizationHeader: string; limit?: number }): Promise<any>; listMessages(input: { appId: AppId; authorizationHeader: string; conversationId: string; limit?: number }): Promise<any>; sendMessage(input: { appId: AppId; authorizationHeader: string; recipientId: string; clientMessageId: string; body: string }): Promise<any> };\n    notifications: { unreadCount(input: { appId: AppId; authorizationHeader: string }): Promise<any>; list(input: { appId: AppId; authorizationHeader: string; limit?: number }): Promise<any>; markConversationRead(input: { appId: AppId; authorizationHeader: string; conversationId: string }): Promise<any> };
   };
 };
 type Session = { token: string; expiresAt: number };
@@ -71,6 +71,27 @@ export async function startTelegramMiniApp(input: { social: MiniSocial; appId: A
         }
         const auth = { appId: input.appId, authorizationHeader: `Bearer ${session.token}` };
         for (const [key, value] of sessions) if (value.expiresAt <= Date.now()) sessions.delete(key);
+        if (req.method === "POST" && url.pathname === "/api/messages") {
+          const payload = await body(req);
+          if (typeof payload.recipientId !== "string" || typeof payload.body !== "string" || !payload.body.trim() || payload.body.length > 4000) return json(res, 400, { error: "INVALID_MESSAGE" });
+          const result = await input.social.client.messaging.sendMessage({ ...auth, recipientId: payload.recipientId, clientMessageId: randomUUID(), body: payload.body.trim() });
+          return json(res, result.status === "success" ? 201 : 403, result.status === "success" ? result.value : { error: "MESSAGE_NOT_SENT" });
+        }
+        if (req.method === "POST" && url.pathname === "/api/friend-requests") {
+          const payload = await body(req);
+          const username = typeof payload.username === "string" ? payload.username.trim().replace(/^@/, "") : "";
+          if (!/^[a-z0-9_]{3,24}$/i.test(username)) return json(res, 400, { error: "INVALID_USERNAME" });
+          const target = await input.social.client.profiles.getByUsername({ ...auth, username });
+          if (target.status !== "success" || !target.value) return json(res, 404, { error: "USER_NOT_FOUND" });
+          const result = await input.social.client.friendships.sendRequest({ ...auth, addresseeId: target.value.appUserId });
+          return json(res, result.status === "success" ? 201 : 403, result.status === "success" ? result.value : { error: "REQUEST_NOT_SENT" });
+        }
+        if (req.method === "POST" && url.pathname.startsWith("/api/requests/") && url.pathname.endsWith("/accept")) {
+          const requestId = decodeURIComponent(url.pathname.split("/")[3] || "");
+          if (!requestId) return json(res, 400, { error: "REQUEST_ID_REQUIRED" });
+          const result = await input.social.client.friendships.acceptRequest({ ...auth, requestId });
+          return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? { accepted: true } : { error: "REQUEST_NOT_ACCEPTED" });
+        }
         if (req.method !== "GET") return json(res, 405, { error: "METHOD_NOT_ALLOWED" });
         if (url.pathname === "/api/me") {
           const result = await input.social.client.profiles.get(auth);
@@ -83,6 +104,22 @@ export async function startTelegramMiniApp(input: { social: MiniSocial; appId: A
         if (url.pathname === "/api/conversations") {
           const result = await input.social.client.messaging.listConversations({ ...auth, limit: 30 });
           return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? result.value : { error: "CONVERSATIONS_UNAVAILABLE" });
+        }
+        if (url.pathname === "/api/messages") {
+          const conversationId = url.searchParams.get("conversationId");
+          if (!conversationId) return json(res, 400, { error: "CONVERSATION_REQUIRED" });
+          const result = await input.social.client.messaging.listMessages({ ...auth, conversationId, limit: 50 });
+          if (result.status !== "success") return json(res, 403, { error: "MESSAGES_UNAVAILABLE" });
+          await input.social.client.notifications.markConversationRead({ ...auth, conversationId });
+          return json(res, 200, result.value);
+        }
+        if (url.pathname === "/api/requests") {
+          const result = await input.social.client.friendships.listRequests({ ...auth, direction: "incoming", limit: 30 });
+          return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? result.value : { error: "REQUESTS_UNAVAILABLE" });
+        }
+        if (url.pathname === "/api/notifications") {
+          const [list, unread] = await Promise.all([input.social.client.notifications.list({ ...auth, limit: 30 }), input.social.client.notifications.unreadCount(auth)]);
+          return json(res, list.status === "success" && unread.status === "success" ? 200 : 403, list.status === "success" && unread.status === "success" ? { ...list.value, unreadCount: unread.value } : { error: "NOTIFICATIONS_UNAVAILABLE" });
         }
         return json(res, 404, { error: "NOT_FOUND" });
       }
