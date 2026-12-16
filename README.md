@@ -492,3 +492,29 @@ await social.close();
 ## Notification outbox monitoring
 
 The trusted `runtime.notificationOutboxOperations.getStats({ appId })` API returns app-scoped counts for pending, ready, scheduled, leased, dispatched, and dead-lettered events, plus the creation time of the oldest pending event. Use these values for operator dashboards and alerting, such as sustained pending growth or increasing oldest-pending age. Statistics are a point-in-time aggregate, not a delivery guarantee; never expose this operational endpoint to tenant clients.
+
+## Tenant-facing and operational facades
+
+Prefer `runtime.client` for tenant-facing application operations. It exposes a constrained set of messaging, friendship, and notification methods. Every method authenticates the bearer token, checks its fixed permission, and derives `appId` and actor identity from the verified principal; these methods do not accept caller-supplied actor IDs.
+
+```ts
+const result = await runtime.client.messaging.sendMessage({
+  appId: appIdFromTrustedHostMapping,
+  authorizationHeader: request.headers.authorization,
+  recipientId,
+  clientMessageId,
+  body,
+});
+if (result.status === "error") {
+  // Map result.error.status and result.error.body to the HTTP response.
+}
+```
+
+The facade currently expects these app-scoped permission strings to be assigned through RBAC:
+`messaging.send`, `messaging.create`, `messaging.read`, `messaging.manageHistory`,
+`friendships.request`, `friendships.respond`, `friendships.block`, `friendships.read`,
+`notifications.read`, and `notifications.manage`.
+
+Use `runtime.admin` only from trusted operational code. It currently exposes notification outbox dead-letter listing/requeue and statistics. Never mount this facade on tenant-facing routes.
+
+The legacy direct service properties (`runtime.messaging`, `runtime.friendships`, etc.), `runtime.persistence`, and the underlying database pool remain trusted in-process APIs for migration and advanced integrations. They accept explicit identifiers and do not establish that an actor ID came from an authenticated principal. Keep them out of request DTOs and untrusted plugin/extension code. This staged facade does not yet remove or make the legacy APIs private.

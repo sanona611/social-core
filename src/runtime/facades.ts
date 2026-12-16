@@ -1,0 +1,93 @@
+import type { AppId, AppUserId } from "../identity/identity.types.js";
+import type { FriendshipService } from "../friendship/friendship.service.js";
+import type { MessagingService } from "../messaging/messaging.service.js";
+import type { NotificationsService } from "../notifications/notifications.service.js";
+import type { NotificationDeadLetterPage, NotificationOutboxStats } from "../notifications/notifications.types.js";
+import type { RequestAuthenticationInput } from "./request-guard.js";
+import type { SocialCoreRequestContext } from "./request-context.js";
+import type { SocialCoreApiExecution } from "../api-errors/guarded-api-execution.js";
+
+export type ProtectedRequest = RequestAuthenticationInput;
+
+export type ProtectedExecutor = <T>(
+  input: RequestAuthenticationInput & { readonly permission: string },
+  operation: (context: SocialCoreRequestContext) => Promise<T> | T,
+) => Promise<SocialCoreApiExecution<T>>;
+
+/**
+ * Tenant-facing facade. Actor and tenant identifiers are always taken from
+ * the verified request context; callers cannot supply sender/user/actor IDs.
+ */
+export class SocialCoreClient {
+  readonly messaging: {
+    sendMessage(input: ProtectedRequest & { recipientId: AppUserId; clientMessageId: string; body: string }): Promise<SocialCoreApiExecution<Awaited<ReturnType<MessagingService["sendMessage"]>>>>;
+    openConversation(input: ProtectedRequest & { otherUserId: AppUserId }): Promise<SocialCoreApiExecution<Awaited<ReturnType<MessagingService["openConversation"]>>>>;
+    listConversations(input: ProtectedRequest & { limit?: number; offset?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<MessagingService["listConversations"]>>>>;
+    listMessages(input: ProtectedRequest & { conversationId: string; beforeSequence?: string | null; limit?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<MessagingService["listMessages"]>>>>;
+    clearHistory(input: ProtectedRequest & { conversationId: string }): Promise<SocialCoreApiExecution<void>>;
+  };
+  readonly friendships: {
+    sendRequest(input: ProtectedRequest & { addresseeId: AppUserId }): Promise<SocialCoreApiExecution<Awaited<ReturnType<FriendshipService["sendRequest"]>>>>;
+    acceptRequest(input: ProtectedRequest & { requestId: string }): Promise<SocialCoreApiExecution<Awaited<ReturnType<FriendshipService["acceptRequest"]>>>>;
+    rejectRequest(input: ProtectedRequest & { requestId: string }): Promise<SocialCoreApiExecution<Awaited<ReturnType<FriendshipService["rejectRequest"]>>>>;
+    block(input: ProtectedRequest & { blockedId: AppUserId }): Promise<SocialCoreApiExecution<void>>;
+    unblock(input: ProtectedRequest & { blockedId: AppUserId }): Promise<SocialCoreApiExecution<boolean>>;
+    listFriends(input: ProtectedRequest & { limit?: number; offset?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<FriendshipService["listFriends"]>>>>;
+  };
+  readonly notifications: {
+    list(input: ProtectedRequest & { before?: string | null; limit?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<NotificationsService["list"]>>>>;
+    unreadCount(input: ProtectedRequest): Promise<SocialCoreApiExecution<number>>;
+    markRead(input: ProtectedRequest & { notificationId: string }): Promise<SocialCoreApiExecution<boolean>>;
+  };
+
+  constructor(
+    private readonly execute: ProtectedExecutor,
+    messaging: MessagingService,
+    friendships: FriendshipService,
+    notifications: NotificationsService,
+  ) {
+    this.messaging = {
+      sendMessage: input => this.execute({ ...input, permission: "messaging.send" }, context =>
+        messaging.sendMessage({ appId: context.principal.appId, senderId: context.principal.appUserId, recipientId: input.recipientId, clientMessageId: input.clientMessageId, body: input.body })),
+      openConversation: input => this.execute({ ...input, permission: "messaging.create" }, context =>
+        messaging.openConversation({ appId: context.principal.appId, actorId: context.principal.appUserId, otherUserId: input.otherUserId })),
+      listConversations: input => this.execute({ ...input, permission: "messaging.read" }, context =>
+        messaging.listConversations({ appId: context.principal.appId, userId: context.principal.appUserId, limit: input.limit, offset: input.offset })),
+      listMessages: input => this.execute({ ...input, permission: "messaging.read" }, context =>
+        messaging.listMessages({ appId: context.principal.appId, actorId: context.principal.appUserId, conversationId: input.conversationId, beforeSequence: input.beforeSequence, limit: input.limit })),
+      clearHistory: input => this.execute({ ...input, permission: "messaging.manageHistory" }, context =>
+        messaging.clearHistory({ appId: context.principal.appId, actorId: context.principal.appUserId, conversationId: input.conversationId })),
+    };
+    this.friendships = {
+      sendRequest: input => this.execute({ ...input, permission: "friendships.request" }, context =>
+        friendships.sendRequest({ appId: context.principal.appId, requesterId: context.principal.appUserId, addresseeId: input.addresseeId })),
+      acceptRequest: input => this.execute({ ...input, permission: "friendships.respond" }, context =>
+        friendships.acceptRequest({ appId: context.principal.appId, actorId: context.principal.appUserId, requestId: input.requestId })),
+      rejectRequest: input => this.execute({ ...input, permission: "friendships.respond" }, context =>
+        friendships.rejectRequest({ appId: context.principal.appId, actorId: context.principal.appUserId, requestId: input.requestId })),
+      block: input => this.execute({ ...input, permission: "friendships.block" }, context =>
+        friendships.block({ appId: context.principal.appId, blockerId: context.principal.appUserId, blockedId: input.blockedId })),
+      unblock: input => this.execute({ ...input, permission: "friendships.block" }, context =>
+        friendships.unblock({ appId: context.principal.appId, blockerId: context.principal.appUserId, blockedId: input.blockedId })),
+      listFriends: input => this.execute({ ...input, permission: "friendships.read" }, context =>
+        friendships.listFriends({ appId: context.principal.appId, userId: context.principal.appUserId, limit: input.limit, offset: input.offset })),
+    };
+    this.notifications = {
+      list: input => this.execute({ ...input, permission: "notifications.read" }, context =>
+        notifications.list({ appId: context.principal.appId, userId: context.principal.appUserId, before: input.before, limit: input.limit })),
+      unreadCount: input => this.execute({ ...input, permission: "notifications.read" }, context =>
+        notifications.unreadCount({ appId: context.principal.appId, userId: context.principal.appUserId })),
+      markRead: input => this.execute({ ...input, permission: "notifications.manage" }, context =>
+        notifications.markRead({ appId: context.principal.appId, userId: context.principal.appUserId, notificationId: input.notificationId })),
+    };
+  }
+}
+
+/** Operational facade. Do not mount this on tenant-facing routes. */
+export class SocialCoreAdmin {
+  constructor(readonly notificationOutbox: {
+    listDeadLetters(input: { appId: AppId; before?: string | null; limit?: number }): Promise<NotificationDeadLetterPage>;
+    requeueDeadLetter(input: { appId: AppId; eventId: string }): Promise<boolean>;
+    getStats(input: { appId: AppId }): Promise<NotificationOutboxStats>;
+  }) {}
+}

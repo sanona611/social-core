@@ -15,3 +15,6 @@ export type { SocialCoreHealthStatus, SocialCoreHealthResult } from "./health.js
 export { NotificationOutboxWorker } from "../notifications/notification-outbox-worker.js";
 export type { NotificationDeliveryHandler, NotificationOutboxWorkerOptions, NotificationOutboxBatchResult } from "../notifications/notification-outbox-worker.js";
 export type { NotificationDeadLetter, NotificationDeadLetterPage } from "../notifications/notifications.types.js";
+
+export { SocialCoreClient, SocialCoreAdmin } from "./facades.js";
+export type { ProtectedRequest, ProtectedExecutor } from "./facades.js";
