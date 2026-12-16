@@ -46,29 +46,34 @@ const bot = new Bot(botToken, {
 });
 
 let social: ReturnType<typeof createSocialCoreFromConnectionString>;
+async function sendTelegramNotification(recipientId: AppUserId, text: string): Promise<void> {
+  const identities = await social.externalIdentities.listForAccount({ appId, appUserId: recipientId });
+  const telegramIdentity = identities.find((identity) =>
+    identity.provider === "telegram" && identity.issuer === "https://telegram.org",
+  );
+  if (!telegramIdentity) throw new Error("TELEGRAM_IDENTITY_NOT_LINKED");
+  const chatId = Number(telegramIdentity.subject);
+  if (!Number.isSafeInteger(chatId) || chatId <= 0) throw new Error("INVALID_TELEGRAM_SUBJECT");
+  await bot.api.sendMessage(chatId, text);
+}
+
 social = createSocialCoreFromConnectionString({
   notificationDeliveryHandler: async (event) => {
-    if (event.eventType !== "message.received") return;
     if (event.appId !== appId) throw new Error("Notification belongs to an unsupported app.");
-
-    const identities = await social.externalIdentities.listForAccount({
-      appId,
-      appUserId: event.recipientId,
-    });
-    const telegramIdentity = identities.find((identity) =>
-      identity.provider === "telegram" && identity.issuer === "https://telegram.org",
-    );
-    if (!telegramIdentity) throw new Error("TELEGRAM_IDENTITY_NOT_LINKED");
-
-    const chatId = Number(telegramIdentity.subject);
-    if (!Number.isSafeInteger(chatId) || chatId <= 0) {
-      throw new Error("INVALID_TELEGRAM_SUBJECT");
+    if (event.eventType === "message.received") {
+      await sendTelegramNotification(
+        event.recipientId,
+        "پیام جدیدی دریافت کردی. برای مشاهده گفت‌وگو، دستور /inbox را بزن.",
+      );
+      return;
     }
-
-    await bot.api.sendMessage(
-      chatId,
-      "پیام جدیدی دریافت کردی. برای مشاهده گفت‌وگو، دستور /inbox را بزن.",
-    );
+    if (event.eventType === "moderation.action.created") {
+      await sendTelegramNotification(
+        event.recipientId,
+        "یک اقدام مدیریتی درباره حساب شما ثبت شده است. برای اطلاعات بیشتر با پشتیبانی برنامه تماس بگیرید.",
+      );
+    }
+    // Unknown event types are intentionally acknowledged to avoid retry loops.
   },
 
   connectionString,
@@ -401,6 +406,7 @@ const shutdown = async () => {
   bot.stop();
   if (adminServer) await new Promise<void>((resolve, reject) => adminServer.close(error => error ? reject(error) : resolve()));
   await social.notificationOutboxWorker?.stop();
+  await telegramProfilePool.end();
   await social.close();
   process.exit(0);
 };
