@@ -5,6 +5,7 @@ import type { SocialCoreRequestContext } from "../src/runtime/request-context.js
 import type { MessagingService } from "../src/messaging/messaging.service.js";
 import type { FriendshipService } from "../src/friendship/friendship.service.js";
 import type { NotificationsService } from "../src/notifications/notifications.service.js";
+import type { SessionManagerService } from "../src/authentication/session-manager.service.js";
 import type { AppId, AppUserId } from "../src/identity/identity.types.js";
 
 const trustedContext: SocialCoreRequestContext = Object.freeze({
@@ -30,7 +31,7 @@ test("tenant facade derives tenant and actor IDs only from verified principal", 
   } as unknown as MessagingService;
   const friendships = {} as FriendshipService;
   const notifications = {} as NotificationsService;
-  const client = new SocialCoreClient(execute, messaging, friendships, notifications);
+  const client = new SocialCoreClient(execute, messaging, friendships, notifications, {} as SessionManagerService);
 
   await client.messaging.sendMessage({
     appId: "route-app" as AppId,
@@ -67,6 +68,7 @@ test("tenant facade does not pass caller-supplied actor fields to domain service
     {} as MessagingService,
     friendships,
     {} as NotificationsService,
+    {} as SessionManagerService,
   );
 
   await client.friendships.sendRequest({
@@ -82,4 +84,29 @@ test("tenant facade does not pass caller-supplied actor fields to domain service
     requesterId: trustedContext.principal.appUserId,
     addresseeId: "target-user",
   });
+});
+
+
+test("session facade derives account and current session from verified principal", async () => {
+  const calls: Array<{ permission: string; args: unknown }> = [];
+  const execute: ProtectedExecutor = async (input, operation) => {
+    const value = await operation(trustedContext);
+    calls.push({ permission: input.permission, args: value });
+    return { status: "success", context: trustedContext, value };
+  };
+  let revoked: unknown;
+  let revokedOthers: unknown;
+  const sessions = {
+    listSessions: async (input: unknown) => { calls.push({ permission: "domain.list", args: input }); return []; },
+    revokeSession: async (input: unknown) => { revoked = input; },
+    revokeOtherSessions: async (input: unknown) => { revokedOthers = input; return 2; },
+  } as unknown as SessionManagerService;
+  const client = new SocialCoreClient(execute, {} as MessagingService, {} as FriendshipService, {} as NotificationsService, sessions);
+
+  await client.sessions.revoke({ authorizationHeader: "Bearer token", sessionId: "owned-session", appId: "forged-app" as AppId } as never);
+  assert.deepEqual(revoked, { appId: trustedContext.principal.appId, appUserId: trustedContext.principal.appUserId, sessionId: "owned-session" });
+  assert.equal(calls.find(call => call.permission === "sessions.revoke")?.permission, "sessions.revoke");
+
+  await client.sessions.revokeOthers({ authorizationHeader: "Bearer token" });
+  assert.deepEqual(revokedOthers, { appId: trustedContext.principal.appId, appUserId: trustedContext.principal.appUserId, currentSessionId: trustedContext.principal.sessionId });
 });

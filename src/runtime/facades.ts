@@ -2,6 +2,7 @@ import type { AppId, AppUserId } from "../identity/identity.types.js";
 import type { FriendshipService } from "../friendship/friendship.service.js";
 import type { MessagingService } from "../messaging/messaging.service.js";
 import type { NotificationsService } from "../notifications/notifications.service.js";
+import type { SessionManagerService } from "../authentication/session-manager.service.js";
 import type { NotificationDeadLetterPage, NotificationOutboxStats } from "../notifications/notifications.types.js";
 import type { RequestAuthenticationInput } from "./request-guard.js";
 import type { SocialCoreRequestContext } from "./request-context.js";
@@ -34,6 +35,11 @@ export class SocialCoreClient {
     unblock(input: ProtectedRequest & { blockedId: AppUserId }): Promise<SocialCoreApiExecution<boolean>>;
     listFriends(input: ProtectedRequest & { limit?: number; offset?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<FriendshipService["listFriends"]>>>>;
   };
+  readonly sessions: {
+    list(input: ProtectedRequest): Promise<SocialCoreApiExecution<Awaited<ReturnType<SessionManagerService["listSessions"]>>>>;
+    revoke(input: ProtectedRequest & { sessionId: string }): Promise<SocialCoreApiExecution<void>>;
+    revokeOthers(input: ProtectedRequest): Promise<SocialCoreApiExecution<number>>;
+  };
   readonly notifications: {
     list(input: ProtectedRequest & { before?: string | null; limit?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<NotificationsService["list"]>>>>;
     unreadCount(input: ProtectedRequest): Promise<SocialCoreApiExecution<number>>;
@@ -45,6 +51,7 @@ export class SocialCoreClient {
     messaging: MessagingService,
     friendships: FriendshipService,
     notifications: NotificationsService,
+    sessions: SessionManagerService,
   ) {
     this.messaging = {
       sendMessage: input => this.execute({ ...input, permission: "messaging.send" }, context =>
@@ -71,6 +78,14 @@ export class SocialCoreClient {
         friendships.unblock({ appId: context.principal.appId, blockerId: context.principal.appUserId, blockedId: input.blockedId })),
       listFriends: input => this.execute({ ...input, permission: "friendships.read" }, context =>
         friendships.listFriends({ appId: context.principal.appId, userId: context.principal.appUserId, ...(input.limit === undefined ? {} : { limit: input.limit }), ...(input.offset === undefined ? {} : { offset: input.offset }) })),
+    };
+    this.sessions = {
+      list: input => this.execute({ ...input, permission: "sessions.read" }, context =>
+        sessions.listSessions({ appId: context.principal.appId, appUserId: context.principal.appUserId, currentSessionId: context.principal.sessionId })),
+      revoke: input => this.execute({ ...input, permission: "sessions.revoke" }, context =>
+        sessions.revokeSession({ appId: context.principal.appId, appUserId: context.principal.appUserId, sessionId: input.sessionId })),
+      revokeOthers: input => this.execute({ ...input, permission: "sessions.revoke" }, context =>
+        sessions.revokeOtherSessions({ appId: context.principal.appId, appUserId: context.principal.appUserId, currentSessionId: context.principal.sessionId })),
     };
     this.notifications = {
       list: input => this.execute({ ...input, permission: "notifications.read" }, context =>

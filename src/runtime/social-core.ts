@@ -218,7 +218,7 @@ export class SocialCoreRuntime {
     this.audit = new AuditService(this.persistence, { generate: randomUUID }, now);
     this.auditVerification = new AuditChainVerificationService(this.persistence);
     this.consent = new ConsentEngineService(this.persistence, { generate: randomUUID }, now, this.capabilities);
-    this.client = new SocialCoreClient((input, operation) => this.executeApiRequest(input, operation), this.messaging, this.friendships, this.notifications);
+    this.client = new SocialCoreClient((input, operation) => this.executeApiRequest(input, operation), this.messaging, this.friendships, this.notifications, this.sessions);
     this.admin = new SocialCoreAdmin(this.notificationOutboxOperations);
     this.identityLinking = options.accountProofVerifier
       ? new IdentityLinkingService(options.accountProofVerifier, this.persistence,
