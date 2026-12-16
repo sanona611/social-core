@@ -211,3 +211,44 @@ test("runtime shutdown rejects new maintenance work", async () => {
   await runtime.close();
   await assert.rejects(() => runtime.maintenance.prunePresence(), /shutting down/);
 });
+
+
+test("runtime shutdown stops the notification worker and drains its active delivery", async () => {
+  let endCalls = 0;
+  let deliveryStarted!: () => void;
+  let releaseDelivery!: () => void;
+  const started = new Promise<void>(resolve => { deliveryStarted = resolve; });
+  const deliveryGate = new Promise<void>(resolve => { releaseDelivery = resolve; });
+  const runtime = createSocialCore({
+    pool: fakePool(async () => { endCalls += 1; }),
+    ownsPool: true,
+    notificationDeliveryHandler: async () => {
+      deliveryStarted();
+      await deliveryGate;
+    },
+  });
+  assert.ok(runtime.notificationOutboxWorker);
+  runtime.persistence.claimNotificationOutbox = async ({ now }) => [{
+    eventId: "worker-event", appId: "worker-app" as import("../src/identity/identity.types.js").AppId,
+    eventKey: "worker-event", recipientId: "worker-user" as import("../src/identity/identity.types.js").AppUserId,
+    eventType: "test", payload: {}, createdAt: now, attempts: 1, leaseToken: "lease",
+  }];
+  runtime.persistence.completeNotificationOutbox = async () => true;
+  const running = runtime.notificationOutboxWorker.start();
+  await started;
+  let closed = false;
+  const closing = runtime.close().then(() => { closed = true; });
+  await Promise.resolve();
+  assert.equal(closed, false);
+  assert.equal(endCalls, 0);
+  releaseDelivery();
+  await Promise.all([running, closing]);
+  assert.equal(closed, true);
+  assert.equal(endCalls, 1);
+});
+
+test("runtime does not create an outbox worker without an explicit delivery handler", async () => {
+  const runtime = createSocialCore({ pool: fakePool(async () => {}) });
+  assert.equal(runtime.notificationOutboxWorker, null);
+  await runtime.close();
+});

@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { NotificationOutboxWorker } from "../src/notifications/notification-outbox-worker.js";
+import type { NotificationOutboxEvent, NotificationPort } from "../src/notifications/notifications.types.js";
+import type { AppId, AppUserId } from "../src/identity/identity.types.js";
+
+const appId = "worker-app" as AppId;
+const userId = "worker-user" as AppUserId;
+const event = (attempts = 1): NotificationOutboxEvent => ({
+  eventId: "event-1", appId, eventKey: "key-1", recipientId: userId,
+  eventType: "message.received", payload: {}, createdAt: new Date(0), attempts, leaseToken: "lease-1",
+});
+
+function portFor(events: readonly NotificationOutboxEvent[]) {
+  const calls: Array<{ method: string; input?: unknown }> = [];
+  const port = {
+    async claimNotificationOutbox() { calls.push({ method: "claim" }); return events; },
+    async completeNotificationOutbox(input: unknown) { calls.push({ method: "complete", input }); return true; },
+    async failNotificationOutbox(input: unknown) { calls.push({ method: "fail", input }); return true; },
+  } as unknown as NotificationPort;
+  return { port, calls };
+}
+
+test("outbox worker delivers and acknowledges using the claimed lease token", async () => {
+  const { port, calls } = portFor([event()]);
+  let delivered = 0;
+  const worker = new NotificationOutboxWorker(port, {
+    handler: async item => { assert.equal(item.eventId, "event-1"); delivered += 1; },
+    now: () => new Date(1000),
+  });
+  assert.deepEqual(await worker.runOnce(), {
+    claimed: 1, delivered: 1, retried: 0, deadLettered: 0, leaseLost: 0,
+  });
+  assert.equal(delivered, 1);
+  assert.deepEqual(calls.map(call => call.method), ["claim", "complete"]);
+  assert.deepEqual(calls[1]?.input, { eventId: "event-1", leaseToken: "lease-1", now: new Date(1000) });
+});
+
+test("outbox worker applies capped exponential retry backoff with jitter", async () => {
+  const { port, calls } = portFor([event(2)]);
+  const worker = new NotificationOutboxWorker(port, {
+    handler: async () => { throw new Error("provider secret details"); },
+    now: () => new Date(1000), retryBaseMs: 100, retryMaxMs: 500, random: () => 0,
+  });
+  assert.deepEqual(await worker.runOnce(), {
+    claimed: 1, delivered: 0, retried: 1, deadLettered: 0, leaseLost: 0,
+  });
+  const failure = calls[1]?.input as { availableAt: Date; error: string; deadLetter: boolean };
+  assert.equal(failure.availableAt.getTime(), 1100);
+  assert.equal(failure.error, "Error");
+  assert.equal(failure.deadLetter, false);
+});
+
+test("outbox worker dead-letters after the configured maximum attempts", async () => {
+  const { port, calls } = portFor([event(3)]);
+  const worker = new NotificationOutboxWorker(port, {
+    handler: async () => { throw new Error("delivery failed"); },
+    now: () => new Date(1000), maxAttempts: 3, random: () => 0,
+  });
+  assert.deepEqual(await worker.runOnce(), {
+    claimed: 1, delivered: 0, retried: 0, deadLettered: 1, leaseLost: 0,
+  });
+  assert.equal((calls[1]?.input as { deadLetter: boolean }).deadLetter, true);
+});
+
+test("outbox worker reports a lost lease when acknowledgement is rejected", async () => {
+  const { port } = portFor([event()]);
+  const fencedPort = {
+    claimNotificationOutbox: port.claimNotificationOutbox.bind(port),
+    completeNotificationOutbox: async () => false,
+    failNotificationOutbox: port.failNotificationOutbox.bind(port),
+  } as unknown as NotificationPort;
+  const worker = new NotificationOutboxWorker(fencedPort, { handler: async () => {} });
+  assert.deepEqual(await worker.runOnce(), {
+    claimed: 1, delivered: 0, retried: 0, deadLettered: 0, leaseLost: 1,
+  });
+});
+
+test("outbox worker stop waits for the active batch and prevents another poll", async () => {
+  let release!: () => void;
+  let started!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const began = new Promise<void>(resolve => { started = resolve; });
+  let claims = 0;
+  const port = {
+    async claimNotificationOutbox() { claims += 1; return [event()]; },
+    async completeNotificationOutbox() { return true; },
+    async failNotificationOutbox() { return true; },
+  } as unknown as NotificationPort;
+  const worker = new NotificationOutboxWorker(port, {
+    handler: async () => { started(); await gate; }, pollIntervalMs: 10,
+  });
+  const running = worker.start();
+  await began;
+  let stopped = false;
+  const stopping = worker.stop().then(() => { stopped = true; });
+  await Promise.resolve();
+  assert.equal(stopped, false);
+  release();
+  await Promise.all([running, stopping]);
+  assert.equal(stopped, true);
+  assert.equal(claims, 1);
+  assert.equal(await worker.start(), undefined);
+});
+
+test("outbox worker rejects unsafe configuration", () => {
+  const { port } = portFor([]);
+  assert.throws(() => new NotificationOutboxWorker(port, {
+    handler: async () => {}, maxAttempts: 0,
+  }), /configuration/);
+});

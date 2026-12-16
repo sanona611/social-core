@@ -14,6 +14,7 @@ export interface NotificationOutboxWorkerOptions {
   readonly maxAttempts?: number;
   /** Injectable for deterministic tests; must return a value in [0, 1). */
   readonly random?: () => number;
+  readonly onError?: (error: unknown) => void;
 }
 
 export interface NotificationOutboxBatchResult {
@@ -51,13 +52,14 @@ export class NotificationOutboxWorker {
     this.retryBaseMs = options.retryBaseMs ?? 1_000;
     this.retryMaxMs = options.retryMaxMs ?? 300_000;
     this.maxAttempts = options.maxAttempts ?? 10;
+    const randomProbe = this.random();
     if (!Number.isInteger(this.batchSize) || this.batchSize < 1 || this.batchSize > 1000
       || !Number.isSafeInteger(this.leaseDurationMs) || this.leaseDurationMs < 1000
       || !Number.isSafeInteger(this.pollIntervalMs) || this.pollIntervalMs < 10
       || !Number.isSafeInteger(this.retryBaseMs) || this.retryBaseMs < 1
       || !Number.isSafeInteger(this.retryMaxMs) || this.retryMaxMs < this.retryBaseMs
       || !Number.isInteger(this.maxAttempts) || this.maxAttempts < 1
-      || this.random() < 0 || this.random() >= 1) {
+      || !Number.isFinite(randomProbe) || randomProbe < 0 || randomProbe >= 1) {
       throw new TypeError("Invalid notification outbox worker configuration.");
     }
   }
@@ -119,9 +121,16 @@ export class NotificationOutboxWorker {
 
   private async loop(): Promise<void> {
     while (!this.stopRequested) {
-      const result = await this.runOnce();
+      let shouldWait = false;
+      try {
+        const result = await this.runOnce();
+        shouldWait = result.claimed === 0;
+      } catch (error) {
+        try { this.options.onError?.(error); } catch { /* observer failures must not terminate polling */ }
+        shouldWait = true;
+      }
       if (this.stopRequested) break;
-      if (result.claimed === 0) {
+      if (shouldWait) {
         this.sleepController = new AbortController();
         try {
           await sleep(this.pollIntervalMs, undefined, { signal: this.sleepController.signal });

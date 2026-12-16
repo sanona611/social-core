@@ -502,6 +502,31 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal(await persistence.completeNotificationOutbox({
         eventId:reclaimedEvent.eventId,leaseToken:reclaimedEvent.leaseToken,now:reclaimedAt,
       }),true);
+
+      const deadEventId = `dead-letter-${suffix}`;
+      await pool.query(
+        `INSERT INTO social_notification_outbox
+         (event_id,app_id,event_key,recipient_id,event_type,payload,created_at,available_at)
+         VALUES($1,$2,$3,$4,'test.dead-letter','{}'::jsonb,$5,$5)`,
+        [deadEventId,appA,deadEventId,bob,reclaimedAt],
+      );
+      const deadClaim = await persistence.claimNotificationOutbox({
+        now:reclaimedAt,lockUntil:new Date(reclaimedAt.getTime()+60000),limit:10,
+      });
+      const deadEvent = deadClaim.find(event => event.eventId===deadEventId);
+      assert.ok(deadEvent);
+      assert.equal(await persistence.failNotificationOutbox({
+        eventId:deadEventId,leaseToken:deadEvent.leaseToken,now:reclaimedAt,
+        availableAt:new Date(reclaimedAt.getTime()+1000),error:"TEST_FAILURE",deadLetter:true,
+      }),true);
+      const deadRow = await pool.query<{ dead_lettered_at: Date | null }>(
+        "SELECT dead_lettered_at FROM social_notification_outbox WHERE event_id=$1",[deadEventId],
+      );
+      assert.ok(deadRow.rows[0]?.dead_lettered_at);
+      const afterDeadLetter = await persistence.claimNotificationOutbox({
+        now:new Date(reclaimedAt.getTime()+120000),lockUntil:new Date(reclaimedAt.getTime()+180000),limit:100,
+      });
+      assert.equal(afterDeadLetter.some(event => event.eventId===deadEventId),false);
       assert.equal(await persistence.unreadNotificationCount({appId:appB,userId:bob}),0);
     });
 
