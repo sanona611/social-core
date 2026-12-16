@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { createSocialCoreFromConnectionString } from "@social-core/core";
 import type { AppId } from "@social-core/core";
-import { Bot } from "grammy";
+import { Bot, type Context } from "grammy";
 import { TelegramBotCredentialVerifier, signTelegramBotAssertion } from "./telegram-bot-credential-verifier.js";
 
 const required = (name: string): string => {
@@ -43,7 +43,7 @@ const bot = new Bot(botToken);
 const sessions = new Map<number, { accessToken: string; expiresAt: number }>();
 
 async function bootstrap(): Promise<void> {
-  const existing = await social.appRegistry.getById(appId);
+  const existing = await social.persistence.findById(appId);
   if (!existing) {
     await social.appRegistry.register({
       appId,
@@ -84,7 +84,7 @@ async function authFor(telegramUserId: number): Promise<string> {
   return result.session.accessToken;
 }
 
-async function requestContext(ctx: Parameters<Parameters<typeof bot.command>[1]>[0]) {
+async function requestContext(ctx: Context) {
   if (!ctx.from) throw new Error("Telegram user is required.");
   const accessToken = await authFor(ctx.from.id);
   return {
@@ -186,7 +186,7 @@ bot.command("requests", async (ctx) => {
   for (const request of result.value) {
     await ctx.reply(
       `درخواست دوستی از شناسه ${request.requesterId}`,
-      { reply_markup: { inline_keyboard: [[{ text: "پذیرفتن", callback_data: `friend:accept:${request.id}` }]] } },
+      { reply_markup: { inline_keyboard: [[{ text: "پذیرفتن", callback_data: `friend:accept:${request.requestId}` }]] } },
     );
   }
 });
