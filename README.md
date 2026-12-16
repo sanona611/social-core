@@ -203,6 +203,12 @@ Pass the same checker to every capability-controlled service. `FriendshipService
 
 `runtime.client.profiles` and `runtime.client.presence` expose authenticated profile and presence operations. They derive app/account identity from the verified request principal; heartbeat and disconnect also derive the SocialCore session ID from that principal. Required permissions are `profiles.read`, `profiles.manage`, `presence.read`, `presence.update`, and `presence.manage`. Use this facade from tenant-facing routes instead of calling lower-level services directly.
 
+## Notification preferences and read receipts
+
+The tenant facade exposes notification preference management and conversation read receipts. Use `runtime.client.notifications.listPreferences` and `setPreference` to read or change per-user delivery preferences. Use `markConversationRead` and `conversationReadState` for conversation-level read state. The facade derives the account and app from the verified principal.
+
+Required permissions are `notifications.preferences.read`, `notifications.preferences.manage`, `notifications.readReceipts.update`, and `notifications.readReceipts.read`. Read-receipt operations also require the `notifications.readReceipts` capability to be enabled for the app.
+
 ## Presence
 
 Apply migration 015 before using `PresenceService`. Heartbeats create per-session leases (90 seconds by default); multiple active sessions keep the account online until all leases expire or disconnect. Run `PostgresPresencePersistence.pruneExpiredLeases({ now, limit })` from a trusted scheduled worker to remove expired rows in bounded batches. Presence visibility defaults to accepted friends, with `everyone` and `nobody` options. Last-seen timestamps are hidden by default and can be enabled independently. Blocks in either direction suppress presence visibility. All records and friendship checks are app-scoped.

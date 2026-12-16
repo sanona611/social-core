@@ -228,3 +228,36 @@ test("moderation client derives reporter, appellant, reviewer and actor from ver
     "moderation.appeals.review","moderation.appeals.review",
   ]);
 });
+
+
+test("notification facade exposes preferences and read receipts using verified account identity", async () => {
+  const calls: Array<{ permission: string; args: unknown }> = [];
+  const execute: ProtectedExecutor = async (input, operation) => {
+    const value = await operation(trustedContext);
+    calls.push({ permission: input.permission, args: value });
+    return { status: "success", context: trustedContext, value };
+  };
+  const received: Array<{ method: string; input: unknown }> = [];
+  const notifications = {
+    listPreferences: async (input: unknown) => { received.push({ method: "listPreferences", input }); return []; },
+    setPreference: async (input: unknown) => { received.push({ method: "setPreference", input }); return {}; },
+    markConversationRead: async (input: unknown) => { received.push({ method: "markConversationRead", input }); return "42"; },
+    conversationReadState: async (input: unknown) => { received.push({ method: "conversationReadState", input }); return []; },
+  } as unknown as NotificationsService;
+  const client = new SocialCoreClient(execute, {} as MessagingService, {} as FriendshipService, notifications, {} as SessionManagerService, {} as ProfileService, {} as PresenceService, {} as ModerationService);
+  const auth = { appId: "forged-app" as AppId, appUserId: "forged-user" as AppUserId, authorizationHeader: "Bearer token" };
+  await client.notifications.listPreferences(auth);
+  await client.notifications.setPreference({ ...auth, notificationType: "message.received", enabled: false });
+  await client.notifications.markConversationRead({ ...auth, conversationId: "conversation-1" });
+  await client.notifications.conversationReadState({ ...auth, conversationId: "conversation-1" });
+  assert.deepEqual(received, [
+    { method: "listPreferences", input: { appId: trustedContext.principal.appId, userId: trustedContext.principal.appUserId } },
+    { method: "setPreference", input: { appId: trustedContext.principal.appId, userId: trustedContext.principal.appUserId, notificationType: "message.received", enabled: false } },
+    { method: "markConversationRead", input: { appId: trustedContext.principal.appId, userId: trustedContext.principal.appUserId, conversationId: "conversation-1" } },
+    { method: "conversationReadState", input: { appId: trustedContext.principal.appId, userId: trustedContext.principal.appUserId, conversationId: "conversation-1" } },
+  ]);
+  assert.deepEqual(calls.map(call => call.permission), [
+    "notifications.preferences.read", "notifications.preferences.manage",
+    "notifications.readReceipts.update", "notifications.readReceipts.read",
+  ]);
+});

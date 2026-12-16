@@ -7,7 +7,7 @@ import type { ProfileService } from "../profile/profile.service.js";
 import type { PresenceService } from "../presence/presence.service.js";
 import type { ModerationService } from "../moderation/moderation.service.js";
 import type { ModerationReportReason, ModerationActionType } from "../moderation/moderation.types.js";
-import type { NotificationDeadLetterPage, NotificationOutboxStats } from "../notifications/notifications.types.js";
+import type { NotificationDeadLetterPage, NotificationOutboxStats, NotificationPreference, ConversationReadState } from "../notifications/notifications.types.js";
 import type { RequestAuthenticationInput } from "./request-guard.js";
 import type { SocialCoreRequestContext } from "./request-context.js";
 import type { SocialCoreApiExecution } from "../api-errors/guarded-api-execution.js";
@@ -77,6 +77,10 @@ export class SocialCoreClient {
     list(input: ProtectedRequest & { before?: string | null; limit?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<NotificationsService["list"]>>>>;
     unreadCount(input: ProtectedRequest): Promise<SocialCoreApiExecution<number>>;
     markRead(input: ProtectedRequest & { notificationId: string }): Promise<SocialCoreApiExecution<boolean>>;
+    listPreferences(input: ProtectedRequest): Promise<SocialCoreApiExecution<readonly NotificationPreference[]>>;
+    setPreference(input: ProtectedRequest & { notificationType: string; enabled: boolean }): Promise<SocialCoreApiExecution<NotificationPreference>>;
+    markConversationRead(input: ProtectedRequest & { conversationId: string }): Promise<SocialCoreApiExecution<string>>;
+    conversationReadState(input: ProtectedRequest & { conversationId: string }): Promise<SocialCoreApiExecution<readonly ConversationReadState[]>>;
   };
 
   constructor(
