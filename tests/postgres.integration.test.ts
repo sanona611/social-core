@@ -498,6 +498,7 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal(await persistence.failNotificationOutbox({
         eventId:ownEvent.eventId,leaseToken:ownEvent.leaseToken,now:reclaimedAt,
         availableAt:new Date(reclaimedAt.getTime()+1000),error:"stale worker",
+        deadLetter:false,
       }),false);
       assert.equal(await persistence.completeNotificationOutbox({
         eventId:reclaimedEvent.eventId,leaseToken:reclaimedEvent.leaseToken,now:reclaimedAt,
