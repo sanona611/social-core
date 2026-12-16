@@ -18,8 +18,9 @@ function render(a){
 async function load(){
  S.appId=$("app-id").value.trim();if(!S.appId)return err("شناسه برنامه را وارد کنید.");err("");
  try{
-  const p=new URLSearchParams({limit:S.limit,offset:S.offset}),s=$("search").value.trim(),u=$("user-filter").value;
-  if(s)p.set("search",s);if(s)p.set("searchField",$("search-field").value);if(u&&S.view!=="users")p.set("userId",u);
+  const p=new URLSearchParams({limit:S.limit,offset:S.offset}),s=$("search").value.trim(),u=$("user-filter").value,sf=$("search-field").value;
+  if(s&&!sf)return err("ابتدا ستون موردنظر برای جست‌وجو را انتخاب کنید.");
+  if(s)p.set("search",s);if(s)p.set("searchField",sf);if(u&&S.view!=="users")p.set("userId",u);
   if(S.view==="messages"){if($("from-date").value)p.set("from",new Date($("from-date").value+"T00:00:00").toISOString());if($("to-date").value)p.set("to",new Date($("to-date").value+"T23:59:59.999").toISOString())}
   const data=await api(base()+'/'+S.view,p);render(S.view==="users"?data:data.items);status(true,"اتصال برقرار است");
  }catch(e){status(false,"خطا در اتصال");err(e.message)}
@@ -30,7 +31,7 @@ function setView(view){
  const labels={messages:"پیام‌ها",conversations:"گفت‌وگوها",users:"کاربران"};
  $("page-title").textContent=$("table-title").textContent=labels[view];$("metric-view").textContent=labels[view];
  $("table-hint").textContent=view==="users"?"برای مشاهده پرونده کامل روی کاربر کلیک کنید.":"فیلتر بر اساس کاربر، جست‌وجو و بازه زمانی";
- $("user-filter").hidden=view==="users";$("from-date").hidden=$("to-date").hidden=view!=="messages";
+ $("user-filter").hidden=view==="users";$("search-field").querySelector('option[value="messageText"]').disabled=view==="users";if(view==="users"&&$("search-field").value==="messageText")$("search-field").value="";$("from-date").hidden=$("to-date").hidden=view!=="messages";
  $("from-date").disabled=$("to-date").disabled=view!=="messages";load();
 }
 async function showUser(id){
@@ -51,5 +52,5 @@ $("search-btn").onclick=()=>{S.offset=0;load()};$("search").oninput=updateSugges
 $("user-filter").onchange=()=>{S.offset=0;load()};$("prev").onclick=()=>{S.offset=Math.max(0,S.offset-S.limit);load()};$("next").onclick=()=>{S.offset+=S.limit;load()};
 $("back-users").onclick=()=>{setView("users")};$("metric-view").textContent="پیام‌ها";
 
-function searchPlaceholder(){return ({name:"نام کاربر را وارد کنید...",telegramId:"شناسه تلگرام را وارد کنید...",telegramUsername:"یوزرنیم تلگرام را وارد کنید...",messageText:"بخشی از متن پیام را وارد کنید..."})[$("search-field").value]}
-function updateSuggestions(){const field=$("search-field").value,q=$("search").value.trim().toLocaleLowerCase();const values=S.users.map(x=>field==="name"?x.displayName:field==="telegramId"?x.telegramId:field==="telegramUsername"?(x.telegramUsername?"@"+x.telegramUsername:null):null).filter(Boolean);const unique=[...new Set(values)].filter(v=>String(v).toLocaleLowerCase().includes(q)).slice(0,12);$("search-suggestions").innerHTML=unique.map(v=>'<option value="'+esc(v)+'"></option>').join("")}
+function searchPlaceholder(){return ({name:"نام کاربر را وارد کنید...",telegramId:"شناسه تلگرام را وارد کنید...",telegramUsername:"یوزرنیم تلگرام را وارد کنید...",messageText:"بخشی از متن پیام را وارد کنید..."})[$("search-field").value]||"ابتدا ستون جست‌وجو را انتخاب کنید..."}
+function updateSuggestions(){const field=$("search-field").value,q=$("search").value.trim().toLocaleLowerCase();if(!field){$("search-suggestions").innerHTML="";return}const values=S.users.map(x=>field==="name"?x.displayName:field==="telegramId"?x.telegramId:field==="telegramUsername"?(x.telegramUsername?"@"+x.telegramUsername:null):null).filter(Boolean);const unique=[...new Set(values)].filter(v=>String(v).toLocaleLowerCase().includes(q)).slice(0,12);$("search-suggestions").innerHTML=unique.map(v=>'<option value="'+esc(v)+'"></option>').join("")}
