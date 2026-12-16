@@ -64,3 +64,9 @@ jobs:
         run: npm run test:postgres
       - name: Build
         run: npm run build
+      - name: Build Telegram bot and Mini App
+        run: |
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+          cd examples/telegram-bot
+          npm install --no-audit --no-fund
+          npm run build
