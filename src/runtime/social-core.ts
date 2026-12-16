@@ -45,6 +45,8 @@ export interface SocialCoreOptions {
   readonly ownsPool?: boolean;
   readonly now?: () => Date;
   readonly session?: SessionManagerOptions;
+  /** Existing app role assigned idempotently after every successful login. */
+  readonly defaultUserRoleId?: string;
   /** Linking is unavailable unless the host supplies an atomic, single-use proof verifier. */
   readonly accountProofVerifier?: AccountProofVerifier;
   /** Explicit allow-list of cryptographic provider verifiers for each app/provider pair. */
@@ -289,7 +291,11 @@ export class SocialCoreRuntime {
     readonly token: string;
     readonly expectedNonce: string;
   }) {
-    return this.runTrackedOperation(() => this.authentication.authenticate(input));
+    return this.runTrackedOperation(async () => {
+      const result = await this.authentication.authenticate(input);
+      await this.assignDefaultUserRole(input.appId, result.appUserId);
+      return result;
+    });
   }
 
   /** Authenticate Telegram initData and atomically reject replay using this runtime's PostgreSQL store. */
@@ -298,7 +304,20 @@ export class SocialCoreRuntime {
     readonly initData: string;
     readonly verifier: TelegramMiniAppVerifier;
   }) {
-    return this.runTrackedOperation(() => this.authentication.authenticateTelegram({ ...input, replayStore: this.persistence }));
+    return this.runTrackedOperation(async () => {
+      const result = await this.authentication.authenticateTelegram({ ...input, replayStore: this.persistence });
+      await this.assignDefaultUserRole(input.appId, result.appUserId);
+      return result;
+    });
+  }
+
+  private async assignDefaultUserRole(appId: AppId, appUserId: AppUserId): Promise<void> {
+    const roleId = this.options.defaultUserRoleId;
+    if (!roleId) return;
+    await this.authorization.assignRole({
+      appId, appUserId, roleId,
+      assignedBy: "system:account-provisioning",
+    });
   }
 
   /** Rotate a refresh token within its trusted app context and participate in graceful shutdown. */
@@ -338,6 +357,7 @@ export function createSocialCoreFromConnectionString(options: SocialCoreConnecti
       pool, ownsPool: true,
       ...(options.now ? { now: options.now } : {}),
       ...(options.session ? { session: options.session } : {}),
+      ...(options.defaultUserRoleId ? { defaultUserRoleId: options.defaultUserRoleId } : {}),
       ...(options.accountProofVerifier ? { accountProofVerifier: options.accountProofVerifier } : {}),
       ...(options.credentialProviders ? { credentialProviders: options.credentialProviders } : {}),
       ...(options.credentialNonceStore ? { credentialNonceStore: options.credentialNonceStore } : {}),
