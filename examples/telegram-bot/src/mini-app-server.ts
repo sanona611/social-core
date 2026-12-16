@@ -2,11 +2,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
-import { TelegramMiniAppVerifier, type AppId } from "@social-core/core";
+import { TelegramMiniAppVerifier, type AppId, type TelegramInitDataReplayStore } from "@social-core/core";
 
 type MiniSocial = {
-  authentication: { authenticateTelegram(input: { appId: AppId; initData: string; verifier: TelegramMiniAppVerifier; replayStore: unknown }): Promise<{ appUserId: string; session: { accessToken: string; accessExpiresAt: Date } }> };
-  persistence: unknown;
+  authentication: { authenticateTelegram(input: { appId: AppId; initData: string; verifier: TelegramMiniAppVerifier; replayStore: TelegramInitDataReplayStore }): Promise<{ appUserId: string; session: { accessToken: string; accessExpiresAt: Date } }> };
+  persistence: TelegramInitDataReplayStore;
   client: {
     profiles: { get(input: { appId: AppId; authorizationHeader: string }): Promise<any> };
     friendships: { listFriends(input: { appId: AppId; authorizationHeader: string; limit?: number }): Promise<any> };
