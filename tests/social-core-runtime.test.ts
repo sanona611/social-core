@@ -375,11 +375,12 @@ test("runtime health reports a timed-out readiness query as database down", asyn
     ...fakePool(async () => {}),
     query: async () => { throw new Error("query timeout with sensitive driver details"); },
   } as unknown as Pool;
-  const runtime = createSocialCore({ pool, healthCheckTimeoutMs: 500 });
+  const fixedNow = new Date("2030-01-01T00:00:00.000Z");
+  const runtime = createSocialCore({ pool, healthCheckTimeoutMs: 500, now: () => fixedNow });
   assert.deepEqual(await runtime.health.check(), {
     status: "not_ready",
     database: "down",
-    checkedAt: new Date().toISOString(),
+    checkedAt: fixedNow.toISOString(),
   });
   await runtime.close();
 });
