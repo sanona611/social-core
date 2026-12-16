@@ -510,8 +510,15 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
          VALUES($1,$2,$3,$4,'test.dead-letter','{}'::jsonb,$5,$5)`,
         [deadEventId,appA,deadEventId,bob,reclaimedAt],
       );
+      const eligibleDeadClaimRows = await pool.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM social_notification_outbox
+         WHERE dispatched_at IS NULL AND dead_lettered_at IS NULL AND available_at <= $1
+           AND (locked_until IS NULL OR locked_until <= $1)`,
+        [reclaimedAt],
+      );
       const deadClaim = await persistence.claimNotificationOutbox({
-        now:reclaimedAt,lockUntil:new Date(reclaimedAt.getTime()+60000),limit:10,
+        now:reclaimedAt,lockUntil:new Date(reclaimedAt.getTime()+60000),
+        limit:Math.max(1,Number(eligibleDeadClaimRows.rows[0]?.count ?? 0)),
       });
       const deadEvent = deadClaim.find(event => event.eventId===deadEventId);
       assert.ok(deadEvent);

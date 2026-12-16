@@ -65,6 +65,7 @@ export class NotificationOutboxWorker {
   }
 
   async runOnce(): Promise<NotificationOutboxBatchResult> {
+    if (this.stopRequested) return { claimed: 0, delivered: 0, retried: 0, deadLettered: 0, leaseLost: 0 };
     const claimedAt = this.now();
     const events = await this.port.claimNotificationOutbox({
       now: claimedAt,

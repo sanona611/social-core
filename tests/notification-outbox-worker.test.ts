@@ -101,6 +101,7 @@ test("outbox worker stop waits for the active batch and prevents another poll", 
   assert.equal(stopped, true);
   assert.equal(claims, 1);
   assert.equal(await worker.start(), undefined);
+  assert.deepEqual(await worker.runOnce(), { claimed: 0, delivered: 0, retried: 0, deadLettered: 0, leaseLost: 0 });
 });
 
 test("outbox worker rejects unsafe configuration", () => {
