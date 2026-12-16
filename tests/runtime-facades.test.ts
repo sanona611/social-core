@@ -169,7 +169,7 @@ test("profile and presence facade derive account and session identity from the v
     get: async (input: unknown) => { received.push({ service: "presence.get", input }); return null; },
     friends: async (input: unknown) => { received.push({ service: "presence.friends", input }); return []; },
   } as unknown as PresenceService;
-  const client = new SocialCoreClient(execute, {} as MessagingService, {} as FriendshipService, {} as NotificationsService, {} as SessionManagerService, profiles, presence);
+  const client = new SocialCoreClient(execute, {} as MessagingService, {} as FriendshipService, {} as NotificationsService, {} as SessionManagerService, profiles, presence, {} as ModerationService);
   const auth = { appId: "forged-app" as AppId, appUserId: "forged-user" as AppUserId, sessionId: "forged-session", authorizationHeader: "Bearer token" };
   await client.profiles.get(auth);
   await client.profiles.save({ ...auth, displayName: "Example" });
