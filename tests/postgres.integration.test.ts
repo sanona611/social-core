@@ -469,15 +469,9 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       const claimNow = new Date(now.getTime()+1000);
       // The outbox is global across apps; earlier integration runs may leave
       // unrelated pending events ahead of this app's event in the ordered batch.
-      const pendingOutbox = await pool.query<{ count: string }>(
-        `SELECT count(*)::text AS count FROM social_notification_outbox
-         WHERE dispatched_at IS NULL AND available_at <= $1
-           AND (locked_until IS NULL OR locked_until <= $1)`,
-        [claimNow],
-      );
       const claimed = await persistence.claimNotificationOutbox({
         now:claimNow,lockUntil:new Date(now.getTime()+60000),
-        limit:Math.max(1,Number(pendingOutbox.rows[0]?.count ?? 0)),
+        limit:1000,
       });
       assert.equal(claimed.filter(event => event.eventKey.includes(first.messageId)).length,1);
       const ownEvent = claimed.find(event => event.eventKey.includes(first.messageId));
@@ -486,7 +480,7 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       const firstLeaseExpiry = new Date(claimNow.getTime()+60000);
       const reclaimedAt = new Date(firstLeaseExpiry.getTime()+1);
       const reclaimed = await persistence.claimNotificationOutbox({
-        now:reclaimedAt,lockUntil:new Date(reclaimedAt.getTime()+60000),limit:Math.max(1,Number(pendingOutbox.rows[0]?.count ?? 0)),
+        now:reclaimedAt,lockUntil:new Date(reclaimedAt.getTime()+60000),limit:1000,
       });
       const reclaimedEvent = reclaimed.find(event => event.eventId===ownEvent.eventId);
       assert.ok(reclaimedEvent);

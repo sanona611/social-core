@@ -115,7 +115,7 @@ test("concurrent close calls await the same owned-pool shutdown", async () => {
 
   const first = runtime.close();
   const second = runtime.close();
-  await Promise.resolve();
+  await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(endCalls, 1);
 
   let secondSettled = false;
