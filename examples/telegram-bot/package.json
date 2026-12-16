@@ -13,7 +13,8 @@
     "@social-core/core": "git+ssh://git@github.com/sanona611/social-core.git#bc0115debc7b33f941e3dc93c1af644e161e9f89",
     "dotenv": "^16.4.7",
     "grammy": "^1.35.0",
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "socks-proxy-agent": "^8.0.5"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

@@ -24,6 +24,7 @@ The assertion secret, bot token, database credentials, and access tokens must re
 - PostgreSQL 14+
 - Social Core migrations 001–020 applied to the target database.
 - A bot token created with Telegram's official @BotFather.
+- A working local SOCKS5 proxy if Telegram is not directly reachable.
 
 ## Setup
 
@@ -33,7 +34,7 @@ Run from this directory:
 cp .env.example .env
 ```
 
-Set `TELEGRAM_BOT_TOKEN`, `SOCIAL_CORE_DATABASE_URL`, and a randomly generated `BOT_ASSERTION_SECRET` (at least 32 bytes). Use a database role appropriate for the Social Core runtime; do not expose a migration/admin connection to the bot process.
+Set `TELEGRAM_BOT_TOKEN`, `SOCIAL_CORE_DATABASE_URL`, and a randomly generated `BOT_ASSERTION_SECRET` (at least 32 bytes). The default `TELEGRAM_PROXY_URL` is `socks5h://127.0.0.1:1821`; change it if your local SOCKS5 listener uses another address. Use a database role appropriate for the Social Core runtime; do not expose a migration/admin connection to the bot process.
 
 Then:
 
@@ -42,6 +43,8 @@ npm install
 npm run build
 npm start
 ```
+
+The SOCKS5 agent is attached directly to grammY's Bot API HTTP client. Shell variables such as `HTTPS_PROXY` are not required.
 
 For local development use `npm run dev`.
 

@@ -2,6 +2,7 @@ import "dotenv/config";
 import { createSocialCoreFromConnectionString } from "@social-core/core";
 import type { AppId, AppUserId } from "@social-core/core";
 import { Bot, type Context } from "grammy";
+import { SocksProxyAgent } from "socks-proxy-agent";
 import { TelegramBotCredentialVerifier, signTelegramBotAssertion } from "./telegram-bot-credential-verifier.js";
 
 const required = (name: string): string => {
@@ -13,6 +14,12 @@ const required = (name: string): string => {
 const botToken = required("TELEGRAM_BOT_TOKEN");
 const connectionString = required("SOCIAL_CORE_DATABASE_URL");
 const assertionSecret = required("BOT_ASSERTION_SECRET");
+const telegramProxyUrl = process.env.TELEGRAM_PROXY_URL?.trim() || "socks5h://127.0.0.1:1821";
+const proxyUrl = new URL(telegramProxyUrl);
+if (proxyUrl.protocol !== "socks5:" && proxyUrl.protocol !== "socks5h:") {
+  throw new Error("TELEGRAM_PROXY_URL must use socks5:// or socks5h://");
+}
+const telegramProxyAgent = new SocksProxyAgent(proxyUrl, { timeout: 60_000 });
 const appId = "social-playground" as AppId;
 const roleId = "user";
 
@@ -38,7 +45,14 @@ const social = createSocialCoreFromConnectionString({
   }],
 });
 
-const bot = new Bot(botToken);
+const bot = new Bot(botToken, {
+  client: {
+    baseFetchConfig: {
+      agent: telegramProxyAgent,
+      compress: true,
+    },
+  },
+});
 const sessions = new Map<number, { accessToken: string; expiresAt: number }>();
 
 async function bootstrap(): Promise<void> {
