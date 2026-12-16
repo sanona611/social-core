@@ -114,3 +114,31 @@ test("session facade derives account and current session from verified principal
   await client.sessions.revokeOthers({ appId: "route-app" as AppId, authorizationHeader: "Bearer token" });
   assert.deepEqual(revokedOthers, { appId: trustedContext.principal.appId, appUserId: trustedContext.principal.appUserId, currentSessionId: trustedContext.principal.sessionId });
 });
+
+
+test("friendship facade derives actor for cancel, removal, and request listing", async () => {
+  const calls: Array<{ permission: string; args: unknown }> = [];
+  const execute: ProtectedExecutor = async (input, operation) => {
+    const value = await operation(trustedContext);
+    calls.push({ permission: input.permission, args: value });
+    return { status: "success", context: trustedContext, value };
+  };
+  const received: unknown[] = [];
+  const friendships = {
+    cancelRequest: async (input: unknown) => { received.push(input); return true; },
+    removeFriend: async (input: unknown) => { received.push(input); return true; },
+    listRequests: async (input: unknown) => { received.push(input); return []; },
+  } as unknown as FriendshipService;
+  const client = new SocialCoreClient(execute, {} as MessagingService, friendships, {} as NotificationsService, {} as SessionManagerService);
+
+  await client.friendships.cancelRequest({ appId: "untrusted" as AppId, authorizationHeader: "Bearer token", requestId: "request-1" } as never);
+  await client.friendships.removeFriend({ appId: "untrusted" as AppId, authorizationHeader: "Bearer token", friendId: "friend-1" } as never);
+  await client.friendships.listRequests({ appId: "untrusted" as AppId, authorizationHeader: "Bearer token", direction: "incoming" } as never);
+
+  assert.deepEqual(received, [
+    { appId: trustedContext.principal.appId, actorId: trustedContext.principal.appUserId, requestId: "request-1" },
+    { appId: trustedContext.principal.appId, userId: trustedContext.principal.appUserId, friendId: "friend-1" },
+    { appId: trustedContext.principal.appId, userId: trustedContext.principal.appUserId, direction: "incoming" },
+  ]);
+  assert.deepEqual(calls.map(call => call.permission), ["friendships.request", "friendships.manage", "friendships.read"]);
+});
