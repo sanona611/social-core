@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { createSocialCoreFromConnectionString } from "@social-core/core";
+import { startAdminConsole } from "./admin-server.js";
 import type { AppId, AppUserId } from "@social-core/core";
 import { Bot, type Context } from "grammy";
 import { SocksProxyAgent } from "socks-proxy-agent";
@@ -375,6 +376,7 @@ await bootstrap();
 if (!social.notificationOutboxWorker) throw new Error("Notification outbox worker was not configured.");
 void social.notificationOutboxWorker.start();
 console.log("Social Core notification delivery worker started.");
+const adminServer = await startAdminConsole({ social, appId });
 await bot.api.setMyCommands([
   { command: "start", description: "شروع و ورود" },
   { command: "username", description: "ثبت نام کاربری" },
@@ -388,6 +390,7 @@ await bot.api.setMyCommands([
 
 const shutdown = async () => {
   bot.stop();
+  if (adminServer) await new Promise<void>((resolve, reject) => adminServer.close(error => error ? reject(error) : resolve()));
   await social.notificationOutboxWorker?.stop();
   await social.close();
   process.exit(0);

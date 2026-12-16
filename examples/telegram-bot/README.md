@@ -61,3 +61,35 @@ Messages are in this bot's private conversation workflow, not Telegram-to-Telegr
 ## Current MVP boundary
 
 The bot is a functional integration sample, not a hosted service. It uses long polling and must remain running. It intentionally does not include group chat, feeds, public posts, Google login, or moderation workflows.
+
+
+## Read-only admin console
+
+The repository root contains a static operator UI in `../../admin-console`. The Telegram
+sample can serve it together with the authenticated monitoring API. This integration is
+opt-in and binds to loopback by default.
+
+Add these values to `.env`:
+
+```dotenv
+ADMIN_CONSOLE_ENABLED=true
+ADMIN_CONSOLE_USERNAME=admin
+ADMIN_CONSOLE_PASSWORD=<a unique random password of at least 32 characters>
+ADMIN_CONSOLE_HOST=127.0.0.1
+ADMIN_CONSOLE_PORT=8787
+```
+
+Start the bot normally, then expose `http://127.0.0.1:8787` only through a TLS reverse
+proxy or an SSH tunnel. The browser uses HTTP Basic authentication; do not expose this
+port directly to the public internet or use it without HTTPS. The server authenticates
+every request, grants access only to this sample's app ID, and writes monitoring reads
+to the audit log. The console is read-only and has no PostgreSQL connection.
+
+For an SSH tunnel from your workstation:
+
+```bash
+ssh -L 8787:127.0.0.1:8787 <server>
+```
+
+Then open `http://127.0.0.1:8787` locally. Disable the console by setting
+`ADMIN_CONSOLE_ENABLED=false` or removing the setting.
