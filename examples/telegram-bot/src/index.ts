@@ -97,7 +97,7 @@ async function bootstrap(): Promise<void> {
     // Keep permissions in sync when the sample adds capabilities after first setup.
     await telegramProfilePool.query(
       `INSERT INTO social_role_permissions(app_id,role_id,permission)
-       SELECT $1,$2,permission FROM unnest($3::text[]) AS permission
+       SELECT $1,$2,p.permission FROM unnest($3::text[]) AS p(permission)
        ON CONFLICT(app_id,role_id,permission) DO NOTHING`,
       [appId, roleId, permissions],
     );
