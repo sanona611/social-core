@@ -281,3 +281,16 @@ test("runtime exposes app-scoped dead-letter operations and drains them on shutd
   );
 });
 
+
+
+test("runtime exposes trusted app-scoped outbox statistics and drains them on shutdown", async () => {
+  const appId = "outbox-stats-app" as import("../src/identity/identity.types.js").AppId;
+  const fixedNow = new Date("2030-01-01T00:00:00.000Z");
+  const runtime = createSocialCore({ pool: fakePool(async () => {}), now: () => fixedNow });
+  let received: unknown;
+  runtime.persistence.getNotificationOutboxStats = async input => { received = input; return { pending:2,ready:1,scheduled:0,leased:1,dispatched:3,deadLettered:1,oldestPendingAt:fixedNow }; };
+  assert.deepEqual(await runtime.notificationOutboxOperations.getStats({appId}), { pending:2,ready:1,scheduled:0,leased:1,dispatched:3,deadLettered:1,oldestPendingAt:fixedNow });
+  assert.deepEqual(received,{appId,now:fixedNow});
+  await runtime.close();
+  await assert.rejects(() => runtime.notificationOutboxOperations.getStats({appId}),/shutting down/);
+});

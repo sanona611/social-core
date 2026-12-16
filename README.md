@@ -466,3 +466,8 @@ void social.notificationOutboxWorker?.start();
 // During shutdown:
 await social.close();
 ```
+
+
+## Notification outbox monitoring
+
+The trusted `runtime.notificationOutboxOperations.getStats({ appId })` API returns app-scoped counts for pending, ready, scheduled, leased, dispatched, and dead-lettered events, plus the creation time of the oldest pending event. Use these values for operator dashboards and alerting, such as sustained pending growth or increasing oldest-pending age. Statistics are a point-in-time aggregate, not a delivery guarantee; never expose this operational endpoint to tenant clients.

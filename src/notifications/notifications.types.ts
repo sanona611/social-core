@@ -83,3 +83,14 @@ export class NotificationNotFoundError extends Error {
   readonly code = "NOTIFICATION_NOT_FOUND";
   constructor(message = "Notification or conversation was not found.") { super(message); this.name = "NotificationNotFoundError"; }
 }
+
+
+export interface NotificationOutboxStats {
+  readonly pending: number;
+  readonly ready: number;
+  readonly scheduled: number;
+  readonly leased: number;
+  readonly dispatched: number;
+  readonly deadLettered: number;
+  readonly oldestPendingAt: Date | null;
+}

@@ -19,7 +19,7 @@ import { ProfileUsernameConflictError } from "../profile/profile.types.js";
 import type { FriendshipPort, FriendshipRecord, FriendshipStatus } from "../friendship/friendship.types.js";
 import { FriendshipConflictError, FriendshipNotFoundError, FriendshipPermissionError } from "../friendship/friendship.types.js";
 import type { ConversationRecord, ConversationListItem, MessageRecord, MessagePage, MessagingPort } from "../messaging/messaging.types.js";
-import type { NotificationPort, NotificationRecord, NotificationPreference, NotificationPage, NotificationOutboxEvent, ConversationReadState } from "../notifications/notifications.types.js";
+import type { NotificationPort, NotificationRecord, NotificationPreference, NotificationPage, NotificationOutboxEvent, ConversationReadState, NotificationOutboxStats } from "../notifications/notifications.types.js";
 import { NotificationNotFoundError } from "../notifications/notifications.types.js";
 import { MessagingConflictError, MessagingNotFoundError, MessagingPermissionError } from "../messaging/messaging.types.js";
 import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence, ModerationAction, ModerationActionType } from "../moderation/moderation.types.js";
@@ -1232,6 +1232,26 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       [input.appId,input.conversationId],
     );
     return result.rows.map(row => ({ appUserId: row.app_user_id as AppUserId, lastReadSequence: String(row.sequence) }));
+  }
+
+  async getNotificationOutboxStats(input: { appId: AppId; now: Date }): Promise<NotificationOutboxStats> {
+    if (!input.appId || !(input.now instanceof Date) || !Number.isFinite(input.now.getTime())) throw new TypeError("Invalid notification outbox stats query.");
+    const result = await this.pool.query(
+      `SELECT
+         count(*) FILTER (WHERE dispatched_at IS NULL AND dead_lettered_at IS NULL)::int AS pending,
+         count(*) FILTER (WHERE dispatched_at IS NULL AND dead_lettered_at IS NULL AND available_at <= $2 AND (locked_until IS NULL OR locked_until <= $2))::int AS ready,
+         count(*) FILTER (WHERE dispatched_at IS NULL AND dead_lettered_at IS NULL AND available_at > $2 AND (locked_until IS NULL OR locked_until <= $2))::int AS scheduled,
+         count(*) FILTER (WHERE dispatched_at IS NULL AND dead_lettered_at IS NULL AND locked_until > $2)::int AS leased,
+         count(*) FILTER (WHERE dispatched_at IS NOT NULL)::int AS dispatched,
+         count(*) FILTER (WHERE dead_lettered_at IS NOT NULL)::int AS dead_lettered,
+         min(created_at) FILTER (WHERE dispatched_at IS NULL AND dead_lettered_at IS NULL) AS oldest_pending_at
+       FROM social_notification_outbox WHERE app_id=$1`,
+      [input.appId,input.now],
+    );
+    const row = result.rows[0];
+    return { pending:Number(row?.pending ?? 0), ready:Number(row?.ready ?? 0), scheduled:Number(row?.scheduled ?? 0),
+      leased:Number(row?.leased ?? 0), dispatched:Number(row?.dispatched ?? 0), deadLettered:Number(row?.dead_lettered ?? 0),
+      oldestPendingAt:row?.oldest_pending_at ?? null };
   }
 
   async claimNotificationOutbox(input: { now: Date; lockUntil: Date; limit: number }): Promise<readonly NotificationOutboxEvent[]> {

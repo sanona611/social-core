@@ -743,6 +743,24 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal(chainHead.rows[0].last_hash, result.rows[11].event_hash);
     });
 
+    await t.test("notification outbox operational stats are app-scoped and classify lifecycle states", async () => {
+      const states = ["ready","scheduled","leased","dispatched","dead"] as const;
+      for (const state of states) {
+        const availableAt = state === "scheduled" ? new Date(now.getTime()+60_000) : new Date(now.getTime()-1_000);
+        const lockedUntil = state === "leased" ? new Date(now.getTime()+60_000) : null;
+        const dispatchedAt = state === "dispatched" ? now : null;
+        const deadLetteredAt = state === "dead" ? now : null;
+        await pool.query(`INSERT INTO social_notification_outbox
+          (event_id,app_id,event_key,recipient_id,event_type,payload,created_at,available_at,locked_until,dispatched_at,dead_lettered_at)
+          VALUES($1,$2,$3,$4,'stats.test','{}'::jsonb,$5,$6,$7,$8,$9)`,
+          [`stats-${state}-${suffix}`,appA,`stats-${state}-${suffix}`,`stats-user-${suffix}`,now,availableAt,lockedUntil,dispatchedAt,deadLetteredAt]);
+      }
+      assert.deepEqual(await persistence.getNotificationOutboxStats({appId:appA,now}),
+        {pending:3,ready:1,scheduled:1,leased:1,dispatched:1,deadLettered:1,oldestPendingAt:now});
+      assert.deepEqual(await persistence.getNotificationOutboxStats({appId:appB,now}),
+        {pending:0,ready:0,scheduled:0,leased:0,dispatched:0,deadLettered:0,oldestPendingAt:null});
+      await assert.rejects(persistence.getNotificationOutboxStats({appId:appA,now:new Date(Number.NaN)}));
+    });
     await t.test("identity linking is atomic under concurrent attempts", async () => {
       const user1 = `it-account-1-${suffix}` as AppUserId;
       const user2 = `it-account-2-${suffix}` as AppUserId;
