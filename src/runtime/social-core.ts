@@ -66,6 +66,8 @@ export interface SocialCoreConnectionOptions {
   readonly pool?: Omit<PoolConfig, "connectionString">;
   readonly now?: () => Date;
   readonly session?: SessionManagerOptions;
+  /** Existing app role assigned idempotently after every successful login. */
+  readonly defaultUserRoleId?: string;
   readonly accountProofVerifier?: AccountProofVerifier;
   readonly credentialProviders?: readonly CredentialProviderRegistration[];
   readonly credentialNonceStore?: CredentialNonceStore;

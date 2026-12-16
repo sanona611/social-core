@@ -20,7 +20,8 @@
   },
   "files": [
     "dist",
-    "migrations"
+    "migrations",
+    "scripts"
   ],
   "scripts": {
     "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
@@ -32,7 +33,8 @@
     "test:postgres": "npm run clean:test && tsc -p tsconfig.runtime-test.json && node --test dist-tests/tests/postgres*.test.js",
     "db:migrate": "node scripts/migrate.mjs",
     "db:migrate:status": "node scripts/migrate.mjs status",
-    "db:migrate:baseline": "node scripts/migrate.mjs baseline"
+    "db:migrate:baseline": "node scripts/migrate.mjs baseline",
+    "prepare": "npm run build"
   },
   "dependencies": {
     "@types/pg": "^8.15.5",

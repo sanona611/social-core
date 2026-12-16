@@ -28,6 +28,7 @@ const appId = "my-game" as AppId;
 
 const social = createSocialCoreFromConnectionString({
   connectionString: process.env.SOCIAL_CORE_DATABASE_URL!,
+  defaultUserRoleId: "user",
 });
 
 await social.appRegistry.register({
@@ -90,7 +91,7 @@ await social.authorization.defineRole({
 });
 ```
 
-پس از اولین ورود موفق، نقش را به حساب تازه‌ساخته‌شده اختصاص دهید. این عملیات باید در کد backend مورد اعتماد انجام شود، نه در endpoint قابل فراخوانی آزاد توسط کاربر:
+برای تخصیص خودکار نقش پایه، `defaultUserRoleId: "user"` را هنگام ساخت runtime تنظیم کنید. نقش `user` باید قبلاً تعریف شده باشد. runtime پس از هر ورود موفق Google یا Telegram آن را به‌شکل idempotent تخصیص می‌دهد؛ بنابراین اگر تخصیص در یک تلاش با خطای موقت مواجه شود، ورود بعدی آن را ترمیم می‌کند. این گزینه را فقط با شناسه نقش کم‌دسترسی تنظیم کنید. برای تخصیص دستی/مدیریتی همچنان می‌توانید از API زیر استفاده کنید:
 
 ```ts
 await social.authorization.assignRole({
