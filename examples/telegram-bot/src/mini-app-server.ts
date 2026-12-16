@@ -109,11 +109,21 @@ export async function startTelegramMiniApp(input: { social: MiniSocial; appId: A
         }
         if (url.pathname === "/api/friends") {
           const result = await input.social.client.friendships.listFriends({ ...auth, limit: 50 });
-          return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? result.value : { error: "FRIENDS_UNAVAILABLE" });
+          if (result.status !== "success") return json(res, 403, { error: "FRIENDS_UNAVAILABLE" });
+          const friends = await Promise.all(result.value.map(async userId => {
+            const profile = await input.social.client.profiles.getById({ ...auth, appUserId: userId });
+            return { userId, profile: profile.status === "success" ? profile.value : null };
+          }));
+          return json(res, 200, friends);
         }
         if (url.pathname === "/api/conversations") {
           const result = await input.social.client.messaging.listConversations({ ...auth, limit: 30 });
-          return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? result.value : { error: "CONVERSATIONS_UNAVAILABLE" });
+          if (result.status !== "success") return json(res, 403, { error: "CONVERSATIONS_UNAVAILABLE" });
+          const conversations = await Promise.all(result.value.map(async conversation => {
+            const profile = await input.social.client.profiles.getById({ ...auth, appUserId: conversation.otherUserId });
+            return { ...conversation, profile: profile.status === "success" ? profile.value : null };
+          }));
+          return json(res, 200, conversations);
         }
         if (url.pathname === "/api/messages") {
           const conversationId = url.searchParams.get("conversationId");
@@ -126,7 +136,12 @@ export async function startTelegramMiniApp(input: { social: MiniSocial; appId: A
         if (url.pathname === "/api/presence") { const result = await input.social.client.presence.friends({ ...auth, limit: 50 }); return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? result.value : { error: "PRESENCE_UNAVAILABLE" }); }
         if (url.pathname === "/api/requests") {
           const result = await input.social.client.friendships.listRequests({ ...auth, direction: "incoming", limit: 30 });
-          return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? result.value : { error: "REQUESTS_UNAVAILABLE" });
+          if (result.status !== "success") return json(res, 403, { error: "REQUESTS_UNAVAILABLE" });
+          const requests = await Promise.all(result.value.map(async request => {
+            const profile = await input.social.client.profiles.getById({ ...auth, appUserId: request.requesterId });
+            return { ...request, requesterProfile: profile.status === "success" ? profile.value : null };
+          }));
+          return json(res, 200, { requests });
         }
         if (url.pathname === "/api/notifications") {
           const [list, unread] = await Promise.all([input.social.client.notifications.list({ ...auth, limit: 30 }), input.social.client.notifications.unreadCount(auth)]);
