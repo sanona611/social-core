@@ -518,3 +518,17 @@ The facade currently expects these app-scoped permission strings to be assigned 
 Use `runtime.admin` only from trusted operational code. It currently exposes notification outbox dead-letter listing/requeue and statistics. Never mount this facade on tenant-facing routes.
 
 The legacy direct service properties (`runtime.messaging`, `runtime.friendships`, etc.), `runtime.persistence`, and the underlying database pool remain trusted in-process APIs for migration and advanced integrations. They accept explicit identifiers and do not establish that an actor ID came from an authenticated principal. Keep them out of request DTOs and untrusted plugin/extension code. This staged facade does not yet remove or make the legacy APIs private.
+
+
+### Session management through the tenant facade
+
+The authenticated tenant API exposes session listing and revocation without accepting account or current-session identifiers from the caller:
+
+```ts
+const sessions = await runtime.client.sessions.list({ authorizationHeader });
+await runtime.client.sessions.revoke({ authorizationHeader, sessionId });
+await runtime.client.sessions.revokeOthers({ authorizationHeader });
+```
+
+The current session is derived from the verified access token context. The caller can revoke only sessions belonging to that same app-local account. Grant `sessions.read` and `sessions.revoke` explicitly through the app's RBAC configuration.
+
