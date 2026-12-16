@@ -43,9 +43,11 @@ const telegramVerifier = new TelegramMiniAppVerifier({
 });
 ```
 
-ثبت برنامه را یک‌بار در فرایند راه‌اندازی/استقرار انجام دهید، نه در هر درخواست HTTP. در راه‌اندازی مجدد، ابتدا `getById` را بررسی کنید و فقط در صورت نبود برنامه آن را ثبت کنید.
+ثبت برنامه را یک‌بار در فرایند راه‌اندازی/استقرار انجام دهید، نه در هر درخواست HTTP. در راه‌اندازی مجدد، ابتدا `getById` را بررسی کنید و فقط در صورت نبود برنامه آن را ثبت کنید. همچنین نقش پایه و مجوزهای آن را در مرحله bootstrap تعریف کنید؛ قبل از اولین ورود باید نقش `user` وجود داشته باشد.
 
 ## 3. ورود تلگرام
+
+پیش‌نیاز: مرحله bootstrap باید نقش `user` را با مجوزهای بخش 4 تعریف کرده باشد. `defaultUserRoleId` فقط تخصیص خودکار را انجام می‌دهد و نقش یا مجوزهای آن را ایجاد نمی‌کند.
 
 از مقدار خام `Telegram.WebApp.initData` استفاده کنید؛ `initDataUnsafe` قابل اعتماد نیست.
 
@@ -95,7 +97,7 @@ await social.authorization.defineRole({
   roleId: "user",
   name: "User",
   permissions: [
-    "profiles.read", "profiles.manage",
+    "profiles.read", "profiles.manage", "profiles.search",
     "sessions.read", "sessions.revoke",
     "friendships.read", "friendships.request", "friendships.respond",
     "friendships.manage", "friendships.block",
