@@ -17,20 +17,20 @@ function fail(message) {
 }
 
 function migrationVersion(filename) {
-  const match = /^(\\d{3})_[a-z0-9_]+\\.sql$/.exec(filename);
+  const match = /^(\d{3})_[a-z0-9_]+\.sql$/.exec(filename);
   if (!match) throw new Error(`Invalid migration filename: ${filename}`);
   return Number(match[1]);
 }
 
 function checksum(sql) {
-  return createHash("sha256").update(sql.replace(/\\r\\n/g, "\\n")).digest("hex");
+  return createHash("sha256").update(sql.replace(/\r\n/g, "\n")).digest("hex");
 }
 
 function transactionBody(sql, filename) {
   let body = sql.trim();
-  body = body.replace(/^BEGIN\\s*;\\s*/i, "");
-  body = body.replace(/\\s*COMMIT\\s*;\\s*$/i, "");
-  if (/^\\s*(BEGIN|COMMIT)\\b/im.test(body)) {
+  body = body.replace(/^BEGIN\s*;\s*/i, "");
+  body = body.replace(/\s*COMMIT\s*;\s*$/i, "");
+  if (/^\s*(BEGIN|COMMIT)\b/im.test(body)) {
     throw new Error(`Migration ${filename} contains a transaction boundary outside the supported outer wrapper.`);
   }
   return body;
@@ -107,7 +107,7 @@ async function baseline(client, migrations) {
     await client.query("ROLLBACK");
     throw error;
   }
-  process.stdout.write(`Baselined schema through migration ${baselineVersion}. This records history; it does not execute or prove those migrations.\\n`);
+  process.stdout.write(`Baselined schema through migration ${baselineVersion}. This records history; it does not execute or prove those migrations.\n`);
 }
 
 async function main() {
@@ -133,9 +133,9 @@ async function main() {
     const pending = migrations.filter((item) => !appliedVersions.has(item.version));
     if (mode === "status") {
       for (const migration of migrations) {
-        process.stdout.write(`${appliedVersions.has(migration.version) ? "applied" : "pending"} ${String(migration.version).padStart(3, "0")} ${migration.filename}\\n`);
+        process.stdout.write(`${appliedVersions.has(migration.version) ? "applied" : "pending"} ${String(migration.version).padStart(3, "0")} ${migration.filename}\n`);
       }
-      process.stdout.write(`Applied: ${applied.length}; pending: ${pending.length}.\\n`);
+      process.stdout.write(`Applied: ${applied.length}; pending: ${pending.length}.\n`);
       if (pending.length) process.exitCode = 2;
       return;
     }
@@ -148,13 +148,13 @@ async function main() {
           [migration.version, migration.filename, migration.checksum],
         );
         await client.query("COMMIT");
-        process.stdout.write(`Applied ${migration.filename}\\n`);
+        process.stdout.write(`Applied ${migration.filename}\n`);
       } catch (error) {
         await client.query("ROLLBACK");
         throw new Error(`Failed applying ${migration.filename}: ${error instanceof Error ? error.message : "unknown error"}`, { cause: error });
       }
     }
-    process.stdout.write(`Migration complete. Applied ${pending.length} new migration(s).\\n`);
+    process.stdout.write(`Migration complete. Applied ${pending.length} new migration(s).\n`);
   } finally {
     if (locked) await client.query("SELECT pg_advisory_unlock(hashtext($1))", [LOCK_KEY]);
     client.release();
