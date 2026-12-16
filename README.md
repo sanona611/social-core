@@ -451,7 +451,7 @@ Keep retention policy under host-application control. Cleanup does not delete us
 
 ## Runtime readiness
 
-Use `socialCore.health.check()` for an application readiness probe. It performs a lightweight PostgreSQL query with a bounded client-side timeout (3000ms by default; configure `healthCheckTimeoutMs` between 100ms and 30000ms) and returns only a stable status, database availability, and check timestamp. A timed-out or failed query reports `not_ready` with database status `down`; driver errors and connection details remain redacted. A closed runtime reports `not_ready`. Keep liveness checks separate from readiness checks in the host HTTP server.
+Use `socialCore.health.check()` for an application readiness probe. It checks out an exclusive pool client, starts a read-only transaction, applies a transaction-local PostgreSQL `statement_timeout`, and executes `SELECT 1`. The overall operation also has a hard client-side deadline (3000ms by default; configure `healthCheckTimeoutMs` between 100ms and 30000ms). If a driver query remains pending beyond that deadline, its checked-out connection is destroyed so the query cannot continue on a pooled connection. Transaction-local configuration is automatically discarded at transaction end. The probe returns only a stable status, database availability, and check timestamp; driver errors and connection details remain redacted. A closed runtime reports `not_ready`. Keep liveness checks separate from readiness checks in the host HTTP server.
 
 
 ## Graceful runtime shutdown

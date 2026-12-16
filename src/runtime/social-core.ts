@@ -331,6 +331,7 @@ export function createSocialCoreFromConnectionString(options: SocialCoreConnecti
       ...(options.credentialVerification ? { credentialVerification: options.credentialVerification } : {}),
       ...(options.notificationDeliveryHandler ? { notificationDeliveryHandler: options.notificationDeliveryHandler } : {}),
       ...(options.notificationOutboxWorkerOptions ? { notificationOutboxWorkerOptions: options.notificationOutboxWorkerOptions } : {}),
+      ...(options.healthCheckTimeoutMs !== undefined ? { healthCheckTimeoutMs: options.healthCheckTimeoutMs } : {}),
     });
   } catch (error) {
     void pool.end();

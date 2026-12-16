@@ -350,15 +350,31 @@ test("runtime exposes trusted app-scoped outbox statistics and drains them on sh
 });
 
 
-test("runtime health applies a bounded PostgreSQL query timeout", async () => {
-  let queryText: unknown;
+test("runtime health uses a dedicated client and transaction-local PostgreSQL statement timeout", async () => {
+  const queries: Array<{ text: string; values?: unknown[] }> = [];
+  let releaseCount = 0;
+  const client = {
+    async query(text: string, values?: unknown[]) {
+      queries.push({ text, ...(values ? { values } : {}) });
+      return { rows: [{ "?column?": 1 }], rowCount: 1 };
+    },
+    release() { releaseCount += 1; },
+  };
   const pool = {
     ...fakePool(async () => {}),
-    query: async (query: string) => { queryText = query; return { rows: [{ "?column?": 1 }], rowCount: 1 }; },
+    connect: async () => client,
   } as unknown as Pool;
   const runtime = createSocialCore({ pool, healthCheckTimeoutMs: 750 });
   assert.equal((await runtime.health.check()).status, "ready");
-  assert.equal(queryText, "SELECT 1");
+  assert.deepEqual(queries.map(query => query.text), [
+    "BEGIN",
+    "SELECT set_config('statement_timeout', $1, true)",
+    "SELECT 1",
+    "COMMIT",
+  ]);
+  assert.match(String(queries[1]?.values?.[0]), /^\d+ms$/);
+  assert.ok(Number.parseInt(String(queries[1]?.values?.[0]), 10) <= 750);
+  assert.equal(releaseCount, 1);
   await runtime.close();
 });
 
@@ -370,17 +386,26 @@ test("runtime rejects unsafe readiness query timeouts", () => {
 });
 
 
-test("runtime health reports a timed-out readiness query as database down", async () => {
+test("runtime health destroys a client when a query exceeds its hard deadline", async () => {
+  let releasedWithError: Error | undefined;
+  const client = {
+    async query(text: string) {
+      if (text === "SELECT 1") return new Promise<never>(() => {});
+      return { rows: [], rowCount: 0 };
+    },
+    release(error?: Error) { releasedWithError = error; },
+  };
   const pool = {
     ...fakePool(async () => {}),
-    query: async () => { throw new Error("query timeout with sensitive driver details"); },
+    connect: async () => client,
   } as unknown as Pool;
   const fixedNow = new Date("2030-01-01T00:00:00.000Z");
-  const runtime = createSocialCore({ pool, healthCheckTimeoutMs: 500, now: () => fixedNow });
+  const runtime = createSocialCore({ pool, healthCheckTimeoutMs: 100, now: () => fixedNow });
   assert.deepEqual(await runtime.health.check(), {
     status: "not_ready",
     database: "down",
     checkedAt: fixedNow.toISOString(),
   });
+  assert.match(releasedWithError?.message ?? "", /READINESS_TIMEOUT/);
   await runtime.close();
 });
