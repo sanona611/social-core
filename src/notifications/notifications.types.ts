@@ -55,7 +55,7 @@ export interface NotificationPort {
   getConversationReadState(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<readonly ConversationReadState[]>;
   claimNotificationOutbox(input: { now: Date; lockUntil: Date; limit: number }): Promise<readonly NotificationOutboxEvent[]>;
   completeNotificationOutbox(input: { eventId: string; leaseToken: string; now: Date }): Promise<boolean>;
-  failNotificationOutbox(input: { eventId: string; leaseToken: string; now: Date; availableAt: Date; error: string }): Promise<boolean>;
+  failNotificationOutbox(input: { eventId: string; leaseToken: string; now: Date; availableAt: Date; error: string; deadLetter: boolean }): Promise<boolean>;
 }
 
 export class InvalidNotificationInputError extends Error {

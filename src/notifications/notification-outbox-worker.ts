@@ -1,0 +1,136 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import type { NotificationOutboxEvent, NotificationPort } from "./notifications.types.js";
+
+export type NotificationDeliveryHandler = (event: NotificationOutboxEvent) => Promise<void> | void;
+
+export interface NotificationOutboxWorkerOptions {
+  readonly handler: NotificationDeliveryHandler;
+  readonly now?: () => Date;
+  readonly batchSize?: number;
+  readonly leaseDurationMs?: number;
+  readonly pollIntervalMs?: number;
+  readonly retryBaseMs?: number;
+  readonly retryMaxMs?: number;
+  readonly maxAttempts?: number;
+  /** Injectable for deterministic tests; must return a value in [0, 1). */
+  readonly random?: () => number;
+}
+
+export interface NotificationOutboxBatchResult {
+  readonly claimed: number;
+  readonly delivered: number;
+  readonly retried: number;
+  readonly deadLettered: number;
+  readonly leaseLost: number;
+}
+
+/**
+ * At-least-once notification delivery worker.
+ * External handlers should use eventId/eventKey as their provider idempotency key.
+ */
+export class NotificationOutboxWorker {
+  private readonly now: () => Date;
+  private readonly random: () => number;
+  private readonly batchSize: number;
+  private readonly leaseDurationMs: number;
+  private readonly pollIntervalMs: number;
+  private readonly retryBaseMs: number;
+  private readonly retryMaxMs: number;
+  private readonly maxAttempts: number;
+  private running: Promise<void> | null = null;
+  private stopRequested = false;
+  private sleepController: AbortController | null = null;
+
+  constructor(private readonly port: NotificationPort, private readonly options: NotificationOutboxWorkerOptions) {
+    if (!port || typeof options?.handler !== "function") throw new TypeError("Notification outbox worker requires a port and delivery handler.");
+    this.now = options.now ?? (() => new Date());
+    this.random = options.random ?? Math.random;
+    this.batchSize = options.batchSize ?? 25;
+    this.leaseDurationMs = options.leaseDurationMs ?? 60_000;
+    this.pollIntervalMs = options.pollIntervalMs ?? 1_000;
+    this.retryBaseMs = options.retryBaseMs ?? 1_000;
+    this.retryMaxMs = options.retryMaxMs ?? 300_000;
+    this.maxAttempts = options.maxAttempts ?? 10;
+    if (!Number.isInteger(this.batchSize) || this.batchSize < 1 || this.batchSize > 1000
+      || !Number.isSafeInteger(this.leaseDurationMs) || this.leaseDurationMs < 1000
+      || !Number.isSafeInteger(this.pollIntervalMs) || this.pollIntervalMs < 10
+      || !Number.isSafeInteger(this.retryBaseMs) || this.retryBaseMs < 1
+      || !Number.isSafeInteger(this.retryMaxMs) || this.retryMaxMs < this.retryBaseMs
+      || !Number.isInteger(this.maxAttempts) || this.maxAttempts < 1
+      || this.random() < 0 || this.random() >= 1) {
+      throw new TypeError("Invalid notification outbox worker configuration.");
+    }
+  }
+
+  async runOnce(): Promise<NotificationOutboxBatchResult> {
+    const claimedAt = this.now();
+    const events = await this.port.claimNotificationOutbox({
+      now: claimedAt,
+      lockUntil: new Date(claimedAt.getTime() + this.leaseDurationMs),
+      limit: this.batchSize,
+    });
+    let delivered = 0, retried = 0, deadLettered = 0, leaseLost = 0;
+    for (const event of events) {
+      try {
+        await this.options.handler(event);
+        const acknowledged = await this.port.completeNotificationOutbox({
+          eventId: event.eventId, leaseToken: event.leaseToken, now: this.now(),
+        });
+        if (acknowledged) delivered += 1;
+        else leaseLost += 1;
+      } catch (error) {
+        const failedAt = this.now();
+        const isDeadLetter = event.attempts >= this.maxAttempts;
+        const exponent = Math.min(30, Math.max(0, event.attempts - 1));
+        const ceiling = Math.min(this.retryMaxMs, this.retryBaseMs * (2 ** exponent));
+        const jitter = this.random();
+        const delay = Math.max(1, Math.floor(ceiling * (0.5 + jitter * 0.5)));
+        const errorCode = error instanceof Error ? error.name.slice(0, 100) : "DELIVERY_FAILED";
+        const accepted = await this.port.failNotificationOutbox({
+          eventId: event.eventId,
+          leaseToken: event.leaseToken,
+          now: failedAt,
+          availableAt: new Date(failedAt.getTime() + delay),
+          error: errorCode,
+          deadLetter: isDeadLetter,
+        });
+        if (!accepted) leaseLost += 1;
+        else if (isDeadLetter) deadLettered += 1;
+        else retried += 1;
+      }
+    }
+    return { claimed: events.length, delivered, retried, deadLettered, leaseLost };
+  }
+
+  /** Start one polling loop. Repeated calls return the same loop promise. */
+  start(): Promise<void> {
+    if (this.running) return this.running;
+    if (this.stopRequested) return Promise.resolve();
+    this.running = this.loop().finally(() => { this.running = null; });
+    return this.running;
+  }
+
+  /** Stop after the active batch finishes; aborts only the idle polling delay. */
+  async stop(): Promise<void> {
+    this.stopRequested = true;
+    this.sleepController?.abort();
+    await this.running;
+  }
+
+  private async loop(): Promise<void> {
+    while (!this.stopRequested) {
+      const result = await this.runOnce();
+      if (this.stopRequested) break;
+      if (result.claimed === 0) {
+        this.sleepController = new AbortController();
+        try {
+          await sleep(this.pollIntervalMs, undefined, { signal: this.sleepController.signal });
+        } catch (error) {
+          if (!(error instanceof Error) || error.name !== "AbortError") throw error;
+        } finally {
+          this.sleepController = null;
+        }
+      }
+    }
+  }
+}

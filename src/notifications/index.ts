@@ -6,3 +6,6 @@ export type {
   NotificationRecord, NotificationPreference, NotificationPage, NotificationPort,
   NotificationOutboxEvent, ConversationReadState,
 } from "./notifications.types.js";
+
+export { NotificationOutboxWorker } from "./notification-outbox-worker.js";
+export type { NotificationDeliveryHandler, NotificationOutboxWorkerOptions, NotificationOutboxBatchResult } from "./notification-outbox-worker.js";

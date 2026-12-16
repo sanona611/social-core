@@ -1247,7 +1247,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       const result = await client.query(
         `WITH candidates AS (
            SELECT event_id FROM social_notification_outbox
-           WHERE dispatched_at IS NULL AND available_at <= $1
+           WHERE dispatched_at IS NULL AND dead_lettered_at IS NULL AND available_at <= $1
              AND (locked_until IS NULL OR locked_until <= $1)
            ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT $3
          )
@@ -1276,12 +1276,14 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     return result.rowCount === 1;
   }
 
-  async failNotificationOutbox(input: { eventId: string; leaseToken: string; now: Date; availableAt: Date; error: string }): Promise<boolean> {
+  async failNotificationOutbox(input: { eventId: string; leaseToken: string; now: Date; availableAt: Date; error: string; deadLetter: boolean }): Promise<boolean> {
     const result = await this.pool.query(
       `UPDATE social_notification_outbox
-       SET available_at=$4,locked_until=NULL,lease_token=NULL,last_error=$5
-       WHERE event_id=$1 AND lease_token=$2 AND locked_until > $3 AND dispatched_at IS NULL`,
-      [input.eventId,input.leaseToken,input.now,input.availableAt,input.error.slice(0,500)],
+       SET available_at=$4,locked_until=NULL,lease_token=NULL,last_error=$5,
+           dead_lettered_at=CASE WHEN $6 THEN $3 ELSE NULL END
+       WHERE event_id=$1 AND lease_token=$2 AND locked_until > $3
+         AND dispatched_at IS NULL AND dead_lettered_at IS NULL`,
+      [input.eventId,input.leaseToken,input.now,input.availableAt,input.error.slice(0,500),input.deadLetter],
     );
     return result.rowCount === 1;
   }

@@ -26,7 +26,7 @@ Requires PostgreSQL 14+ and Node.js 20+.
 Apply all schema migrations in order using a migration role:
 
 ```bash
-for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql migrations/011_moderation_reports.sql migrations/012_moderation_evidence_and_alerts.sql migrations/013_moderation_actions.sql migrations/014_moderation_appeals.sql migrations/015_presence.sql migrations/016_app_capabilities.sql migrations/017_credential_nonces.sql migrations/018_rate_limiting.sql migrations/019_notification_outbox_lease_tokens.sql; do
+for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql migrations/011_moderation_reports.sql migrations/012_moderation_evidence_and_alerts.sql migrations/013_moderation_actions.sql migrations/014_moderation_appeals.sql migrations/015_presence.sql migrations/016_app_capabilities.sql migrations/017_credential_nonces.sql migrations/018_rate_limiting.sql migrations/019_notification_outbox_lease_tokens.sql migrations/020_notification_outbox_dead_letters.sql; do
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" || exit 1
 done
 ```
@@ -441,3 +441,28 @@ Use `socialCore.health.check()` for an application readiness probe. It performs 
 ## Notification outbox lease ownership
 
 Apply migration 019 before deploying workers that claim notification outbox events. Each claim returns a lease token; workers must pass that exact token and the current time to completion or retry operations. Acknowledgements are accepted only while the matching lease is still valid. If a lease expires and another worker reclaims the event, the previous worker is fenced out and cannot complete or reschedule it. Delivery remains at-least-once: external providers should use the event ID or event key as their idempotency key.
+
+
+## Notification outbox worker
+
+Apply migration 020 before enabling the managed worker. Supply a trusted `notificationDeliveryHandler` when creating the runtime; the runtime then exposes `notificationOutboxWorker`. Call `start()` once during server startup and await `runtime.close()` during shutdown; close stops polling, waits for the active batch, drains managed operations, and only then closes an owned pool. Without a delivery handler, the worker is `null` and no background delivery is started.
+
+The worker claims bounded batches and processes events sequentially. Failed deliveries use capped exponential backoff with jitter. After the configured maximum attempts, the event is moved to the dead-letter state and excluded from future claims; inspect/replay dead letters through a trusted operational process. Delivery is at-least-once, not exactly-once: the handler must pass `event.eventId` or `event.eventKey` as the provider idempotency key. Configure the lease duration longer than the provider's maximum request timeout; a lease that expires during delivery can be reclaimed by another worker.
+
+```ts
+const social = createSocialCoreFromConnectionString({
+  connectionString: process.env.DATABASE_URL!,
+  notificationDeliveryHandler: async (event) => {
+    await provider.send({
+      recipientId: event.recipientId,
+      type: event.eventType,
+      payload: event.payload,
+      idempotencyKey: event.eventId,
+    });
+  },
+});
+
+void social.notificationOutboxWorker?.start();
+// During shutdown:
+await social.close();
+```

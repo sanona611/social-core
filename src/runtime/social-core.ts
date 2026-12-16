@@ -17,6 +17,7 @@ import { ProfileService } from "../profile/profile.service.js";
 import { FriendshipService } from "../friendship/friendship.service.js";
 import { MessagingService } from "../messaging/messaging.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
+import { NotificationOutboxWorker, type NotificationDeliveryHandler } from "../notifications/notification-outbox-worker.js";
 import { ModerationService } from "../moderation/moderation.service.js";
 import { PresenceService } from "../presence/presence.service.js";
 import { PostgresPersistence, PostgresPresencePersistence, PostgresAppCapabilitiesPersistence, PostgresRateLimitPersistence } from "../postgres/index.js";
@@ -49,6 +50,9 @@ export interface SocialCoreOptions {
   /** Must atomically consume only a server-issued, unexpired nonce. Missing store fails closed. */
   readonly credentialNonceStore?: CredentialNonceStore;
   readonly credentialVerification?: CredentialVerificationOptions;
+  /** Optional trusted provider adapter; when supplied, runtime exposes a managed polling worker. */
+  readonly notificationDeliveryHandler?: NotificationDeliveryHandler;
+  readonly notificationOutboxWorkerOptions?: Omit<import("../notifications/notification-outbox-worker.js").NotificationOutboxWorkerOptions, "handler" | "now">;
 }
 
 export interface SocialCoreConnectionOptions {
@@ -60,6 +64,8 @@ export interface SocialCoreConnectionOptions {
   readonly credentialProviders?: readonly CredentialProviderRegistration[];
   readonly credentialNonceStore?: CredentialNonceStore;
   readonly credentialVerification?: CredentialVerificationOptions;
+  readonly notificationDeliveryHandler?: NotificationDeliveryHandler;
+  readonly notificationOutboxWorkerOptions?: Omit<import("../notifications/notification-outbox-worker.js").NotificationOutboxWorkerOptions, "handler" | "now">;
 }
 
 /** Fully wired PostgreSQL-backed service graph. Construct through createSocialCore(). */
@@ -86,6 +92,7 @@ export class SocialCoreRuntime {
   readonly friendships: FriendshipService;
   readonly messaging: MessagingService;
   readonly notifications: NotificationsService;
+  readonly notificationOutboxWorker: NotificationOutboxWorker | null;
   readonly moderation: ModerationService;
   readonly presence: PresenceService;
   readonly audit: AuditService;
@@ -161,6 +168,9 @@ export class SocialCoreRuntime {
     this.friendships = new FriendshipService(this.persistence, { now, capabilities: this.capabilities });
     this.messaging = new MessagingService(this.persistence, { now, capabilities: this.capabilities });
     this.notifications = new NotificationsService(this.persistence, { now, capabilities: this.capabilities });
+    this.notificationOutboxWorker = options.notificationDeliveryHandler
+      ? new NotificationOutboxWorker(this.persistence, { ...options.notificationOutboxWorkerOptions, handler: options.notificationDeliveryHandler, now })
+      : null;
     this.moderation = new ModerationService(this.persistence, this.authorization, { now, capabilities: this.capabilities });
     this.presence = new PresenceService(this.presencePersistence, { now, capabilities: this.capabilities });
     this.audit = new AuditService(this.persistence, { generate: randomUUID }, now);
@@ -249,9 +259,11 @@ export class SocialCoreRuntime {
   close(): Promise<void> {
     if (this.closePromise) return this.closePromise;
     this.closed = true;
-    this.closePromise = this.waitForApiRequests().then(async () => {
+    this.closePromise = (async () => {
+      await this.notificationOutboxWorker?.stop();
+      await this.waitForApiRequests();
       if (this.options.ownsPool) await this.options.pool.end();
-    });
+    })();
     return this.closePromise;
   }
 }
@@ -276,6 +288,8 @@ export function createSocialCoreFromConnectionString(options: SocialCoreConnecti
       ...(options.credentialProviders ? { credentialProviders: options.credentialProviders } : {}),
       ...(options.credentialNonceStore ? { credentialNonceStore: options.credentialNonceStore } : {}),
       ...(options.credentialVerification ? { credentialVerification: options.credentialVerification } : {}),
+      ...(options.notificationDeliveryHandler ? { notificationDeliveryHandler: options.notificationDeliveryHandler } : {}),
+      ...(options.notificationOutboxWorkerOptions ? { notificationOutboxWorkerOptions: options.notificationOutboxWorkerOptions } : {}),
     });
   } catch (error) {
     void pool.end();
