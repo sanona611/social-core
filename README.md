@@ -516,7 +516,31 @@ See [trusted API boundary](docs/trusted-api-boundary.md) for the distinction bet
 
 ## Tenant-facing and operational facades
 
-Prefer `runtime.client` for tenant-facing application operations. It exposes a constrained set of messaging, friendship, and notification methods. Every method authenticates the bearer token, checks its fixed permission, and derives `appId` and actor identity from the verified principal; these methods do not accept caller-supplied actor IDs.
+### Minimal runtime setup
+
+Create one runtime in the backend process, use the same PostgreSQL database for its trusted persistence connection, and close it during application shutdown. Run migrations before starting the application. Resolve `appId` from trusted server-side routing and pass the raw bearer authorization header to `runtime.client` methods.
+
+```ts
+import { createSocialCoreFromConnectionString } from "@social-core/core";
+
+const social = createSocialCoreFromConnectionString({
+  connectionString: process.env.SOCIAL_CORE_DATABASE_URL!,
+});
+
+// Example inside a backend route; appId comes from trusted host routing.
+const result = await social.client.profiles.get({
+  appId: appIdFromTrustedHost,
+  authorizationHeader: request.headers.authorization,
+});
+
+// On process shutdown:
+await social.close();
+```
+
+Keep the runtime server-side. Never import it into browser or Telegram WebApp client code; only expose your own HTTP endpoints that call its tenant facade.
+
+
+Prefer `runtime.client` for tenant-facing application operations. It exposes the supported account-facing operations for sessions, profiles, presence, friendships, private messaging, notifications, and moderation reports/appeals. Every method authenticates the bearer token, checks its fixed permission, and derives `appId` and actor identity (including the current session where needed) from the verified principal; callers cannot override actor identifiers.
 
 ```ts
 const result = await runtime.client.messaging.sendMessage({
@@ -531,10 +555,7 @@ if (result.status === "error") {
 }
 ```
 
-The facade currently expects these app-scoped permission strings to be assigned through RBAC:
-`messaging.send`, `messaging.create`, `messaging.read`, `messaging.manageHistory`,
-`friendships.request`, `friendships.respond`, `friendships.block`, `friendships.read`,
-`notifications.read`, and `notifications.manage`.
+The facade expects app-scoped permissions to be assigned through RBAC. The main permission groups are `sessions.read`/`sessions.revoke`, `profiles.read`/`profiles.manage`, `presence.read`/`presence.update`/`presence.manage`, `friendships.request`/`friendships.respond`/`friendships.block`/`friendships.read`, `messaging.send`/`messaging.create`/`messaging.read`/`messaging.manageHistory`, `notifications.read`/`notifications.manage`, and moderation permissions `reports.create`, `reports.read.own`, `reports.review`, `moderation.appeals.create`, `moderation.appeals.read.own`, `moderation.appeals.withdraw`, `moderation.appeals.review`, and `moderation.actions.execute`. Grant only the permissions required by each app role.
 
 Use `runtime.admin` only from trusted operational code. It currently exposes notification outbox dead-letter listing/requeue and statistics. Never mount this facade on tenant-facing routes.
 

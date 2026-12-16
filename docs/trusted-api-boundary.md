@@ -27,4 +27,4 @@ Use the trusted service database connection for SocialCore's persistence adapter
 
 ## Security status
 
-The facade reduces accidental actor-ID spoofing at the intended public entry point. It does not make lower-level services safe for untrusted callers, nor does it provide operator authentication, network routing, or a complete HTTP server. Those boundaries remain the responsibility of the integrating application.
+The tenant facade covers sessions, profiles, presence, friendships, messaging, notifications, and user-facing moderation reports/appeals. Reviewer operations are available only when the authenticated principal has the corresponding app-scoped permission. The facade reduces accidental actor-ID spoofing at the intended public entry point. It does not make lower-level services safe for untrusted callers, nor does it provide operator authentication, network routing, or a complete HTTP server. Those boundaries remain the responsibility of the integrating application.
