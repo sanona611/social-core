@@ -65,3 +65,6 @@ export type { MaintenanceBatchOptions, MaintenanceBatchResult } from "./runtime/
 
 export { SocialCoreHealth } from "./runtime/health.js";
 export type { SocialCoreHealthStatus, SocialCoreHealthResult } from "./runtime/health.js";
+
+export { AdminMonitoringApi } from "./admin/admin-monitoring.api.js";
+export type { AdminMonitoringPrincipal, AdminMonitoringRequest, AdminMonitoringResponse, AdminMonitoringAuthenticator } from "./admin/admin-monitoring.api.js";
