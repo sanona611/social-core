@@ -48,6 +48,10 @@ export class AdminMonitoringApi {
 
     const match = /^\/admin\/apps\/([A-Za-z0-9_-]{1,128})\/(messages|conversations)$/.exec(request.path);
     if (!match) return { status: 404, body: { error: "NOT_FOUND" } };
+    const endpoint = endpoint;
+    if (endpoint !== "messages" && endpoint !== "conversations") {
+      return { status: 404, body: { error: "NOT_FOUND" } };
+    }
 
     let principal: AdminMonitoringPrincipal | null;
     try {
@@ -63,9 +67,9 @@ export class AdminMonitoringApi {
     if (!principal.appIds.includes(appId)) {
       await this.audit.record({
         appId, actor: { type: "admin", id: principal.id },
-        action: "admin.monitoring.read", resourceType: match[2],
+        action: "admin.monitoring.read", resourceType: endpoint,
         outcome: "denied", reasonCode: "APP_SCOPE_DENIED",
-        correlationId: request.correlationId, metadata: { endpoint: match[2] },
+        correlationId: request.correlationId, metadata: { endpoint: endpoint },
       });
       return { status: 403, body: { error: "FORBIDDEN" } };
     }
@@ -81,7 +85,7 @@ export class AdminMonitoringApi {
 
     try {
       let data: unknown;
-      if (match[2] === "messages") {
+      if (endpoint === "messages") {
         const from = query.from ? new Date(query.from) : undefined;
         const to = query.to ? new Date(query.to) : undefined;
         if ((from && !Number.isFinite(from.getTime())) || (to && !Number.isFinite(to.getTime())) ||
@@ -101,18 +105,18 @@ export class AdminMonitoringApi {
       // Do not return sensitive monitoring data unless its access event is durable.
       await this.audit.record({
         appId, actor: { type: "admin", id: principal.id },
-        action: "admin.monitoring.read", resourceType: match[2],
+        action: "admin.monitoring.read", resourceType: endpoint,
         outcome: "success", correlationId: request.correlationId,
-        metadata: { endpoint: match[2], limit, offset, searched: Boolean(query.search) },
+        metadata: { endpoint: endpoint, limit, offset, searched: Boolean(query.search) },
       });
       return { status: 200, body: { data } };
     } catch {
       try {
         await this.audit.record({
           appId, actor: { type: "admin", id: principal.id },
-          action: "admin.monitoring.read", resourceType: match[2],
+          action: "admin.monitoring.read", resourceType: endpoint,
           outcome: "failure", reasonCode: "MONITORING_READ_FAILED",
-          correlationId: request.correlationId, metadata: { endpoint: match[2] },
+          correlationId: request.correlationId, metadata: { endpoint: endpoint },
         });
       } catch {
         // Preserve the redacted failure response; never expose internal errors.
