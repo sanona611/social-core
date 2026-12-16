@@ -22,8 +22,6 @@ export class SocialCoreHealth {
     }
   }
 
-  /*  ) {}
-
   async check(): Promise<SocialCoreHealthResult> {
     const checkedAt = this.now().toISOString();
     if (this.isClosed()) return { status: "not_ready", database: "unknown", checkedAt };
