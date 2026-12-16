@@ -201,8 +201,12 @@ bot.command("requests", async (ctx) => {
     return;
   }
   for (const request of result.value) {
+    const profile = await social.client.profiles.getById({ ...auth, appUserId: request.requesterId });
+    const sender = profile.status === "success" && profile.value
+      ? `${profile.value.displayName}${profile.value.username ? ` (@${profile.value.username})` : ""}`
+      : request.requesterId;
     await ctx.reply(
-      `درخواست دوستی از شناسه ${request.requesterId}`,
+      `درخواست دوستی از ${sender}`,
       { reply_markup: { inline_keyboard: [[{ text: "پذیرفتن", callback_data: `friend:accept:${request.requestId}` }]] } },
     );
   }
@@ -215,7 +219,13 @@ bot.command("friends", async (ctx) => {
     await ctx.reply("هنوز دوستی ثبت نشده است.");
     return;
   }
-  await ctx.reply("شناسه دوستان شما:\n" + result.value.join("\n"));
+  const profiles = await Promise.all(result.value.map(async (appUserId) => {
+    const profile = await social.client.profiles.getById({ ...auth, appUserId });
+    if (profile.status !== "success" || !profile.value) return appUserId;
+    const p = profile.value;
+    return `${p.displayName}${p.username ? ` (@${p.username})` : ""}`;
+  }));
+  await ctx.reply("دوستان شما:\n" + profiles.map((name, index) => `${index + 1}. ${name}`).join("\n"));
 });
 
 bot.command("message", async (ctx) => {
