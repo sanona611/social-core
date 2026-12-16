@@ -48,7 +48,7 @@ export class AdminMonitoringApi {
 
     const match = /^\/admin\/apps\/([A-Za-z0-9_-]{1,128})\/(messages|conversations)$/.exec(request.path);
     if (!match) return { status: 404, body: { error: "NOT_FOUND" } };
-    const endpoint = endpoint;
+    const endpoint = match[2];
     if (endpoint !== "messages" && endpoint !== "conversations") {
       return { status: 404, body: { error: "NOT_FOUND" } };
     }
