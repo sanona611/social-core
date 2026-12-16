@@ -430,3 +430,26 @@ test("runtime health destroys a client when a query exceeds its hard deadline", 
   assert.match(releasedWithError?.message ?? "", /READINESS_TIMEOUT/);
   await runtime.close();
 });
+
+
+test("runtime health times out while waiting for a pool client and releases late arrivals", async () => {
+  let resolveConnect!: (client: PoolClient) => void;
+  let released = 0;
+  const pendingClient = new Promise<PoolClient>(resolve => { resolveConnect = resolve; });
+  const pool = {
+    ...fakePool(async () => {}),
+    connect: () => pendingClient,
+  } as unknown as Pool;
+  const runtime = createSocialCore({ pool, healthCheckTimeoutMs: 100 });
+  const result = await runtime.health.check();
+  assert.equal(result.status, "not_ready");
+  assert.equal(result.database, "down");
+
+  resolveConnect({
+    query: async () => ({ rows: [], rowCount: 0 }),
+    release: () => { released += 1; },
+  } as unknown as PoolClient);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(released, 1, "late pool client must be released instead of leaked");
+  await runtime.close();
+});
