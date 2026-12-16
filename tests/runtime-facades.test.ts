@@ -103,6 +103,10 @@ test("session facade derives account and current session from verified principal
   } as unknown as SessionManagerService;
   const client = new SocialCoreClient(execute, {} as MessagingService, {} as FriendshipService, {} as NotificationsService, sessions);
 
+  await client.sessions.list({ authorizationHeader: "Bearer token" });
+  const listed = calls.find(call => call.permission === "domain.list")?.args as Record<string, unknown>;
+  assert.deepEqual(listed, { appId: trustedContext.principal.appId, appUserId: trustedContext.principal.appUserId, currentSessionId: trustedContext.principal.sessionId });
+
   await client.sessions.revoke({ authorizationHeader: "Bearer token", sessionId: "owned-session", appId: "forged-app" as AppId } as never);
   assert.deepEqual(revoked, { appId: trustedContext.principal.appId, appUserId: trustedContext.principal.appUserId, sessionId: "owned-session" });
   assert.equal(calls.find(call => call.permission === "sessions.revoke")?.permission, "sessions.revoke");

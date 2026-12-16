@@ -493,6 +493,8 @@ await social.close();
 
 The trusted `runtime.notificationOutboxOperations.getStats({ appId })` API returns app-scoped counts for pending, ready, scheduled, leased, dispatched, and dead-lettered events, plus the creation time of the oldest pending event. Use these values for operator dashboards and alerting, such as sustained pending growth or increasing oldest-pending age. Statistics are a point-in-time aggregate, not a delivery guarantee; never expose this operational endpoint to tenant clients.
 
+See [trusted API boundary](docs/trusted-api-boundary.md) for the distinction between tenant-facing facades and privileged in-process APIs, including the operator authentication boundary.
+
 ## Tenant-facing and operational facades
 
 Prefer `runtime.client` for tenant-facing application operations. It exposes a constrained set of messaging, friendship, and notification methods. Every method authenticates the bearer token, checks its fixed permission, and derives `appId` and actor identity from the verified principal; these methods do not accept caller-supplied actor IDs.
