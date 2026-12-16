@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import type { Pool } from "pg";
 import { createSocialCore } from "../src/runtime/index.js";
 
@@ -116,7 +115,7 @@ test("concurrent close calls await the same owned-pool shutdown", async () => {
 
   const first = runtime.close();
   const second = runtime.close();
-  await yieldToEventLoop();
+  await Promise.resolve();
   assert.equal(endCalls, 1);
 
   let secondSettled = false;

@@ -1289,6 +1289,65 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
   }
 
 
+
+  async listNotificationDeadLetters(input: { appId: AppId; before: string | null; limit: number }): Promise<import("../notifications/notifications.types.js").NotificationDeadLetterPage> {
+    if (!input.appId || !Number.isInteger(input.limit) || input.limit < 1 || input.limit > 100) {
+      throw new TypeError("Invalid dead-letter query.");
+    }
+    let cursor: { createdAt: Date; eventId: string } | null = null;
+    if (input.before !== null) {
+      try {
+        const decoded = JSON.parse(Buffer.from(input.before, "base64url").toString("utf8")) as { createdAt?: unknown; eventId?: unknown };
+        const createdAt = new Date(String(decoded.createdAt));
+        if (!decoded.eventId || !Number.isFinite(createdAt.getTime())) throw new Error();
+        cursor = { createdAt, eventId: String(decoded.eventId) };
+      } catch { throw new TypeError("Invalid dead-letter cursor."); }
+    }
+    const result = await this.pool.query(
+      `SELECT event_id,app_id,event_key,recipient_id,event_type,attempts,last_error,created_at,dead_lettered_at
+       FROM social_notification_outbox
+       WHERE app_id=$1 AND dead_lettered_at IS NOT NULL
+         AND ($2::timestamptz IS NULL OR (created_at,event_id)<($2,$3))
+       ORDER BY created_at DESC,event_id DESC LIMIT $4`,
+      [input.appId,cursor?.createdAt ?? null,cursor?.eventId ?? null,input.limit+1],
+    );
+    const rows = result.rows.slice(0,input.limit);
+    const events = rows.map(row => ({
+      eventId:row.event_id as string, appId:row.app_id as AppId, eventKey:row.event_key as string,
+      recipientId:row.recipient_id as AppUserId, eventType:row.event_type as string,
+      attempts:Number(row.attempts), lastError:row.last_error as string|null,
+      createdAt:row.created_at as Date, deadLetteredAt:row.dead_lettered_at as Date,
+    }));
+    const last = events.at(-1);
+    const nextCursor = result.rows.length > input.limit && last
+      ? Buffer.from(JSON.stringify({createdAt:last.createdAt.toISOString(),eventId:last.eventId})).toString("base64url")
+      : null;
+    return { events, nextCursor };
+  }
+
+  async requeueNotificationDeadLetter(input: { appId: AppId; eventId: string; now: Date }): Promise<boolean> {
+    if (!input.appId || !input.eventId || !(input.now instanceof Date) || !Number.isFinite(input.now.getTime())) {
+      throw new TypeError("Invalid dead-letter requeue input.");
+    }
+    return inTransaction(this.pool, async client => {
+      const updated = await client.query(
+        `UPDATE social_notification_outbox
+         SET dead_lettered_at=NULL,attempts=0,available_at=$3,locked_until=NULL,lease_token=NULL,last_error=NULL
+         WHERE app_id=$1 AND event_id=$2 AND dead_lettered_at IS NOT NULL AND dispatched_at IS NULL
+         RETURNING event_id,event_type,attempts`,
+        [input.appId,input.eventId,input.now],
+      );
+      if (!updated.rowCount) return false;
+      await this.appendAuditEventWithClient(client,{
+        id:randomUUID(),appId:input.appId,actor:{type:"service",id:"notification-outbox-operations"},
+        action:"notification.outbox_dead_letter_requeued",resourceType:"notification_outbox_event",
+        resourceId:input.eventId,outcome:"success",correlationId:input.eventId,occurredAt:input.now,
+        metadata:{eventType:String(updated.rows[0].event_type),attemptsReset:true},
+      });
+      return true;
+    });
+  }
+
   private mapModerationAction(row: QueryResultRow): ModerationAction {
     return {actionId:row.action_id,appId:row.app_id as AppId,actorId:row.actor_id as AppUserId,
       targetUserId:row.target_user_id as AppUserId|null,messageId:row.message_id,type:row.action_type as ModerationActionType,

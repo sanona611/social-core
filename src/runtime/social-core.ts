@@ -18,6 +18,7 @@ import { FriendshipService } from "../friendship/friendship.service.js";
 import { MessagingService } from "../messaging/messaging.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { NotificationOutboxWorker, type NotificationDeliveryHandler } from "../notifications/notification-outbox-worker.js";
+import type { NotificationDeadLetterPage } from "../notifications/notifications.types.js";
 import { ModerationService } from "../moderation/moderation.service.js";
 import { PresenceService } from "../presence/presence.service.js";
 import { PostgresPersistence, PostgresPresencePersistence, PostgresAppCapabilitiesPersistence, PostgresRateLimitPersistence } from "../postgres/index.js";
@@ -93,6 +94,11 @@ export class SocialCoreRuntime {
   readonly messaging: MessagingService;
   readonly notifications: NotificationsService;
   readonly notificationOutboxWorker: NotificationOutboxWorker | null;
+  /** Trusted operational API; never expose directly to tenant-facing clients. */
+  readonly notificationOutboxOperations: {
+    listDeadLetters(input: { appId: AppId; before?: string | null; limit?: number }): Promise<NotificationDeadLetterPage>;
+    requeueDeadLetter(input: { appId: AppId; eventId: string }): Promise<boolean>;
+  };
   readonly moderation: ModerationService;
   readonly presence: PresenceService;
   readonly audit: AuditService;
@@ -168,6 +174,22 @@ export class SocialCoreRuntime {
     this.friendships = new FriendshipService(this.persistence, { now, capabilities: this.capabilities });
     this.messaging = new MessagingService(this.persistence, { now, capabilities: this.capabilities });
     this.notifications = new NotificationsService(this.persistence, { now, capabilities: this.capabilities });
+    this.notificationOutboxOperations = {
+      listDeadLetters: input => {
+        const operation = () => this.persistence.listNotificationDeadLetters({
+          appId:input.appId,before:input.before ?? null,limit:input.limit ?? 50,
+        });
+        const result = trackOperation(operation);
+        if (!result) return Promise.reject(new Error("SocialCore runtime is shutting down."));
+        return result;
+      },
+      requeueDeadLetter: input => {
+        const operation = () => this.persistence.requeueNotificationDeadLetter({ ...input, now:now() });
+        const result = trackOperation(operation);
+        if (!result) return Promise.reject(new Error("SocialCore runtime is shutting down."));
+        return result;
+      },
+    };
     this.notificationOutboxWorker = options.notificationDeliveryHandler
       ? new NotificationOutboxWorker(this.persistence, { ...options.notificationOutboxWorkerOptions, handler: options.notificationDeliveryHandler, now })
       : null;

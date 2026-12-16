@@ -535,6 +535,23 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         now:new Date(reclaimedAt.getTime()+120000),lockUntil:new Date(reclaimedAt.getTime()+180000),limit:100,
       });
       assert.equal(afterDeadLetter.some(event => event.eventId===deadEventId),false);
+
+      const deadPage = await persistence.listNotificationDeadLetters({appId:appA,before:null,limit:10});
+      assert.equal(deadPage.events.some(event => event.eventId===deadEventId),true);
+      assert.equal((await persistence.listNotificationDeadLetters({appId:appB,before:null,limit:10})).events.some(event => event.eventId===deadEventId),false);
+      assert.equal(await persistence.requeueNotificationDeadLetter({appId:appB,eventId:deadEventId,now:reclaimedAt}),false);
+      assert.equal(await persistence.requeueNotificationDeadLetter({appId:appA,eventId:deadEventId,now:reclaimedAt}),true);
+      assert.equal(await persistence.requeueNotificationDeadLetter({appId:appA,eventId:deadEventId,now:reclaimedAt}),false);
+      const requeued = await persistence.claimNotificationOutbox({
+        now:reclaimedAt,lockUntil:new Date(reclaimedAt.getTime()+60000),limit:100,
+      });
+      assert.equal(requeued.some(event => event.eventId===deadEventId && event.attempts===1),true);
+      const requeueAudit = await pool.query<{ action: string }>(
+        "SELECT action FROM social_audit_events WHERE app_id=$1 AND resource_id=$2",
+        [appA,deadEventId],
+      );
+      assert.ok(requeueAudit.rows.some(row => row.action==="notification.outbox_dead_letter_requeued"));
+
       assert.equal(await persistence.unreadNotificationCount({appId:appB,userId:bob}),0);
     });
 

@@ -30,7 +30,7 @@ export { MessagingService, InvalidMessagingInputError, MessagingConflictError, M
 export type { ConversationListItem, ConversationRecord, MessagePage, MessageRecord, MessagingPort, MessagingServiceOptions } from "./messaging/index.js";
 
 export { NotificationsService, NotificationOutboxWorker, createNotificationEventId, InvalidNotificationInputError, NotificationNotFoundError } from "./notifications/index.js";
-export type { NotificationsServiceOptions, NotificationRecord, NotificationPreference, NotificationPage, NotificationPort, NotificationOutboxEvent, ConversationReadState, NotificationDeliveryHandler, NotificationOutboxWorkerOptions, NotificationOutboxBatchResult } from "./notifications/index.js";
+export type { NotificationsServiceOptions, NotificationRecord, NotificationPreference, NotificationPage, NotificationPort, NotificationOutboxEvent, NotificationDeadLetter, NotificationDeadLetterPage, ConversationReadState, NotificationDeliveryHandler, NotificationOutboxWorkerOptions, NotificationOutboxBatchResult } from "./notifications/index.js";
 
 export { ModerationService, createModerationReportId, InvalidModerationInputError, ModerationPermissionError } from "./moderation/index.js";
 export type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence, ModerationAction, ModerationActionType, ModerationActionPort, ModerationAppeal, ModerationAppealStatus, ModerationAppealPort } from "./moderation/index.js";

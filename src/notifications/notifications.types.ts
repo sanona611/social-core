@@ -45,6 +45,23 @@ export interface NotificationOutboxEvent {
   readonly leaseToken: string;
 }
 
+export interface NotificationDeadLetter {
+  readonly eventId: string;
+  readonly appId: AppId;
+  readonly eventKey: string;
+  readonly recipientId: AppUserId;
+  readonly eventType: string;
+  readonly attempts: number;
+  readonly lastError: string | null;
+  readonly createdAt: Date;
+  readonly deadLetteredAt: Date;
+}
+
+export interface NotificationDeadLetterPage {
+  readonly events: readonly NotificationDeadLetter[];
+  readonly nextCursor: string | null;
+}
+
 export interface NotificationPort {
   listNotifications(input: { appId: AppId; userId: AppUserId; before: string | null; limit: number }): Promise<NotificationPage>;
   unreadNotificationCount(input: { appId: AppId; userId: AppUserId }): Promise<number>;
