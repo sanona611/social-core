@@ -1,5 +1,7 @@
 # Tenant database security
 
+For the complete connection topology and privilege boundary, see [PostgreSQL deployment model](postgres-deployment.md). This page describes the tenant-role RLS path.
+
 Migration `002_tenant_security.sql` adds row-level security (RLS) and binds each tenant login to one app using `session_user`. It deliberately does not trust a caller-supplied session variable such as `app.current_id`, because a tenant role could change that value itself.
 
 ## Role model

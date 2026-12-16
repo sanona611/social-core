@@ -1,0 +1,54 @@
+# PostgreSQL deployment model
+
+## Supported connection topology
+
+SocialCore currently has two distinct PostgreSQL access paths. They are not interchangeable.
+
+### 1. Trusted SocialCore service connection
+
+The `PostgresPersistence` adapter accepts a `pg.Pool` and is a **trusted backend adapter**. Its queries span authentication, identity, sessions, friendships, messaging, notifications, moderation, audit, maintenance, and the global notification outbox. Most of these tables do not yet have tenant RLS policies.
+
+Therefore:
+
+- Construct the adapter with a server-only service pool, never with a browser/client credential or a tenant login pool.
+- Treat every method on `PostgresPersistence`, the raw pool, and the legacy `SocialCoreRuntime` service properties as privileged in-process APIs.
+- The service connection must have the database privileges required by the adapter. If it uses a role with `BYPASSRLS`, that role is highly privileged and must be restricted to the backend. Do not use a PostgreSQL superuser for routine application traffic.
+- Do not assume that RLS protects queries made through this connection. The application service layer and authenticated request facade must enforce tenant and user scope.
+- Keep migrations on a separate owner/migration credential. Do not run the application process as the schema owner.
+
+The `SocialCoreClient` facade is the intended tenant-facing application boundary. It authenticates the bearer token, authorizes a fixed permission, and derives app/user identifiers from the verified principal. It is not a network boundary by itself: expose it only through trusted server routes, and never serialize a runtime or persistence object to a client.
+
+### 2. Per-app tenant SQL connection
+
+Migration `002_tenant_security.sql` supports a separate PostgreSQL LOGIN role for each app. RLS maps `session_user` to exactly one `app_id`. This path is intended for narrowly granted direct SQL access to the tables explicitly covered by the migration and role-provisioning guide.
+
+- Never share a tenant login between apps.
+- Tenant roles must not own tables, inherit privileged roles, or have `BYPASSRLS`.
+- Do not use a tenant pool for the current full `PostgresPersistence` adapter. Its required table privileges and cross-domain operations are broader than the tenant grants.
+- The current migration does not enable RLS on every SocialCore table. A tenant role must not be granted access to unprotected tables merely because the role is mapped.
+- Do not use `SET app.current_id` or another caller-controlled GUC as tenant identity. The policy uses `session_user`.
+
+## Connection-pool rules
+
+- A pool is a credential boundary. Create separate pools for the trusted service role and each tenant role; never switch tenants by changing session variables on a shared connection.
+- Set connection, idle, and statement timeouts appropriate to the host. Ensure transactions always commit or roll back before a client is returned to the pool.
+- Use TLS when connecting across an untrusted network and keep connection strings in server-side secret management.
+- On shutdown, stop accepting work and drain in-flight operations before ending pools. SocialCore runtime lifecycle handling drains operations using its owned pool; externally supplied pools remain owned by the host and must be closed by the host after the runtime has drained.
+
+## Required production review
+
+Before production deployment, verify all of the following against the actual PostgreSQL roles—not just mocked pools:
+
+1. The migration role owns schema objects and is not used by the running service.
+2. The service role can perform the required adapter operations but is not a superuser.
+3. Each tenant role maps to exactly one app and cannot read or mutate another app's rows in the RLS-covered tables.
+4. An unmapped tenant role sees no rows; a tenant cannot change its app mapping, assign `global_user_id`, or write consent/audit records.
+5. Tenant roles cannot access tables that are not yet protected by RLS.
+6. Cross-app and cross-user requests through `SocialCoreClient` fail closed, even when the caller supplies forged IDs in request data.
+7. Operational APIs such as `SocialCoreAdmin`, notification outbox maintenance, raw persistence, and runtime service properties are reachable only from trusted backend code.
+
+The repository's PostgreSQL integration suite exercises persistence behavior, but a passing suite does not by itself prove the production role topology. Run role-level tests using the same grants and role attributes planned for deployment.
+
+## Current limitation
+
+The current architecture is a trusted modular backend, not a fully isolated database-per-tenant or RLS-on-every-table system. The tenant-facing facade reduces actor-ID spoofing at the supported API boundary; it does not make legacy domain services safe to expose directly. Expanding RLS coverage and adding automated real-role cross-tenant tests remain production-hardening work.
