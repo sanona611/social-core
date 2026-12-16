@@ -6,6 +6,8 @@ import type { MessagingService } from "../src/messaging/messaging.service.js";
 import type { FriendshipService } from "../src/friendship/friendship.service.js";
 import type { NotificationsService } from "../src/notifications/notifications.service.js";
 import type { SessionManagerService } from "../src/authentication/session-manager.service.js";
+import type { ProfileService } from "../src/profile/profile.service.js";
+import type { PresenceService } from "../src/presence/presence.service.js";
 import type { AppId, AppUserId } from "../src/identity/identity.types.js";
 
 const trustedContext: SocialCoreRequestContext = Object.freeze({
@@ -31,7 +33,7 @@ test("tenant facade derives tenant and actor IDs only from verified principal", 
   } as unknown as MessagingService;
   const friendships = {} as FriendshipService;
   const notifications = {} as NotificationsService;
-  const client = new SocialCoreClient(execute, messaging, friendships, notifications, {} as SessionManagerService);
+  const client = new SocialCoreClient(execute, messaging, friendships, notifications, {} as SessionManagerService, {} as ProfileService, {} as PresenceService);
 
   await client.messaging.sendMessage({
     appId: "route-app" as AppId,
@@ -69,6 +71,8 @@ test("tenant facade does not pass caller-supplied actor fields to domain service
     friendships,
     {} as NotificationsService,
     {} as SessionManagerService,
+    {} as ProfileService,
+    {} as PresenceService,
   );
 
   await client.friendships.sendRequest({
@@ -101,7 +105,7 @@ test("session facade derives account and current session from verified principal
     revokeSession: async (input: unknown) => { revoked = input; },
     revokeOtherSessions: async (input: unknown) => { revokedOthers = input; return 2; },
   } as unknown as SessionManagerService;
-  const client = new SocialCoreClient(execute, {} as MessagingService, {} as FriendshipService, {} as NotificationsService, sessions);
+  const client = new SocialCoreClient(execute, {} as MessagingService, {} as FriendshipService, {} as NotificationsService, sessions, {} as ProfileService, {} as PresenceService);
 
   await client.sessions.list({ appId: "route-app" as AppId, authorizationHeader: "Bearer token" });
   const listed = calls.find(call => call.permission === "domain.list")?.args as Record<string, unknown>;
@@ -129,7 +133,7 @@ test("friendship facade derives actor for cancel, removal, and request listing",
     removeFriend: async (input: unknown) => { received.push(input); return true; },
     listRequests: async (input: unknown) => { received.push(input); return []; },
   } as unknown as FriendshipService;
-  const client = new SocialCoreClient(execute, {} as MessagingService, friendships, {} as NotificationsService, {} as SessionManagerService);
+  const client = new SocialCoreClient(execute, {} as MessagingService, friendships, {} as NotificationsService, {} as SessionManagerService, {} as ProfileService, {} as PresenceService);
 
   await client.friendships.cancelRequest({ appId: "untrusted" as AppId, authorizationHeader: "Bearer token", requestId: "request-1" } as never);
   await client.friendships.removeFriend({ appId: "untrusted" as AppId, authorizationHeader: "Bearer token", friendId: "friend-1" } as never);
@@ -141,4 +145,45 @@ test("friendship facade derives actor for cancel, removal, and request listing",
     { appId: trustedContext.principal.appId, userId: trustedContext.principal.appUserId, direction: "incoming" },
   ]);
   assert.deepEqual(calls.map(call => call.permission), ["friendships.request", "friendships.manage", "friendships.read"]);
+});
+
+
+test("profile and presence facade derive account and session identity from the verified principal", async () => {
+  const calls: Array<{ permission: string; args: unknown }> = [];
+  const execute: ProtectedExecutor = async (input, operation) => {
+    const value = await operation(trustedContext);
+    calls.push({ permission: input.permission, args: value });
+    return { status: "success", context: trustedContext, value };
+  };
+  const received: Array<{ service: string; input: unknown }> = [];
+  const profiles = {
+    get: async (input: unknown) => { received.push({ service: "profile.get", input }); return null; },
+    save: async (input: unknown) => { received.push({ service: "profile.save", input }); return {}; },
+  } as unknown as ProfileService;
+  const presence = {
+    heartbeat: async (input: unknown) => { received.push({ service: "presence.heartbeat", input }); return {}; },
+    disconnect: async (input: unknown) => { received.push({ service: "presence.disconnect", input }); return true; },
+    setPrivacy: async (input: unknown) => { received.push({ service: "presence.setPrivacy", input }); return {}; },
+    get: async (input: unknown) => { received.push({ service: "presence.get", input }); return null; },
+    friends: async (input: unknown) => { received.push({ service: "presence.friends", input }); return []; },
+  } as unknown as PresenceService;
+  const client = new SocialCoreClient(execute, {} as MessagingService, {} as FriendshipService, {} as NotificationsService, {} as SessionManagerService, profiles, presence);
+  const auth = { appId: "forged-app" as AppId, appUserId: "forged-user" as AppUserId, sessionId: "forged-session", authorizationHeader: "Bearer token" };
+  await client.profiles.get(auth);
+  await client.profiles.save({ ...auth, displayName: "Example" });
+  await client.presence.heartbeat(auth);
+  await client.presence.disconnect(auth);
+  await client.presence.setPrivacy({ ...auth, visibility: "friends", showLastSeen: false });
+  await client.presence.get({ ...auth, targetId: "target" as AppUserId });
+  await client.presence.friends(auth);
+  assert.deepEqual(received, [
+    { service: "profile.get", input: { appId: trustedContext.principal.appId, appUserId: trustedContext.principal.appUserId } },
+    { service: "profile.save", input: { appId: trustedContext.principal.appId, appUserId: trustedContext.principal.appUserId, displayName: "Example" } },
+    { service: "presence.heartbeat", input: { appId: trustedContext.principal.appId, userId: trustedContext.principal.appUserId, sessionId: trustedContext.principal.sessionId } },
+    { service: "presence.disconnect", input: { appId: trustedContext.principal.appId, userId: trustedContext.principal.appUserId, sessionId: trustedContext.principal.sessionId } },
+    { service: "presence.setPrivacy", input: { appId: trustedContext.principal.appId, userId: trustedContext.principal.appUserId, visibility: "friends", showLastSeen: false } },
+    { service: "presence.get", input: { appId: trustedContext.principal.appId, viewerId: trustedContext.principal.appUserId, targetId: "target" } },
+    { service: "presence.friends", input: { appId: trustedContext.principal.appId, viewerId: trustedContext.principal.appUserId } },
+  ]);
+  assert.deepEqual(calls.map(call => call.permission), ["profiles.read", "profiles.manage", "presence.update", "presence.update", "presence.manage", "presence.read", "presence.read"]);
 });

@@ -3,6 +3,8 @@ import type { FriendshipService } from "../friendship/friendship.service.js";
 import type { MessagingService } from "../messaging/messaging.service.js";
 import type { NotificationsService } from "../notifications/notifications.service.js";
 import type { SessionManagerService } from "../authentication/session-manager.service.js";
+import type { ProfileService } from "../profile/profile.service.js";
+import type { PresenceService } from "../presence/presence.service.js";
 import type { NotificationDeadLetterPage, NotificationOutboxStats } from "../notifications/notifications.types.js";
 import type { RequestAuthenticationInput } from "./request-guard.js";
 import type { SocialCoreRequestContext } from "./request-context.js";
@@ -43,6 +45,17 @@ export class SocialCoreClient {
     revoke(input: ProtectedRequest & { sessionId: string }): Promise<SocialCoreApiExecution<void>>;
     revokeOthers(input: ProtectedRequest): Promise<SocialCoreApiExecution<number>>;
   };
+  readonly profiles: {
+    get(input: ProtectedRequest): Promise<SocialCoreApiExecution<Awaited<ReturnType<ProfileService["get"]>>>>;
+    save(input: ProtectedRequest & { username?: string | null; displayName: string; bio?: string | null; avatarUrl?: string | null }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ProfileService["save"]>>>>;
+  };
+  readonly presence: {
+    heartbeat(input: ProtectedRequest): Promise<SocialCoreApiExecution<Awaited<ReturnType<PresenceService["heartbeat"]>>>>;
+    disconnect(input: ProtectedRequest): Promise<SocialCoreApiExecution<boolean>>;
+    setPrivacy(input: ProtectedRequest & { visibility: "everyone" | "friends" | "nobody"; showLastSeen: boolean }): Promise<SocialCoreApiExecution<Awaited<ReturnType<PresenceService["setPrivacy"]>>>>;
+    get(input: ProtectedRequest & { targetId: AppUserId }): Promise<SocialCoreApiExecution<Awaited<ReturnType<PresenceService["get"]>>>>;
+    friends(input: ProtectedRequest & { limit?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<PresenceService["friends"]>>>>;
+  };
   readonly notifications: {
     list(input: ProtectedRequest & { before?: string | null; limit?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<NotificationsService["list"]>>>>;
     unreadCount(input: ProtectedRequest): Promise<SocialCoreApiExecution<number>>;
@@ -55,6 +68,8 @@ export class SocialCoreClient {
     friendships: FriendshipService,
     notifications: NotificationsService,
     sessions: SessionManagerService,
+    profiles: ProfileService,
+    presence: PresenceService,
   ) {
     this.messaging = {
       sendMessage: input => this.execute({ ...input, permission: "messaging.send" }, context =>
@@ -95,6 +110,27 @@ export class SocialCoreClient {
         sessions.revokeSession({ appId: context.principal.appId, appUserId: context.principal.appUserId, sessionId: input.sessionId })),
       revokeOthers: input => this.execute({ ...input, permission: "sessions.revoke" }, context =>
         sessions.revokeOtherSessions({ appId: context.principal.appId, appUserId: context.principal.appUserId, currentSessionId: context.principal.sessionId })),
+    };
+    this.profiles = {
+      get: input => this.execute({ ...input, permission: "profiles.read" }, context =>
+        profiles.get({ appId: context.principal.appId, appUserId: context.principal.appUserId })),
+      save: input => this.execute({ ...input, permission: "profiles.manage" }, context =>
+        profiles.save({ appId: context.principal.appId, appUserId: context.principal.appUserId, displayName: input.displayName,
+          ...(input.username === undefined ? {} : { username: input.username }),
+          ...(input.bio === undefined ? {} : { bio: input.bio }),
+          ...(input.avatarUrl === undefined ? {} : { avatarUrl: input.avatarUrl }) })),
+    };
+    this.presence = {
+      heartbeat: input => this.execute({ ...input, permission: "presence.update" }, context =>
+        presence.heartbeat({ appId: context.principal.appId, userId: context.principal.appUserId, sessionId: context.principal.sessionId })),
+      disconnect: input => this.execute({ ...input, permission: "presence.update" }, context =>
+        presence.disconnect({ appId: context.principal.appId, userId: context.principal.appUserId, sessionId: context.principal.sessionId })),
+      setPrivacy: input => this.execute({ ...input, permission: "presence.manage" }, context =>
+        presence.setPrivacy({ appId: context.principal.appId, userId: context.principal.appUserId, visibility: input.visibility, showLastSeen: input.showLastSeen })),
+      get: input => this.execute({ ...input, permission: "presence.read" }, context =>
+        presence.get({ appId: context.principal.appId, viewerId: context.principal.appUserId, targetId: input.targetId })),
+      friends: input => this.execute({ ...input, permission: "presence.read" }, context =>
+        presence.friends({ appId: context.principal.appId, viewerId: context.principal.appUserId, ...(input.limit === undefined ? {} : { limit: input.limit }) })),
     };
     this.notifications = {
       list: input => this.execute({ ...input, permission: "notifications.read" }, context =>

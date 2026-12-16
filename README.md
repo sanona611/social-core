@@ -176,6 +176,10 @@ await capabilities.update(appId, {
 
 Pass the same checker to every capability-controlled service. `FriendshipService`, `MessagingService`, `NotificationsService`, `ModerationService`, and `PresenceService` now require an `AppCapabilityChecker` at construction and fail immediately if it is missing. The checker is evaluated on each operation, so changing an app's settings takes effect without rebuilding services. `presence.lastSeen` is enforced independently; disabled last-seen values are stripped from responses. Keep capability writes behind trusted server-side administration. Disabling a capability does not delete data; re-enabling it restores access to retained data. The capability catalogue is intentionally explicit: unknown keys are rejected, and adding a module requires defining its dependency and enforcement contract before exposing it.
 
+## Tenant client facade
+
+`runtime.client.profiles` and `runtime.client.presence` expose authenticated profile and presence operations. They derive app/account identity from the verified request principal; heartbeat and disconnect also derive the SocialCore session ID from that principal. Required permissions are `profiles.read`, `profiles.manage`, `presence.read`, `presence.update`, and `presence.manage`. Use this facade from tenant-facing routes instead of calling lower-level services directly.
+
 ## Presence
 
 Apply migration 015 before using `PresenceService`. Heartbeats create per-session leases (90 seconds by default); multiple active sessions keep the account online until all leases expire or disconnect. Run `PostgresPresencePersistence.pruneExpiredLeases({ now, limit })` from a trusted scheduled worker to remove expired rows in bounded batches. Presence visibility defaults to accepted friends, with `everyone` and `nobody` options. Last-seen timestamps are hidden by default and can be enabled independently. Blocks in either direction suppress presence visibility. All records and friendship checks are app-scoped.
