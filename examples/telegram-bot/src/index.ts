@@ -33,6 +33,7 @@ const permissions = [
   "messaging.create", "messaging.read", "messaging.send",
   "notifications.read", "notifications.manage",
   "notifications.preferences.read", "notifications.preferences.manage",
+  "notifications.readReceipts.update", "notifications.readReceipts.read",
   "presence.read", "presence.update", "presence.manage",
 ];
 
@@ -342,6 +343,11 @@ bot.callbackQuery(/^conversation:open:(\d+)$/, async (ctx) => {
   }
   if (page.value.messages.length === 0) {
     await ctx.answerCallbackQuery({ text: "پیامی در این گفت‌وگو وجود ندارد." });
+    return;
+  }
+  const readReceipt = await social.client.notifications.markConversationRead({ ...auth, conversationId });
+  if (readReceipt.status !== "success") {
+    await ctx.answerCallbackQuery({ text: "وضعیت خوانده‌شدن پیام‌ها به‌روزرسانی نشد." });
     return;
   }
   await ctx.answerCallbackQuery();
