@@ -276,6 +276,69 @@ bot.command("friends", async (ctx) => {
   await ctx.reply("دوستان شما:\n" + profiles.map((name, index) => `${index + 1}. ${name}`).join("\n"));
 });
 
+bot.command("remove", async (ctx) => {
+  const username = ctx.match.trim().replace(/^@/, "");
+  if (!username) {
+    await ctx.reply("روش استفاده: /remove username");
+    return;
+  }
+  const auth = await requestContext(ctx);
+  const target = await social.client.profiles.getByUsername({ ...auth, username });
+  if (target.status !== "success" || !target.value) {
+    await ctx.reply("کاربر پیدا نشد.");
+    return;
+  }
+  const result = await social.client.friendships.removeFriend({
+    ...auth,
+    friendId: target.value.appUserId,
+  });
+  await ctx.reply(result.status === "success"
+    ? "دوستی با این کاربر حذف شد."
+    : "حذف دوستی انجام نشد؛ ممکن است این کاربر در فهرست دوستان شما نباشد.");
+});
+
+bot.command("block", async (ctx) => {
+  const username = ctx.match.trim().replace(/^@/, "");
+  if (!username) {
+    await ctx.reply("روش استفاده: /block username");
+    return;
+  }
+  const auth = await requestContext(ctx);
+  const target = await social.client.profiles.getByUsername({ ...auth, username });
+  if (target.status !== "success" || !target.value) {
+    await ctx.reply("کاربر پیدا نشد.");
+    return;
+  }
+  const result = await social.client.friendships.block({
+    ...auth,
+    blockedId: target.value.appUserId,
+  });
+  await ctx.reply(result.status === "success"
+    ? "این کاربر مسدود شد؛ درخواست دوستی و پیام‌رسانی بین دو حساب متوقف می‌شود."
+    : "مسدودسازی انجام نشد.");
+});
+
+bot.command("unblock", async (ctx) => {
+  const username = ctx.match.trim().replace(/^@/, "");
+  if (!username) {
+    await ctx.reply("روش استفاده: /unblock username");
+    return;
+  }
+  const auth = await requestContext(ctx);
+  const target = await social.client.profiles.getByUsername({ ...auth, username });
+  if (target.status !== "success" || !target.value) {
+    await ctx.reply("کاربر پیدا نشد.");
+    return;
+  }
+  const result = await social.client.friendships.unblock({
+    ...auth,
+    blockedId: target.value.appUserId,
+  });
+  await ctx.reply(result.status === "success" && result.value
+    ? "مسدودیت این کاربر برداشته شد."
+    : "این کاربر در فهرست مسدودشده‌های شما نبود.");
+});
+
 bot.command("message", async (ctx) => {
   const [username, ...parts] = ctx.match.trim().split(/\s+/);
   const body = parts.join(" ");
@@ -409,6 +472,9 @@ await bot.api.setMyCommands([
   { command: "find", description: "جستجوی کاربر" },
   { command: "requests", description: "درخواست‌های دوستی" },
   { command: "friends", description: "فهرست دوستان" },
+  { command: "remove", description: "حذف دوست" },
+  { command: "block", description: "مسدودکردن کاربر" },
+  { command: "unblock", description: "رفع مسدودیت کاربر" },
   { command: "message", description: "ارسال پیام به دوست" },
   { command: "inbox", description: "گفت‌وگوها" },
 ]);

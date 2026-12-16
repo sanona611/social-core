@@ -8,7 +8,7 @@ A small, button-based Telegram bot for exercising Social Core with real Telegram
 - A signed, short-lived backend assertion for bot-based Telegram identity.
 - One-time Social Core credential nonce consumption.
 - Profile creation and username registration.
-- Username lookup, friend requests, accepting requests, friends list.
+- Username lookup, friend requests, accepting requests, friends list, removing friends, blocking and unblocking users.
 - Private messaging and conversation listing.
 - Reply keyboard and inline action buttons.
 
@@ -55,6 +55,8 @@ Open the bot in Telegram and send `/start`. Use multiple Telegram accounts to te
 3. Accept the request using the recipient's `/requests` command.
 4. `/message another_users_name Hello`
 5. `/inbox`
+6. `/remove username` to remove an existing friend.
+7. `/block username` and `/unblock username` to manage blocked users.
 
 Messages are in this bot's private conversation workflow, not Telegram-to-Telegram DMs.
 

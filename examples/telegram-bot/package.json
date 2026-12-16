@@ -12,7 +12,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@social-core/core": "git+ssh://git@github.com/sanona611/social-core.git#f564f43aac54e938a2f85a5cac8f36f966b47386",
+    "@social-core/core": "git+ssh://git@github.com/sanona611/social-core.git#0b6dc8cbbbf5ddbf3904495e4c3d4830b0c131e6",
     "dotenv": "^16.4.7",
     "grammy": "^1.35.0",
     "pg": "^8.13.1",
