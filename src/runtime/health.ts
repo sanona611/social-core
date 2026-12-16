@@ -15,13 +15,20 @@ export class SocialCoreHealth {
     private readonly now: () => Date = () => new Date(),
     private readonly isClosed: () => boolean = () => false,
     private readonly trackOperation?: <T>(operation: () => Promise<T>) => Promise<T> | null,
-  ) {}
+    private readonly timeoutMs = 3_000,
+  ) {
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 30_000) {
+      throw new TypeError("Health check timeout must be between 100 and 30000 milliseconds.");
+    }
+  }
+
+  /*  ) {}
 
   async check(): Promise<SocialCoreHealthResult> {
     const checkedAt = this.now().toISOString();
     if (this.isClosed()) return { status: "not_ready", database: "unknown", checkedAt };
     try {
-      const query = () => this.pool.query("SELECT 1").then(() => true);
+      const query = () => this.pool.query({ text: "SELECT 1", query_timeout: this.timeoutMs }).then(() => true);
       const result = this.trackOperation ? await this.trackOperation(query) : await query();
       if (result === null) return { status: "not_ready", database: "unknown", checkedAt };
       return { status: "ready", database: "up", checkedAt };

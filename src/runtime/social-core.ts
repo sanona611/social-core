@@ -54,6 +54,8 @@ export interface SocialCoreOptions {
   /** Optional trusted provider adapter; when supplied, runtime exposes a managed polling worker. */
   readonly notificationDeliveryHandler?: NotificationDeliveryHandler;
   readonly notificationOutboxWorkerOptions?: Omit<import("../notifications/notification-outbox-worker.js").NotificationOutboxWorkerOptions, "handler" | "now">;
+  /** Client-side timeout for readiness probes; defaults to 3000ms. */
+  readonly healthCheckTimeoutMs?: number;
 }
 
 export interface SocialCoreConnectionOptions {
@@ -67,6 +69,7 @@ export interface SocialCoreConnectionOptions {
   readonly credentialVerification?: CredentialVerificationOptions;
   readonly notificationDeliveryHandler?: NotificationDeliveryHandler;
   readonly notificationOutboxWorkerOptions?: Omit<import("../notifications/notification-outbox-worker.js").NotificationOutboxWorkerOptions, "handler" | "now">;
+  readonly healthCheckTimeoutMs?: number;
 }
 
 /** Fully wired PostgreSQL-backed service graph. Construct through createSocialCore(). */
@@ -154,7 +157,7 @@ export class SocialCoreRuntime {
       return operation().finally(() => this.leaveOperation());
     };
     this.maintenance = new SocialCoreMaintenance(this.presencePersistence, this.rateLimitPersistence, this.persistence, now, trackOperation);
-    this.health = new SocialCoreHealth(pool, now, () => this.closed, trackOperation);
+    this.health = new SocialCoreHealth(pool, now, () => this.closed, trackOperation, options.healthCheckTimeoutMs);
     this.appRegistry = new AppRegistryService(this.persistence, now);
     this.capabilities = new AppCapabilitiesService(new PostgresAppCapabilitiesPersistence(pool), now);
     this.externalIdentities = new ExternalIdentityRegistryService(this.persistence, {

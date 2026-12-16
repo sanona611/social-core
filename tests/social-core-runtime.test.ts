@@ -348,3 +348,23 @@ test("runtime exposes trusted app-scoped outbox statistics and drains them on sh
   await runtime.close();
   await assert.rejects(() => runtime.notificationOutboxOperations.getStats({appId}),/shutting down/);
 });
+
+
+test("runtime health applies a bounded PostgreSQL query timeout", async () => {
+  let queryConfig: unknown;
+  const pool = {
+    ...fakePool(async () => {}),
+    query: async (config: unknown) => { queryConfig = config; return { rows: [{ "?column?": 1 }], rowCount: 1 }; },
+  } as unknown as Pool;
+  const runtime = createSocialCore({ pool, healthCheckTimeoutMs: 750 });
+  assert.equal((await runtime.health.check()).status, "ready");
+  assert.deepEqual(queryConfig, { text: "SELECT 1", query_timeout: 750 });
+  await runtime.close();
+});
+
+test("runtime rejects unsafe readiness query timeouts", () => {
+  assert.throws(() => createSocialCore({
+    pool: fakePool(async () => {}),
+    healthCheckTimeoutMs: 50,
+  }), /Health check timeout/);
+});
