@@ -402,6 +402,13 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       await assert.rejects(persistence.sendFriendRequest({appId:appA,requesterId:bob,addresseeId:alice,now}));
       assert.equal(await persistence.isBlocked({appId:appA,blockerId:alice,blockedId:bob}),true);
       assert.equal(await persistence.unblockUser({appId:appA,blockerId:alice,blockedId:bob}),true);
+      const blockedRequester = `blocked-requester-${suffix}` as AppUserId;
+      const blockedRecipient = `blocked-recipient-${suffix}` as AppUserId;
+      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3)",[appA,blockedRequester,blockedRecipient]);
+      const pendingBeforeBlock = await persistence.sendFriendRequest({appId:appA,requesterId:blockedRequester,addresseeId:blockedRecipient,now});
+      await persistence.blockUser({appId:appA,blockerId:blockedRequester,blockedId:blockedRecipient,now});
+      await assert.rejects(persistence.respondToFriendRequest({appId:appA,requestId:pendingBeforeBlock.requestId,actorId:blockedRecipient,accept:true,now}));
+      assert.deepEqual(await persistence.listFriends({appId:appA,userId:blockedRequester,limit:10,offset:0}),[]);
       const appBRequest = await persistence.sendFriendRequest({appId:appB,requesterId:carol,addresseeId:dave,now});
       assert.equal(appBRequest.appId,appB);
       assert.deepEqual(await persistence.listFriends({appId:appB,userId:carol,limit:10,offset:0}),[]);
