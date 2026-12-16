@@ -168,6 +168,8 @@ bot.command("start", async (ctx) => {
       avatarUrl: null,
     });
   }
+  // Persist Telegram-native username and names separately from the Social Core username.
+  await saveTelegramProfile(ctx);
   await ctx.reply(
     "به Social Playground خوش آمدی. حساب تلگرامت با موفقیت به Social Core متصل شد.\n\nبرای شروع، یک نام کاربری انتخاب کن:\n/username your_name",
     { reply_markup: mainKeyboard },
