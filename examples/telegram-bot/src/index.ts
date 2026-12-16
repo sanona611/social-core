@@ -1,0 +1,292 @@
+import "dotenv/config";
+import { createSocialCoreFromConnectionString } from "@social-core/core";
+import type { AppId } from "@social-core/core";
+import { Bot } from "grammy";
+import { TelegramBotCredentialVerifier, signTelegramBotAssertion } from "./telegram-bot-credential-verifier.js";
+
+const required = (name: string): string => {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
+};
+
+const botToken = required("TELEGRAM_BOT_TOKEN");
+const connectionString = required("SOCIAL_CORE_DATABASE_URL");
+const assertionSecret = required("BOT_ASSERTION_SECRET");
+const appId = "social-playground" as AppId;
+const roleId = "user";
+
+const permissions = [
+  "profiles.read", "profiles.manage", "profiles.search",
+  "friendships.read", "friendships.request", "friendships.respond",
+  "friendships.manage", "friendships.block",
+  "messaging.create", "messaging.read", "messaging.send", "messaging.manageHistory",
+  "notifications.read", "notifications.manage",
+  "notifications.preferences.read", "notifications.preferences.manage",
+  "notifications.readReceipts.read", "notifications.readReceipts.update",
+  "presence.read", "presence.update", "presence.manage",
+];
+
+const social = createSocialCoreFromConnectionString({
+  connectionString,
+  defaultUserRoleId: roleId,
+  credentialProviders: [{
+    appId,
+    provider: "telegram",
+    issuer: "https://telegram.org",
+    audiences: ["social-playground"],
+    verifier: new TelegramBotCredentialVerifier(assertionSecret),
+  }],
+});
+
+const bot = new Bot(botToken);
+const sessions = new Map<number, { accessToken: string; expiresAt: number }>();
+
+async function bootstrap(): Promise<void> {
+  const existing = await social.appRegistry.getById(appId);
+  if (!existing) {
+    await social.appRegistry.register({
+      appId,
+      slug: "social-playground",
+      displayName: "Social Playground",
+    });
+  }
+  await social.authorization.defineRole({
+    appId,
+    roleId,
+    name: "User",
+    permissions,
+  });
+}
+
+async function authFor(telegramUserId: number): Promise<string> {
+  const cached = sessions.get(telegramUserId);
+  const now = Math.floor(Date.now() / 1000);
+  if (cached && cached.expiresAt > now + 60) return cached.accessToken;
+
+  const issued = await social.createCredentialNonce(appId);
+  const assertion = signTelegramBotAssertion({
+    telegramUserId,
+    nonce: issued.nonce,
+    secret: assertionSecret,
+  });
+  const result = await social.authenticate({
+    appId,
+    provider: "telegram",
+    token: assertion,
+    expectedNonce: issued.nonce,
+  });
+
+  sessions.set(telegramUserId, {
+    accessToken: result.session.accessToken,
+    expiresAt: Math.floor(result.session.accessExpiresAt.getTime() / 1000),
+  });
+  return result.session.accessToken;
+}
+
+async function requestContext(ctx: Parameters<Parameters<typeof bot.command>[1]>[0]) {
+  if (!ctx.from) throw new Error("Telegram user is required.");
+  const accessToken = await authFor(ctx.from.id);
+  return {
+    appId,
+    authorizationHeader: `Bearer ${accessToken}`,
+  };
+}
+
+const mainKeyboard = {
+  keyboard: [
+    [{ text: "👤 پروفایل من" }, { text: "🔎 راهنمای کاربران" }],
+    [{ text: "👥 دوستان" }, { text: "📨 درخواست‌ها" }],
+    [{ text: "💬 راهنمای پیام" }],
+  ],
+  resize_keyboard: true,
+};
+
+bot.command("start", async (ctx) => {
+  if (!ctx.from) return;
+  await authFor(ctx.from.id);
+  const auth = await requestContext(ctx);
+  const current = await social.client.profiles.get(auth);
+  if (current.status === "success" && !current.value) {
+    await social.client.profiles.save({
+      ...auth,
+      displayName: [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(" "),
+      username: null,
+      bio: null,
+      avatarUrl: null,
+    });
+  }
+  await ctx.reply(
+    "به Social Playground خوش آمدی. حساب تلگرامت با موفقیت به Social Core متصل شد.\n\nبرای شروع، یک نام کاربری انتخاب کن:\n/username your_name",
+    { reply_markup: mainKeyboard },
+  );
+});
+
+bot.command("username", async (ctx) => {
+  const username = ctx.match.trim().replace(/^@/, "").toLowerCase();
+  if (!/^[a-z0-9_]{3,24}$/.test(username)) {
+    await ctx.reply("نام کاربری باید ۳ تا ۲۴ حرف و شامل حروف انگلیسی، عدد یا _ باشد.");
+    return;
+  }
+  const auth = await requestContext(ctx);
+  const profile = await social.client.profiles.get(auth);
+  if (profile.status !== "success" || !profile.value) {
+    await ctx.reply("ابتدا /start را اجرا کن.");
+    return;
+  }
+  const saved = await social.client.profiles.save({
+    ...auth,
+    username,
+    displayName: profile.value.displayName,
+    bio: profile.value.bio,
+    avatarUrl: profile.value.avatarUrl,
+  });
+  await ctx.reply(saved.status === "success"
+    ? `نام کاربری شما @${username} ثبت شد.`
+    : "ثبت نام کاربری انجام نشد؛ ممکن است این نام قبلاً گرفته شده باشد.");
+});
+
+bot.command("me", async (ctx) => {
+  const auth = await requestContext(ctx);
+  const result = await social.client.profiles.get(auth);
+  if (result.status !== "success" || !result.value) {
+    await ctx.reply("پروفایلی پیدا نشد. ابتدا /start را اجرا کن.");
+    return;
+  }
+  const p = result.value;
+  await ctx.reply(`پروفایل شما\nنام: ${p.displayName}\nنام کاربری: ${p.username ? "@" + p.username : "ثبت نشده"}\nشناسه Social Core: ${p.appUserId}`);
+});
+
+bot.command("find", async (ctx) => {
+  const username = ctx.match.trim().replace(/^@/, "");
+  if (!username) {
+    await ctx.reply("روش استفاده: /find username");
+    return;
+  }
+  const auth = await requestContext(ctx);
+  const result = await social.client.profiles.getByUsername({ ...auth, username });
+  if (result.status !== "success" || !result.value) {
+    await ctx.reply("کاربری با این نام پیدا نشد.");
+    return;
+  }
+  const p = result.value;
+  await ctx.reply(
+    `کاربر: ${p.displayName}\nنام کاربری: @${p.username}`,
+    { reply_markup: { inline_keyboard: [[{ text: "ارسال درخواست دوستی", callback_data: `friend:add:${p.appUserId}` }]] } },
+  );
+});
+
+bot.command("requests", async (ctx) => {
+  const auth = await requestContext(ctx);
+  const result = await social.client.friendships.listRequests({ ...auth, direction: "incoming", limit: 20 });
+  if (result.status !== "success" || result.value.length === 0) {
+    await ctx.reply("درخواست دوستی جدیدی نداری.");
+    return;
+  }
+  for (const request of result.value) {
+    await ctx.reply(
+      `درخواست دوستی از شناسه ${request.requesterId}`,
+      { reply_markup: { inline_keyboard: [[{ text: "پذیرفتن", callback_data: `friend:accept:${request.id}` }]] } },
+    );
+  }
+});
+
+bot.command("friends", async (ctx) => {
+  const auth = await requestContext(ctx);
+  const result = await social.client.friendships.listFriends({ ...auth, limit: 30 });
+  if (result.status !== "success" || result.value.length === 0) {
+    await ctx.reply("هنوز دوستی ثبت نشده است.");
+    return;
+  }
+  await ctx.reply("شناسه دوستان شما:\n" + result.value.map((friend) => friend.friendId).join("\n"));
+});
+
+bot.command("message", async (ctx) => {
+  const [username, ...parts] = ctx.match.trim().split(/\s+/);
+  const body = parts.join(" ");
+  if (!username || !body) {
+    await ctx.reply("روش استفاده: /message username متن پیام");
+    return;
+  }
+  const auth = await requestContext(ctx);
+  const target = await social.client.profiles.getByUsername({ ...auth, username: username.replace(/^@/, "") });
+  if (target.status !== "success" || !target.value) {
+    await ctx.reply("کاربر پیدا نشد.");
+    return;
+  }
+  const sent = await social.client.messaging.sendMessage({
+    ...auth,
+    recipientId: target.value.appUserId,
+    clientMessageId: crypto.randomUUID(),
+    body,
+  });
+  await ctx.reply(sent.status === "success" ? "پیام ارسال شد." : "ارسال پیام انجام نشد. ابتدا باید دوستی پذیرفته شده باشد.");
+});
+
+bot.command("inbox", async (ctx) => {
+  const auth = await requestContext(ctx);
+  const result = await social.client.messaging.listConversations({ ...auth, limit: 20 });
+  if (result.status !== "success" || result.value.length === 0) {
+    await ctx.reply("گفت‌وگویی وجود ندارد.");
+    return;
+  }
+  for (const conversation of result.value) {
+    await ctx.reply(`گفت‌وگو: ${conversation.conversationId}\nطرف گفتگو: ${conversation.otherUserId}`);
+  }
+});
+
+bot.callbackQuery(/^friend:add:(.+)$/, async (ctx) => {
+  const auth = await requestContext(ctx);
+  const addresseeId = ctx.match[1]!;
+  const result = await social.client.friendships.sendRequest({ ...auth, addresseeId });
+  await ctx.answerCallbackQuery({ text: result.status === "success" ? "درخواست ارسال شد." : "ارسال درخواست ممکن نشد." });
+});
+
+bot.callbackQuery(/^friend:accept:(.+)$/, async (ctx) => {
+  const auth = await requestContext(ctx);
+  const requestId = ctx.match[1]!;
+  const result = await social.client.friendships.acceptRequest({ ...auth, requestId });
+  await ctx.answerCallbackQuery({ text: result.status === "success" ? "درخواست پذیرفته شد." : "پذیرش درخواست انجام نشد." });
+});
+
+bot.hears("👤 پروفایل من", async (ctx) => {
+  await ctx.api.sendMessage(ctx.chat.id, "برای مشاهده پروفایل دستور /me را بزن.");
+});
+bot.hears("🔎 راهنمای کاربران", async (ctx) => {
+  await ctx.reply("برای پیدا کردن کاربر از دستور زیر استفاده کن:\n/find username");
+});
+bot.hears("👥 دوستان", async (ctx) => {
+  await ctx.reply("برای دیدن دوستان دستور /friends را بزن.");
+});
+bot.hears("📨 درخواست‌ها", async (ctx) => {
+  await ctx.reply("برای دیدن درخواست‌ها دستور /requests را بزن.");
+});
+bot.hears("💬 راهنمای پیام", async (ctx) => {
+  await ctx.reply("برای ارسال پیام خصوصی:\n/message username متن پیام\nبرای دیدن گفت‌وگوها:\n/inbox");
+});
+
+bot.catch((error) => {
+  console.error("Telegram bot update failed:", error.message);
+});
+
+await bootstrap();
+await bot.api.setMyCommands([
+  { command: "start", description: "شروع و ورود" },
+  { command: "username", description: "ثبت نام کاربری" },
+  { command: "me", description: "پروفایل من" },
+  { command: "find", description: "جستجوی کاربر" },
+  { command: "requests", description: "درخواست‌های دوستی" },
+  { command: "friends", description: "فهرست دوستان" },
+  { command: "message", description: "ارسال پیام به دوست" },
+  { command: "inbox", description: "گفت‌وگوها" },
+]);
+
+const shutdown = async () => {
+  bot.stop();
+  await social.close();
+  process.exit(0);
+};
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
+
+await bot.start();
