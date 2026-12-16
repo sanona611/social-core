@@ -283,7 +283,7 @@ bot.command("inbox", async (ctx) => {
   }
 });
 
-bot.callbackQuery(/^conversation:open:(\\d+)$/, async (ctx) => {
+bot.callbackQuery(/^conversation:open:(\d+)$/, async (ctx) => {
   const telegramUserId = ctx.from.id;
   const conversationId = conversationAliases.get(String(telegramUserId) + ":" + ctx.match[1]!);
   if (!conversationId) {
