@@ -377,6 +377,20 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       const carol = `friend-c-${suffix}` as AppUserId;
       const dave = `friend-d-${suffix}` as AppUserId;
       await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($4,$5),($4,$6)",[appA,alice,bob,appB,carol,dave]);
+      const pairA = `message-pair-a-${suffix}` as AppUserId;
+      const pairB = `message-pair-b-${suffix}` as AppUserId;
+      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3)", [appA,pairA,pairB]);
+      const requestRace = await Promise.allSettled([
+        persistence.sendFriendRequest({appId:appA,requesterId:pairA,addresseeId:pairB,now}),
+        persistence.sendFriendRequest({appId:appA,requesterId:pairB,addresseeId:pairA,now}),
+      ]);
+      assert.equal(requestRace.filter(x => x.status === "fulfilled").length, 1);
+      assert.equal(requestRace.filter(x => x.status === "rejected").length, 1);
+      const requestCount = await pool.query(
+        "SELECT count(*)::int AS count FROM social_friendships WHERE app_id=$1 AND ((requester_id=$2 AND addressee_id=$3) OR (requester_id=$3 AND addressee_id=$2)) AND status='pending'",
+        [appA,pairA,pairB],
+      );
+      assert.equal(requestCount.rows[0].count, 1);
       const request = await persistence.sendFriendRequest({appId:appA,requesterId:alice,addresseeId:bob,now});
       assert.equal(request.status,"pending");
       await assert.rejects(persistence.respondToFriendRequest({appId:appA,requestId:request.requestId,actorId:alice,accept:true,now}));
@@ -420,6 +434,17 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         clientMessageId:`client-1-${suffix}`,body:"hello",now,
       });
       assert.equal(replay.messageId,first.messageId);
+      const concurrentKey = `client-concurrent-${suffix}`;
+      const concurrent = await Promise.all([
+        persistence.sendMessage({appId:appA,senderId:alice,recipientId:bob,messageId:`concurrent-a-${suffix}`,clientMessageId:concurrentKey,body:"same body",now}),
+        persistence.sendMessage({appId:appA,senderId:alice,recipientId:bob,messageId:`concurrent-b-${suffix}`,clientMessageId:concurrentKey,body:"same body",now}),
+      ]);
+      assert.equal(concurrent[0].messageId, concurrent[1].messageId);
+      const concurrentCount = await pool.query(
+        "SELECT count(*)::int AS count FROM social_messages WHERE app_id=$1 AND sender_id=$2 AND client_message_id=$3",
+        [appA,alice,concurrentKey],
+      );
+      assert.equal(concurrentCount.rows[0].count, 1);
       await assert.rejects(persistence.sendMessage({
         appId:appA,senderId:alice,recipientId:bob,messageId:`message-conflict-${suffix}`,
         clientMessageId:`client-1-${suffix}`,body:"different body",now,
