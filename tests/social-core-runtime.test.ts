@@ -368,3 +368,18 @@ test("runtime rejects unsafe readiness query timeouts", () => {
     healthCheckTimeoutMs: 50,
   }), /Health check timeout/);
 });
+
+
+test("runtime health reports a timed-out readiness query as database down", async () => {
+  const pool = {
+    ...fakePool(async () => {}),
+    query: async () => { throw new Error("query timeout with sensitive driver details"); },
+  } as unknown as Pool;
+  const runtime = createSocialCore({ pool, healthCheckTimeoutMs: 500 });
+  assert.deepEqual(await runtime.health.check(), {
+    status: "not_ready",
+    database: "down",
+    checkedAt: new Date().toISOString(),
+  });
+  await runtime.close();
+});
