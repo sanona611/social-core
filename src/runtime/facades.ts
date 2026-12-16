@@ -72,6 +72,12 @@ export class SocialCoreClient {
         friendships.acceptRequest({ appId: context.principal.appId, actorId: context.principal.appUserId, requestId: input.requestId })),
       rejectRequest: input => this.execute({ ...input, permission: "friendships.respond" }, context =>
         friendships.rejectRequest({ appId: context.principal.appId, actorId: context.principal.appUserId, requestId: input.requestId })),
+      cancelRequest: input => this.execute({ ...input, permission: "friendships.request" }, context =>
+        friendships.cancelRequest({ appId: context.principal.appId, actorId: context.principal.appUserId, requestId: input.requestId })),
+      removeFriend: input => this.execute({ ...input, permission: "friendships.manage" }, context =>
+        friendships.removeFriend({ appId: context.principal.appId, userId: context.principal.appUserId, friendId: input.friendId })),
+      listRequests: input => this.execute({ ...input, permission: "friendships.read" }, context =>
+        friendships.listRequests({ appId: context.principal.appId, userId: context.principal.appUserId, direction: input.direction, ...(input.limit === undefined ? {} : { limit: input.limit }), ...(input.offset === undefined ? {} : { offset: input.offset }) })),
       block: input => this.execute({ ...input, permission: "friendships.block" }, context =>
         friendships.block({ appId: context.principal.appId, blockerId: context.principal.appUserId, blockedId: input.blockedId })),
       unblock: input => this.execute({ ...input, permission: "friendships.block" }, context =>
