@@ -205,6 +205,14 @@ export class SocialCoreClient {
         notifications.unreadCount({ appId: context.principal.appId, userId: context.principal.appUserId })),
       markRead: input => this.execute({ ...input, permission: "notifications.manage" }, context =>
         notifications.markRead({ appId: context.principal.appId, userId: context.principal.appUserId, notificationId: input.notificationId })),
+      listPreferences: input => this.execute({ ...input, permission: "notifications.preferences.read" }, context =>
+        notifications.listPreferences({ appId: context.principal.appId, userId: context.principal.appUserId })),
+      setPreference: input => this.execute({ ...input, permission: "notifications.preferences.manage" }, context =>
+        notifications.setPreference({ appId: context.principal.appId, userId: context.principal.appUserId, notificationType: input.notificationType, enabled: input.enabled })),
+      markConversationRead: input => this.execute({ ...input, permission: "notifications.readReceipts.update" }, context =>
+        notifications.markConversationRead({ appId: context.principal.appId, userId: context.principal.appUserId, conversationId: input.conversationId })),
+      conversationReadState: input => this.execute({ ...input, permission: "notifications.readReceipts.read" }, context =>
+        notifications.conversationReadState({ appId: context.principal.appId, userId: context.principal.appUserId, conversationId: input.conversationId })),
     };
   }
 }
