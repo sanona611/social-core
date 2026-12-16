@@ -21,6 +21,18 @@ Game-agnostic, multi-application social platform core.
 - App-scoped presence leases with multi-session online state, friend-aware visibility, and configurable last-seen privacy.
 - Per-app capability registry with dependency validation and runtime enforcement for presence and last-seen.
 
+## Migration runner
+
+Use `npm run db:migrate` to apply numbered SQL migrations in order. The runner records each applied version, filename, SHA-256 checksum, and timestamp in `social_schema_migrations`, serializes concurrent runners with a PostgreSQL advisory lock, and applies each migration plus its history row in one transaction. `npm run db:migrate:status` reports pending migrations and fails on checksum drift or unknown database versions.
+
+For a new empty database, run the migration command directly. Existing installations whose migrations were applied manually must be inspected and then explicitly baselined once, for example:
+
+```bash
+npm run db:migrate:baseline -- --baseline=20
+```
+
+Baseline mode only records the historical migration checksums; it does not execute or prove that every migration was applied. It checks a small set of required schema marker tables, so an operator must independently verify the full schema and choose the correct version before using it. Never baseline an incomplete database. After baselining, run `npm run db:migrate:status` and keep applied migration files immutable; make schema changes in new numbered files.
+
 ## PostgreSQL setup
 
 Requires PostgreSQL 14+ and Node.js 20+.
