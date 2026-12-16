@@ -67,7 +67,12 @@ async function readApplied(client) {
 
 async function verifyApplied(migrations, applied) {
   const byVersion = new Map(migrations.map((item) => [item.version, item]));
+  let expectedVersion = 1;
   for (const row of applied) {
+    if (row.version !== expectedVersion) {
+      throw new Error(`Migration history gap: expected version ${expectedVersion}, found ${row.version}.`);
+    }
+    expectedVersion += 1;
     const migration = byVersion.get(row.version);
     if (!migration) throw new Error(`Database contains unknown migration version ${row.version} (${row.filename}).`);
     if (migration.filename !== row.filename || migration.checksum !== row.checksum.trim()) {
