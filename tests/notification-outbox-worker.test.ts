@@ -110,3 +110,49 @@ test("outbox worker rejects unsafe configuration", () => {
     handler: async () => {}, maxAttempts: 0,
   }), /configuration/);
 });
+
+test("concurrent runOnce calls share one claimed batch", async () => {
+  let release!: () => void;
+  let started!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const began = new Promise<void>(resolve => { started = resolve; });
+  let claims = 0;
+  const port = {
+    async claimNotificationOutbox() { claims += 1; return [event()]; },
+    async completeNotificationOutbox() { return true; },
+    async failNotificationOutbox() { return true; },
+  } as unknown as NotificationPort;
+  const worker = new NotificationOutboxWorker(port, {
+    handler: async () => { started(); await gate; },
+  });
+  const first = worker.runOnce();
+  await began;
+  const second = worker.runOnce();
+  assert.equal(first, second);
+  release();
+  assert.deepEqual(await Promise.all([first, second]), [
+    { claimed: 1, delivered: 1, retried: 0, deadLettered: 0, leaseLost: 0 },
+    { claimed: 1, delivered: 1, retried: 0, deadLettered: 0, leaseLost: 0 },
+  ]);
+  assert.equal(claims, 1);
+});
+
+test("stop waits for a directly invoked runOnce batch", async () => {
+  let release!: () => void;
+  let started!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const began = new Promise<void>(resolve => { started = resolve; });
+  const { port } = portFor([event()]);
+  const worker = new NotificationOutboxWorker(port, {
+    handler: async () => { started(); await gate; },
+  });
+  const batch = worker.runOnce();
+  await began;
+  let stopped = false;
+  const stopping = worker.stop().then(() => { stopped = true; });
+  await Promise.resolve();
+  assert.equal(stopped, false);
+  release();
+  await Promise.all([batch, stopping]);
+  assert.equal(stopped, true);
+});

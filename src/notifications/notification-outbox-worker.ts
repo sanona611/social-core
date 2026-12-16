@@ -39,6 +39,7 @@ export class NotificationOutboxWorker {
   private readonly retryMaxMs: number;
   private readonly maxAttempts: number;
   private running: Promise<void> | null = null;
+  private activeBatch: Promise<NotificationOutboxBatchResult> | null = null;
   private stopRequested = false;
   private sleepController: AbortController | null = null;
 
@@ -64,8 +65,23 @@ export class NotificationOutboxWorker {
     }
   }
 
-  async runOnce(): Promise<NotificationOutboxBatchResult> {
-    if (this.stopRequested) return { claimed: 0, delivered: 0, retried: 0, deadLettered: 0, leaseLost: 0 };
+  /** Concurrent callers share one batch; no event can be processed twice by this instance concurrently. */
+  runOnce(): Promise<NotificationOutboxBatchResult> {
+    if (this.stopRequested) return Promise.resolve(this.emptyResult());
+    if (this.activeBatch) return this.activeBatch;
+    const batch = this.processBatch();
+    this.activeBatch = batch;
+    void batch.finally(() => {
+      if (this.activeBatch === batch) this.activeBatch = null;
+    }).catch(() => { /* preserve the original rejection for callers */ });
+    return batch;
+  }
+
+  private emptyResult(): NotificationOutboxBatchResult {
+    return { claimed: 0, delivered: 0, retried: 0, deadLettered: 0, leaseLost: 0 };
+  }
+
+  private async processBatch(): Promise<NotificationOutboxBatchResult> {
     const claimedAt = this.now();
     const events = await this.port.claimNotificationOutbox({
       now: claimedAt,
@@ -113,11 +129,11 @@ export class NotificationOutboxWorker {
     return this.running;
   }
 
-  /** Stop after the active batch finishes; aborts only the idle polling delay. */
+  /** Stop polling and wait for both the loop and any directly-invoked batch to finish. */
   async stop(): Promise<void> {
     this.stopRequested = true;
     this.sleepController?.abort();
-    await this.running;
+    await Promise.all([this.running, this.activeBatch]);
   }
 
   private async loop(): Promise<void> {
