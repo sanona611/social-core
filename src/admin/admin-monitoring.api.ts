@@ -31,7 +31,7 @@ export class AdminMonitoringApi {
       await this.audit.record({appId,actor:{type:"admin",id:p.id},action:"admin.monitoring.read",resourceType:userId?"user-details":ep,...(userId?{resourceId:userId}:{}),outcome:"success",correlationId:r.correlationId,metadata:{endpoint:ep,limit,offset,searched:Boolean(q.search),filteredByUser:Boolean(q.userId)}});
       return{status:200,body:{data}};
     }catch{
-      try{await this.audit.record({appId,actor:{type:"admin",id:p.id},action:"admin.monitoring.read",resourceType:userId?"user-details":ep,resourceId:userId,outcome:"failure",reasonCode:"MONITORING_READ_FAILED",correlationId:r.correlationId,metadata:{endpoint:ep}})}catch{}
+      try{await this.audit.record({appId,actor:{type:"admin",id:p.id},action:"admin.monitoring.read",resourceType:userId?"user-details":ep,...(userId?{resourceId:userId}:{}),outcome:"failure",reasonCode:"MONITORING_READ_FAILED",correlationId:r.correlationId,metadata:{endpoint:ep}})}catch{}
       return{status:500,body:{error:"ADMIN_MONITORING_FAILED"}};
     }
   }
