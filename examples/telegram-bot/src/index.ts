@@ -54,6 +54,7 @@ const bot = new Bot(botToken, {
   },
 });
 const sessions = new Map<number, { accessToken: string; expiresAt: number }>();
+const conversationAliases = new Map<string, string>();
 
 async function bootstrap(): Promise<void> {
   const existing = await social.persistence.findById(appId);
@@ -258,24 +259,38 @@ bot.command("inbox", async (ctx) => {
     return;
   }
 
-  for (const conversation of result.value) {
+  const telegramUserId = ctx.from?.id;
+  if (!telegramUserId) return;
+  const aliasPrefix = String(telegramUserId) + ":";
+  for (const key of conversationAliases.keys()) {
+    if (key.startsWith(aliasPrefix)) conversationAliases.delete(key);
+  }
+
+  for (const [index, conversation] of result.value.entries()) {
     const profile = await social.client.profiles.getById({ ...auth, appUserId: conversation.otherUserId });
     const otherUser = profile.status === "success" && profile.value
       ? profile.value.displayName + (profile.value.username ? " (@" + profile.value.username + ")" : "")
       : "کاربر Social Core";
     const lastMessage = conversation.lastMessage
       ? "\nآخرین پیام: " + conversation.lastMessage.body.slice(0, 180)
-      : "\nهنوز پیامی ثبت نشده است."; 
+      : "\nهنوز پیامی ثبت نشده است.";
+    const alias = String(index + 1);
+    conversationAliases.set(aliasPrefix + alias, conversation.conversationId);
     await ctx.reply(
       "گفت‌وگو با " + otherUser + lastMessage,
-      { reply_markup: { inline_keyboard: [[{ text: "نمایش پیام‌ها", callback_data: "conversation:open:" + conversation.conversationId }]] } },
+      { reply_markup: { inline_keyboard: [[{ text: "نمایش پیام‌ها", callback_data: "conversation:open:" + alias }]] } },
     );
   }
 });
 
-bot.callbackQuery(/^conversation:open:(.+)$/, async (ctx) => {
+bot.callbackQuery(/^conversation:open:(\\d+)$/, async (ctx) => {
+  const telegramUserId = ctx.from.id;
+  const conversationId = conversationAliases.get(String(telegramUserId) + ":" + ctx.match[1]!);
+  if (!conversationId) {
+    await ctx.answerCallbackQuery({ text: "این دکمه منقضی شده است؛ دوباره /inbox را بزن." });
+    return;
+  }
   const auth = await requestContext(ctx);
-  const conversationId = ctx.match[1]!;
   const [profile, page] = await Promise.all([
     social.client.profiles.get(auth),
     social.client.messaging.listMessages({ ...auth, conversationId, limit: 30 }),
