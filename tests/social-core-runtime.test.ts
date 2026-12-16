@@ -186,6 +186,44 @@ test("runtime shutdown drains in-flight API requests and rejects new ones", asyn
 });
 
 
+test("runtime shutdown drains in-flight public authentication helpers", async () => {
+  const appId = "auth-drain-app" as import("../src/identity/identity.types.js").AppId;
+  let releaseAuthentication!: () => void;
+  const authenticationGate = new Promise<void>(resolve => { releaseAuthentication = resolve; });
+  let endCalls = 0;
+  const runtime = createSocialCore({
+    pool: fakePool(async () => { endCalls += 1; }),
+    ownsPool: true,
+  });
+  runtime.accessTokens.authenticate = async () => {
+    await authenticationGate;
+    return null;
+  };
+
+  const authentication = runtime.authenticateRequest({ appId, accessToken: "x".repeat(43) });
+  await Promise.resolve();
+  const closing = runtime.close();
+  await assert.rejects(
+    () => runtime.authenticateRequest({ appId, accessToken: "x".repeat(43) }),
+    /shutting down/,
+  );
+  assert.equal(endCalls, 0, "pool must remain open while authentication is active");
+
+  releaseAuthentication();
+  assert.equal(await authentication, null);
+  await closing;
+  assert.equal(endCalls, 1);
+});
+
+test("runtime shutdown rejects credential nonce issuance before touching persistence", async () => {
+  const runtime = createSocialCore({ pool: fakePool(async () => {}), ownsPool: true });
+  await runtime.close();
+  await assert.rejects(
+    () => runtime.createCredentialNonce("closed-app" as import("../src/identity/identity.types.js").AppId),
+    /shutting down/,
+  );
+});
+
 test("runtime shutdown also drains active health checks", async () => {
   let releaseQuery!: () => void;
   const queryGate = new Promise<void>((resolve) => { releaseQuery = resolve; });

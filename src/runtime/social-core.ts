@@ -132,6 +132,13 @@ export class SocialCoreRuntime {
     return new Promise((resolve) => this.drainWaiters.push(resolve));
   }
 
+  private runTrackedOperation<T>(operation: () => Promise<T>): Promise<T> {
+    if (!this.enterOperation()) {
+      return Promise.reject(new Error("SocialCore runtime is shutting down."));
+    }
+    return operation().finally(() => this.leaveOperation());
+  }
+
   constructor(private readonly options: SocialCoreOptions) {
     if (!options?.pool || typeof options.pool.query !== "function" || typeof options.pool.end !== "function") {
       throw new TypeError("SocialCore requires a valid pg Pool.");
@@ -242,19 +249,21 @@ export class SocialCoreRuntime {
   }
 
   /** Issue a one-time OIDC nonce. Persist it before redirecting the user to the identity provider. */
-  async createCredentialNonce(appId: AppId, ttlSeconds = 300): Promise<{ nonce: string; expiresAt: Date }> {
-    if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 60 || ttlSeconds > 900) {
-      throw new TypeError("Credential nonce TTL must be between 60 and 900 seconds.");
-    }
-    await this.appRegistry.assertActive(appId);
-    await this.capabilities.assertEnabled(appId, "identity");
-    const store = this.options.credentialNonceStore ?? this.persistence;
-    if (!store.issue) throw new Error("The configured credential nonce store does not support issuance.");
-    const now = this.options.now?.() ?? new Date();
-    const nonce = randomBytes(32).toString("base64url");
-    const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
-    await store.issue(appId, nonce, expiresAt, now);
-    return { nonce, expiresAt };
+  createCredentialNonce(appId: AppId, ttlSeconds = 300): Promise<{ nonce: string; expiresAt: Date }> {
+    return this.runTrackedOperation(async () => {
+      if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 60 || ttlSeconds > 900) {
+        throw new TypeError("Credential nonce TTL must be between 60 and 900 seconds.");
+      }
+      await this.appRegistry.assertActive(appId);
+      await this.capabilities.assertEnabled(appId, "identity");
+      const store = this.options.credentialNonceStore ?? this.persistence;
+      if (!store.issue) throw new Error("The configured credential nonce store does not support issuance.");
+      const now = this.options.now?.() ?? new Date();
+      const nonce = randomBytes(32).toString("base64url");
+      const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
+      await store.issue(appId, nonce, expiresAt, now);
+      return { nonce, expiresAt };
+    });
   }
 
   /**
@@ -262,7 +271,7 @@ export class SocialCoreRuntime {
    * appId must be selected by trusted host routing, not copied from client-controlled input.
    */
   authenticateRequest(input: { readonly appId: AppId; readonly accessToken: string }): Promise<SocialCoreRequestContext | null> {
-    return this.requestContexts.create(input);
+    return this.runTrackedOperation(() => this.requestContexts.create(input));
   }
 
   /** Authenticate credentials using the configured app/provider verifier registry. */
@@ -272,7 +281,7 @@ export class SocialCoreRuntime {
     readonly token: string;
     readonly expectedNonce: string;
   }) {
-    return this.authentication.authenticate(input);
+    return this.runTrackedOperation(() => this.authentication.authenticate(input));
   }
 
   /** Authenticate Telegram initData and atomically reject replay using this runtime's PostgreSQL store. */
@@ -281,7 +290,7 @@ export class SocialCoreRuntime {
     readonly initData: string;
     readonly verifier: TelegramMiniAppVerifier;
   }) {
-    return this.authentication.authenticateTelegram({ ...input, replayStore: this.persistence });
+    return this.runTrackedOperation(() => this.authentication.authenticateTelegram({ ...input, replayStore: this.persistence }));
   }
 
   /** Closes only an owned pool; concurrent callers await the same shutdown operation. */
