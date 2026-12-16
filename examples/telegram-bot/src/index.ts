@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { createSocialCoreFromConnectionString } from "@social-core/core";
+import { Pool } from "pg";
 import { startAdminConsole } from "./admin-server.js";
 import type { AppId, AppUserId } from "@social-core/core";
 import { Bot, type Context } from "grammy";
@@ -14,6 +15,7 @@ const required = (name: string): string => {
 
 const botToken = required("TELEGRAM_BOT_TOKEN");
 const connectionString = required("SOCIAL_CORE_DATABASE_URL");
+const telegramProfilePool = new Pool({ connectionString, max: 3 });
 const assertionSecret = required("BOT_ASSERTION_SECRET");
 const telegramProxyUrl = process.env.TELEGRAM_PROXY_URL?.trim() || "socks5h://127.0.0.1:1821";
 const proxyUrl = new URL(telegramProxyUrl);
@@ -129,6 +131,11 @@ async function authFor(telegramUserId: number): Promise<string> {
   return result.session.accessToken;
 }
 
+async function saveTelegramProfile(ctx: Context): Promise<void> {
+ if(!ctx.from)return;const auth=await requestContext(ctx),profile=await social.client.profiles.get(auth);
+ if(profile.status!=="success"||!profile.value)return;
+ await telegramProfilePool.query(`INSERT INTO social_telegram_user_profiles(app_id,app_user_id,telegram_username,first_name,last_name,updated_at) VALUES($1,$2,$3,$4,$5,now()) ON CONFLICT(app_id,app_user_id) DO UPDATE SET telegram_username=EXCLUDED.telegram_username,first_name=EXCLUDED.first_name,last_name=EXCLUDED.last_name,updated_at=now()`,[appId,profile.value.appUserId,ctx.from.username??null,ctx.from.first_name??null,ctx.from.last_name??null]);
+}
 async function requestContext(ctx: Context) {
   if (!ctx.from) throw new Error("Telegram user is required.");
   const accessToken = await authFor(ctx.from.id);

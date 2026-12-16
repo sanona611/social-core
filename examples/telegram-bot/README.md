@@ -22,7 +22,7 @@ The assertion secret, bot token, database credentials, and access tokens must re
 
 - Node.js 20+
 - PostgreSQL 14+
-- Social Core migrations 001–020 applied to the target database.
+- Social Core migrations 001–021 applied to the target database.
 - A bot token created with Telegram's official @BotFather.
 - A working local SOCKS5 proxy if Telegram is not directly reachable.
 
@@ -83,7 +83,7 @@ Start the bot normally, then expose `http://127.0.0.1:8787` only through a TLS r
 proxy or an SSH tunnel. The browser uses HTTP Basic authentication; do not expose this
 port directly to the public internet or use it without HTTPS. The server authenticates
 every request, grants access only to this sample's app ID, and writes monitoring reads
-to the audit log. The console is read-only and has no PostgreSQL connection.
+to the audit log. The console is read-only and has no PostgreSQL connection. Apply migration 021 before starting this version. Telegram usernames are synchronized when users next use /start.
 
 For an SSH tunnel from your workstation:
 
