@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { createSocialCore } from "../src/runtime/index.js";
 
 function fakePool(end: () => Promise<void>): Pool {
