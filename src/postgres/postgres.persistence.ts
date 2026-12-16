@@ -887,6 +887,14 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
 
   async respondToFriendRequest(input: { appId: AppId; requestId: string; actorId: AppUserId; accept: boolean; now: Date }): Promise<FriendshipRecord> {
     return inTransaction(this.pool, async (client) => {
+      // Read the pair first, then acquire the same advisory lock used by block/send/message.
+      // This preserves a single lock order and prevents accepting a request concurrently with a block.
+      const candidate = await client.query<FriendshipRow>(
+        "SELECT * FROM social_friendships WHERE request_id=$1 AND app_id=$2",
+        [input.requestId,input.appId],
+      );
+      if (!candidate.rows[0]) throw new FriendshipNotFoundError("Friend request was not found.");
+      await this.lockFriendshipPair(client,input.appId,candidate.rows[0].requester_id as AppUserId,candidate.rows[0].addressee_id as AppUserId);
       const row = await client.query<FriendshipRow>(
         "SELECT * FROM social_friendships WHERE request_id=$1 AND app_id=$2 FOR UPDATE",
         [input.requestId,input.appId],
@@ -894,6 +902,13 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       if (!row.rows[0]) throw new FriendshipNotFoundError("Friend request was not found.");
       if (row.rows[0].addressee_id !== input.actorId) throw new FriendshipPermissionError("Only the recipient can respond to this request.");
       if (row.rows[0].status !== "pending") throw new FriendshipConflictError("This request is no longer pending.");
+      if (input.accept) {
+        const blocked = await client.query(
+          "SELECT 1 FROM social_user_blocks WHERE app_id=$1 AND ((blocker_id=$2 AND blocked_id=$3) OR (blocker_id=$3 AND blocked_id=$2))",
+          [input.appId,row.rows[0].requester_id,row.rows[0].addressee_id],
+        );
+        if (blocked.rowCount) throw new FriendshipPermissionError("A blocked account pair cannot become friends.");
+      }
       const result = await client.query<FriendshipRow>(
         "UPDATE social_friendships SET status=$3,updated_at=$4 WHERE request_id=$1 AND app_id=$2 RETURNING *",
         [input.requestId,input.appId,input.accept ? "accepted" : "rejected",input.now],
