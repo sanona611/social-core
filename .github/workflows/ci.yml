@@ -42,12 +42,11 @@ jobs:
       - name: Apply database migrations
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/social_core_test
-        shell: bash
-        run: |
-          set -euo pipefail
-          for migration in migrations/*.sql; do
-            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
-          done
+        run: npm run db:migrate
+      - name: Verify migration history and checksums
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/social_core_test
+        run: npm run db:migrate:status
       - name: Typecheck
         run: npm run typecheck
       - name: Unit and runtime tests
