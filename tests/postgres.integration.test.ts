@@ -744,6 +744,11 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
     });
 
     await t.test("notification outbox operational stats are app-scoped and classify lifecycle states", async () => {
+      const statsRecipient = `stats-user-${suffix}` as AppUserId;
+      await pool.query(
+        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)",
+        [appA, statsRecipient],
+      );
       const states = ["ready","scheduled","leased","dispatched","dead"] as const;
       for (const state of states) {
         const availableAt = state === "scheduled" ? new Date(now.getTime()+60_000) : new Date(now.getTime()-1_000);
@@ -753,7 +758,7 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         await pool.query(`INSERT INTO social_notification_outbox
           (event_id,app_id,event_key,recipient_id,event_type,payload,created_at,available_at,locked_until,dispatched_at,dead_lettered_at)
           VALUES($1,$2,$3,$4,'stats.test','{}'::jsonb,$5,$6,$7,$8,$9)`,
-          [`stats-${state}-${suffix}`,appA,`stats-${state}-${suffix}`,`stats-user-${suffix}`,now,availableAt,lockedUntil,dispatchedAt,deadLetteredAt]);
+          [`stats-${state}-${suffix}`,appA,`stats-${state}-${suffix}`,statsRecipient,now,availableAt,lockedUntil,dispatchedAt,deadLetteredAt]);
       }
       assert.deepEqual(await persistence.getNotificationOutboxStats({appId:appA,now}),
         {pending:3,ready:1,scheduled:1,leased:1,dispatched:1,deadLettered:1,oldestPendingAt:now});
