@@ -5,6 +5,8 @@ import type { NotificationsService } from "../notifications/notifications.servic
 import type { SessionManagerService } from "../authentication/session-manager.service.js";
 import type { ProfileService } from "../profile/profile.service.js";
 import type { PresenceService } from "../presence/presence.service.js";
+import type { ModerationService } from "../moderation/moderation.service.js";
+import type { ModerationReportReason, ModerationActionType } from "../moderation/moderation.types.js";
 import type { NotificationDeadLetterPage, NotificationOutboxStats } from "../notifications/notifications.types.js";
 import type { RequestAuthenticationInput } from "./request-guard.js";
 import type { SocialCoreRequestContext } from "./request-context.js";
@@ -56,6 +58,21 @@ export class SocialCoreClient {
     get(input: ProtectedRequest & { targetId: AppUserId }): Promise<SocialCoreApiExecution<Awaited<ReturnType<PresenceService["get"]>>>>;
     friends(input: ProtectedRequest & { limit?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<PresenceService["friends"]>>>>;
   };
+  readonly moderation: {
+    report(input: ProtectedRequest & { targetUserId?: AppUserId | null; messageId?: string | null; reason: ModerationReportReason; description?: string }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ModerationService["report"]>>>>;
+    myReports(input: ProtectedRequest & { limit?: number; offset?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ModerationService["myReports"]>>>>;
+    appeal(input: ProtectedRequest & { actionId: string; statement: string }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ModerationService["appeal"]>>>>;
+    myAppeals(input: ProtectedRequest & { limit?: number; offset?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ModerationService["myAppeals"]>>>>;
+    withdrawAppeal(input: ProtectedRequest & { appealId: string }): Promise<SocialCoreApiExecution<boolean>>;
+    queue(input: ProtectedRequest & { status?: "open" | "reviewing"; limit?: number; offset?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ModerationService["queue"]>>>>;
+    evidence(input: ProtectedRequest & { reportId: string }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ModerationService["evidence"]>>>>;
+    review(input: ProtectedRequest & { reportId: string; status: "reviewing" | "resolved" | "dismissed"; resolutionCode?: string | null; resolutionNote?: string | null }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ModerationService["review"]>>>>;
+    act(input: ProtectedRequest & { targetUserId?: AppUserId | null; messageId?: string | null; type: ModerationActionType; reasonCode: string; note?: string; expiresAt?: Date | null }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ModerationService["act"]>>>>;
+    revokeAction(input: ProtectedRequest & { actionId: string; reasonCode: string }): Promise<SocialCoreApiExecution<boolean>>;
+    actions(input: ProtectedRequest & { targetUserId: AppUserId; limit?: number; offset?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ModerationService["actions"]>>>>;
+    appealQueue(input: ProtectedRequest & { limit?: number; offset?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ModerationService["appealQueue"]>>>>;
+    decideAppeal(input: ProtectedRequest & { appealId: string; decision: "upheld" | "overturned"; decisionNote?: string }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ModerationService["decideAppeal"]>>>>;
+  };
   readonly notifications: {
     list(input: ProtectedRequest & { before?: string | null; limit?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<NotificationsService["list"]>>>>;
     unreadCount(input: ProtectedRequest): Promise<SocialCoreApiExecution<number>>;
@@ -70,6 +87,7 @@ export class SocialCoreClient {
     sessions: SessionManagerService,
     profiles: ProfileService,
     presence: PresenceService,
+    moderation: ModerationService,
   ) {
     this.messaging = {
       sendMessage: input => this.execute({ ...input, permission: "messaging.send" }, context =>
@@ -131,6 +149,50 @@ export class SocialCoreClient {
         presence.get({ appId: context.principal.appId, viewerId: context.principal.appUserId, targetId: input.targetId })),
       friends: input => this.execute({ ...input, permission: "presence.read" }, context =>
         presence.friends({ appId: context.principal.appId, viewerId: context.principal.appUserId, ...(input.limit === undefined ? {} : { limit: input.limit }) })),
+    };
+    this.moderation = {
+      report: input => this.execute({ ...input, permission: "reports.create" }, context =>
+        moderation.report({ appId: context.principal.appId, reporterId: context.principal.appUserId,
+          ...(input.targetUserId === undefined ? {} : { targetUserId: input.targetUserId }),
+          ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
+          reason: input.reason, ...(input.description === undefined ? {} : { description: input.description }) })),
+      myReports: input => this.execute({ ...input, permission: "reports.read.own" }, context =>
+        moderation.myReports({ appId: context.principal.appId, reporterId: context.principal.appUserId,
+          ...(input.limit === undefined ? {} : { limit: input.limit }), ...(input.offset === undefined ? {} : { offset: input.offset }) })),
+      appeal: input => this.execute({ ...input, permission: "moderation.appeals.create" }, context =>
+        moderation.appeal({ appId: context.principal.appId, appellantId: context.principal.appUserId, actionId: input.actionId, statement: input.statement })),
+      myAppeals: input => this.execute({ ...input, permission: "moderation.appeals.read.own" }, context =>
+        moderation.myAppeals({ appId: context.principal.appId, appellantId: context.principal.appUserId,
+          ...(input.limit === undefined ? {} : { limit: input.limit }), ...(input.offset === undefined ? {} : { offset: input.offset }) })),
+      withdrawAppeal: input => this.execute({ ...input, permission: "moderation.appeals.withdraw" }, context =>
+        moderation.withdrawAppeal({ appId: context.principal.appId, appellantId: context.principal.appUserId, appealId: input.appealId })),
+      queue: input => this.execute({ ...input, permission: "reports.review" }, context =>
+        moderation.queue({ appId: context.principal.appId, reviewerId: context.principal.appUserId,
+          ...(input.status === undefined ? {} : { status: input.status }),
+          ...(input.limit === undefined ? {} : { limit: input.limit }), ...(input.offset === undefined ? {} : { offset: input.offset }) })),
+      evidence: input => this.execute({ ...input, permission: "reports.review" }, context =>
+        moderation.evidence({ appId: context.principal.appId, reviewerId: context.principal.appUserId, reportId: input.reportId })),
+      review: input => this.execute({ ...input, permission: "reports.review" }, context =>
+        moderation.review({ appId: context.principal.appId, reviewerId: context.principal.appUserId, reportId: input.reportId, status: input.status,
+          ...(input.resolutionCode === undefined ? {} : { resolutionCode: input.resolutionCode }),
+          ...(input.resolutionNote === undefined ? {} : { resolutionNote: input.resolutionNote }) })),
+      act: input => this.execute({ ...input, permission: "moderation.actions.execute" }, context =>
+        moderation.act({ appId: context.principal.appId, actorId: context.principal.appUserId,
+          ...(input.targetUserId === undefined ? {} : { targetUserId: input.targetUserId }),
+          ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
+          type: input.type, reasonCode: input.reasonCode,
+          ...(input.note === undefined ? {} : { note: input.note }), ...(input.expiresAt === undefined ? {} : { expiresAt: input.expiresAt }) })),
+      revokeAction: input => this.execute({ ...input, permission: "moderation.actions.execute" }, context =>
+        moderation.revokeAction({ appId: context.principal.appId, actorId: context.principal.appUserId, actionId: input.actionId, reasonCode: input.reasonCode })),
+      actions: input => this.execute({ ...input, permission: "moderation.actions.execute" }, context =>
+        moderation.actions({ appId: context.principal.appId, actorId: context.principal.appUserId, targetUserId: input.targetUserId,
+          ...(input.limit === undefined ? {} : { limit: input.limit }), ...(input.offset === undefined ? {} : { offset: input.offset }) })),
+      appealQueue: input => this.execute({ ...input, permission: "moderation.appeals.review" }, context =>
+        moderation.appealQueue({ appId: context.principal.appId, reviewerId: context.principal.appUserId,
+          ...(input.limit === undefined ? {} : { limit: input.limit }), ...(input.offset === undefined ? {} : { offset: input.offset }) })),
+      decideAppeal: input => this.execute({ ...input, permission: "moderation.appeals.review" }, context =>
+        moderation.decideAppeal({ appId: context.principal.appId, reviewerId: context.principal.appUserId, appealId: input.appealId, decision: input.decision,
+          ...(input.decisionNote === undefined ? {} : { decisionNote: input.decisionNote }) })),
     };
     this.notifications = {
       list: input => this.execute({ ...input, permission: "notifications.read" }, context =>

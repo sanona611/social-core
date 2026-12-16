@@ -8,6 +8,7 @@ import type { NotificationsService } from "../src/notifications/notifications.se
 import type { SessionManagerService } from "../src/authentication/session-manager.service.js";
 import type { ProfileService } from "../src/profile/profile.service.js";
 import type { PresenceService } from "../src/presence/presence.service.js";
+import type { ModerationService } from "../src/moderation/moderation.service.js";
 import type { AppId, AppUserId } from "../src/identity/identity.types.js";
 
 const trustedContext: SocialCoreRequestContext = Object.freeze({
@@ -33,7 +34,7 @@ test("tenant facade derives tenant and actor IDs only from verified principal", 
   } as unknown as MessagingService;
   const friendships = {} as FriendshipService;
   const notifications = {} as NotificationsService;
-  const client = new SocialCoreClient(execute, messaging, friendships, notifications, {} as SessionManagerService, {} as ProfileService, {} as PresenceService);
+  const client = new SocialCoreClient(execute, messaging, friendships, notifications, {} as SessionManagerService, {} as ProfileService, {} as PresenceService, {} as ModerationService);
 
   await client.messaging.sendMessage({
     appId: "route-app" as AppId,
@@ -73,6 +74,7 @@ test("tenant facade does not pass caller-supplied actor fields to domain service
     {} as SessionManagerService,
     {} as ProfileService,
     {} as PresenceService,
+    {} as ModerationService,
   );
 
   await client.friendships.sendRequest({
@@ -105,7 +107,7 @@ test("session facade derives account and current session from verified principal
     revokeSession: async (input: unknown) => { revoked = input; },
     revokeOtherSessions: async (input: unknown) => { revokedOthers = input; return 2; },
   } as unknown as SessionManagerService;
-  const client = new SocialCoreClient(execute, {} as MessagingService, {} as FriendshipService, {} as NotificationsService, sessions, {} as ProfileService, {} as PresenceService);
+  const client = new SocialCoreClient(execute, {} as MessagingService, {} as FriendshipService, {} as NotificationsService, sessions, {} as ProfileService, {} as PresenceService, {} as ModerationService);
 
   await client.sessions.list({ appId: "route-app" as AppId, authorizationHeader: "Bearer token" });
   const listed = calls.find(call => call.permission === "domain.list")?.args as Record<string, unknown>;
@@ -133,7 +135,7 @@ test("friendship facade derives actor for cancel, removal, and request listing",
     removeFriend: async (input: unknown) => { received.push(input); return true; },
     listRequests: async (input: unknown) => { received.push(input); return []; },
   } as unknown as FriendshipService;
-  const client = new SocialCoreClient(execute, {} as MessagingService, friendships, {} as NotificationsService, {} as SessionManagerService, {} as ProfileService, {} as PresenceService);
+  const client = new SocialCoreClient(execute, {} as MessagingService, friendships, {} as NotificationsService, {} as SessionManagerService, {} as ProfileService, {} as PresenceService, {} as ModerationService);
 
   await client.friendships.cancelRequest({ appId: "untrusted" as AppId, authorizationHeader: "Bearer token", requestId: "request-1" } as never);
   await client.friendships.removeFriend({ appId: "untrusted" as AppId, authorizationHeader: "Bearer token", friendId: "friend-1" } as never);
@@ -186,4 +188,43 @@ test("profile and presence facade derive account and session identity from the v
     { service: "presence.friends", input: { appId: trustedContext.principal.appId, viewerId: trustedContext.principal.appUserId } },
   ]);
   assert.deepEqual(calls.map(call => call.permission), ["profiles.read", "profiles.manage", "presence.update", "presence.update", "presence.manage", "presence.read", "presence.read"]);
+});
+
+
+test("moderation client derives reporter, appellant, reviewer and actor from verified principal", async () => {
+  const calls: Array<{ permission: string; args: unknown }> = [];
+  const execute: ProtectedExecutor = async (input, operation) => {
+    const value = await operation(trustedContext);
+    calls.push({ permission: input.permission, args: value });
+    return { status: "success", context: trustedContext, value };
+  };
+  const received: Array<{ method: string; input: unknown }> = [];
+  const moderation = Object.fromEntries([
+    "report","myReports","appeal","myAppeals","withdrawAppeal","queue","evidence","review","act","revokeAction","actions","appealQueue","decideAppeal",
+  ].map(method => [method, async (input: unknown) => { received.push({ method, input }); return method === "myReports" || method === "myAppeals" || method === "queue" || method === "actions" || method === "appealQueue" ? [] : method === "withdrawAppeal" || method === "revokeAction" ? true : {}; }])) as unknown as ModerationService;
+  const client = new SocialCoreClient(execute, {} as MessagingService, {} as FriendshipService, {} as NotificationsService, {} as SessionManagerService, {} as ProfileService, {} as PresenceService, moderation);
+  const auth = { appId: "forged-app" as AppId, appUserId: "forged-user" as AppUserId, authorizationHeader: "Bearer token" };
+  await client.moderation.report({ ...auth, targetUserId: "target" as AppUserId, reason: "spam" });
+  await client.moderation.myReports(auth);
+  await client.moderation.appeal({ ...auth, actionId: "action-1", statement: "Please review this action." });
+  await client.moderation.myAppeals(auth);
+  await client.moderation.withdrawAppeal({ ...auth, appealId: "appeal-1" });
+  await client.moderation.queue(auth);
+  await client.moderation.evidence({ ...auth, reportId: "report-1" });
+  await client.moderation.review({ ...auth, reportId: "report-1", status: "reviewing" });
+  await client.moderation.act({ ...auth, targetUserId: "target" as AppUserId, type: "warn", reasonCode: "policy.violation" });
+  await client.moderation.revokeAction({ ...auth, actionId: "action-1", reasonCode: "review.reversed" });
+  await client.moderation.actions({ ...auth, targetUserId: "target" as AppUserId });
+  await client.moderation.appealQueue(auth);
+  await client.moderation.decideAppeal({ ...auth, appealId: "appeal-1", decision: "upheld" });
+  assert.equal(received.length, 13);
+  assert.deepEqual(received[0]?.input, { appId: trustedContext.principal.appId, reporterId: trustedContext.principal.appUserId, targetUserId: "target", reason: "spam" });
+  assert.deepEqual(received[2]?.input, { appId: trustedContext.principal.appId, appellantId: trustedContext.principal.appUserId, actionId: "action-1", statement: "Please review this action." });
+  assert.deepEqual(received[7]?.input, { appId: trustedContext.principal.appId, reviewerId: trustedContext.principal.appUserId, reportId: "report-1", status: "reviewing" });
+  assert.deepEqual(received[8]?.input, { appId: trustedContext.principal.appId, actorId: trustedContext.principal.appUserId, targetUserId: "target", type: "warn", reasonCode: "policy.violation" });
+  assert.deepEqual(calls.map(call => call.permission), [
+    "reports.create","reports.read.own","moderation.appeals.create","moderation.appeals.read.own","moderation.appeals.withdraw",
+    "reports.review","reports.review","reports.review","moderation.actions.execute","moderation.actions.execute","moderation.actions.execute",
+    "moderation.appeals.review","moderation.appeals.review",
+  ]);
 });

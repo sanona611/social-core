@@ -178,6 +178,8 @@ Pass the same checker to every capability-controlled service. `FriendshipService
 
 ## Tenant client facade
 
+`runtime.client.moderation` exposes report submission and personal report/appeal history, plus reviewer queue, evidence, report decisions, enforcement actions, and appeal decisions. Reporter, appellant, reviewer, and action actor identities are derived from the verified principal. Reviewer operations require the corresponding app-scoped permissions (`reports.review`, `moderation.actions.execute`, `moderation.appeals.review`); the service also performs its own permission checks for reviewer actions. User operations use `reports.create`, `reports.read.own`, `moderation.appeals.create`, `moderation.appeals.read.own`, and `moderation.appeals.withdraw`.
+
 `runtime.client.profiles` and `runtime.client.presence` expose authenticated profile and presence operations. They derive app/account identity from the verified request principal; heartbeat and disconnect also derive the SocialCore session ID from that principal. Required permissions are `profiles.read`, `profiles.manage`, `presence.read`, `presence.update`, and `presence.manage`. Use this facade from tenant-facing routes instead of calling lower-level services directly.
 
 ## Presence
