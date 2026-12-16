@@ -770,6 +770,32 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         {pending:0,ready:0,scheduled:0,leased:0,dispatched:0,deadLettered:0,oldestPendingAt:null});
       await assert.rejects(persistence.getNotificationOutboxStats({appId:statsAppA,now:new Date(Number.NaN)}));
     });
+    await t.test("security artifact cleanup is bounded and removes only expired rows", async () => {
+      const cleanupApp = `cleanup-${suffix}` as AppId;
+      await register(cleanupApp, `cleanup-${suffix}`);
+      const expired = new Date(now.getTime() - 60_000);
+      const future = new Date(now.getTime() + 60_000);
+      const nonceDigest = (value: string) => createHash("sha256").update(value).digest("hex");
+      await pool.query(
+        `INSERT INTO social_credential_nonces(app_id,digest,expires_at,created_at)
+         VALUES($1,$2,$3,$4),($1,$5,$6,$4)`,
+        [cleanupApp,nonceDigest(`expired-${suffix}`),expired,now,nonceDigest(`future-${suffix}`),future],
+      );
+      await pool.query(
+        `INSERT INTO social_telegram_initdata_replays(digest,expires_at,created_at)
+         VALUES($1,$2,$3),($4,$5,$3)`,
+        [nonceDigest(`replay-expired-${suffix}`),expired,now,nonceDigest(`replay-future-${suffix}`),future],
+      );
+      assert.deepEqual(await persistence.pruneExpiredSecurityArtifacts({now,limit:1}),
+        {credentialNoncesDeleted:1,telegramReplaysDeleted:1});
+      const remaining = await pool.query(
+        `SELECT (SELECT count(*)::int FROM social_credential_nonces WHERE app_id=$1)::int AS nonces,
+                (SELECT count(*)::int FROM social_telegram_initdata_replays WHERE digest IN ($2,$3))::int AS replays`,
+        [cleanupApp,nonceDigest(`replay-expired-${suffix}`),nonceDigest(`replay-future-${suffix}`)],
+      );
+      assert.deepEqual(remaining.rows[0],{nonces:1,replays:1});
+      await assert.rejects(persistence.pruneExpiredSecurityArtifacts({now,limit:0}));
+    });
     await t.test("identity linking is atomic under concurrent attempts", async () => {
       const user1 = `it-account-1-${suffix}` as AppUserId;
       const user2 = `it-account-2-${suffix}` as AppUserId;

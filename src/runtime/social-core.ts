@@ -146,7 +146,7 @@ export class SocialCoreRuntime {
       if (!this.enterOperation()) return null;
       return operation().finally(() => this.leaveOperation());
     };
-    this.maintenance = new SocialCoreMaintenance(this.presencePersistence, this.rateLimitPersistence, now, trackOperation);
+    this.maintenance = new SocialCoreMaintenance(this.presencePersistence, this.rateLimitPersistence, this.persistence, now, trackOperation);
     this.health = new SocialCoreHealth(pool, now, () => this.closed, trackOperation);
     this.appRegistry = new AppRegistryService(this.persistence, now);
     this.capabilities = new AppCapabilitiesService(new PostgresAppCapabilitiesPersistence(pool), now);

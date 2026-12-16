@@ -1068,6 +1068,38 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     });
   }
 
+  /** Remove expired one-time authentication artifacts in bounded, concurrency-safe batches. */
+  async pruneExpiredSecurityArtifacts(input: { readonly now: Date; readonly limit?: number }): Promise<{ readonly credentialNoncesDeleted: number; readonly telegramReplaysDeleted: number }> {
+    if (!(input.now instanceof Date) || !Number.isFinite(input.now.getTime())) {
+      throw new TypeError("A valid security-artifact cleanup timestamp is required.");
+    }
+    const limit = input.limit ?? 500;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 5000) {
+      throw new TypeError("Security-artifact cleanup limit must be between 1 and 5000.");
+    }
+    return inTransaction(this.pool, async (client) => {
+      const nonces = await client.query(
+        `WITH expired AS (
+           SELECT ctid FROM social_credential_nonces
+           WHERE expires_at <= $1 ORDER BY expires_at LIMIT $2 FOR UPDATE SKIP LOCKED
+         )
+         DELETE FROM social_credential_nonces n USING expired
+         WHERE n.ctid = expired.ctid RETURNING 1`,
+        [input.now, limit],
+      );
+      const replays = await client.query(
+        `WITH expired AS (
+           SELECT ctid FROM social_telegram_initdata_replays
+           WHERE expires_at <= $1 ORDER BY expires_at LIMIT $2 FOR UPDATE SKIP LOCKED
+         )
+         DELETE FROM social_telegram_initdata_replays r USING expired
+         WHERE r.ctid = expired.ctid RETURNING 1`,
+        [input.now, limit],
+      );
+      return { credentialNoncesDeleted: nonces.rowCount ?? 0, telegramReplaysDeleted: replays.rowCount ?? 0 };
+    });
+  }
+
   async verifyChain(appId: string): Promise<AuditChainVerification> {
     return inTransaction(this.pool, async (client) => {
       await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
