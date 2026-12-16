@@ -103,6 +103,26 @@ await social.authorization.assignRole({
 
 در استقرار واقعی، از نقش و permissionهای متناسب با محصول استفاده کنید. عملیات تعریف/تخصیص نقش و مدیریت برنامه API مدیریتی مورد اعتماد هستند و نباید مستقیماً به کاربر نهایی ارائه شوند.
 
+## 5. جست‌وجوی حساب برای شروع ارتباط
+
+پس از اینکه کاربرها username خود را ثبت کردند، می‌توان حساب مقصد را با جست‌وجوی دقیق username پیدا کرد. این API فقط در محدوده همان app جست‌وجو می‌کند و نیازمند مجوز `profiles.search` است:
+
+```ts
+const target = await social.client.profiles.getByUsername({
+  appId,
+  authorizationHeader: request.headers.authorization,
+  username: request.params.username,
+});
+
+if (target.status === "success" && target.value) {
+  await social.client.friendships.sendRequest({
+    appId,
+    authorizationHeader: request.headers.authorization,
+    addresseeId: target.value.appUserId,
+  });
+}
+```
+
 ## 5. استفاده از API امن کاربر
 
 در هر درخواست، appId را از host mapping یا پیکربندی مورد اعتماد سرور تعیین کنید. توکن Bearer را از هدر Authorization بخوانید. facade کاربر شناسه حساب و actor را از principal احراز‌شده استخراج می‌کند:

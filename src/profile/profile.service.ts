@@ -23,6 +23,16 @@ export class ProfileService {
     return this.repository.findByAccount(input);
   }
 
+  async getByUsername(input: { readonly appId: AppId; readonly username: string }): Promise<AppProfile | null> {
+    await this.capabilities.assertEnabled(input.appId, "profiles");
+    if (!input.appId || typeof input.username !== "string") {
+      throw new InvalidProfileInputError("appId and username are required.");
+    }
+    const username = input.username.trim().toLowerCase();
+    if (!USERNAME_PATTERN.test(username)) throw new InvalidProfileInputError("Invalid username.");
+    return this.repository.findByUsername({ appId: input.appId, username });
+  }
+
   async save(input: SaveProfileInput): Promise<AppProfile> {
     await this.capabilities.assertEnabled(input.appId, "profiles");
     if (!input.appId || !input.appUserId || typeof input.displayName !== "string") {

@@ -53,3 +53,12 @@ test("profile lookup is scoped to the app-local account", async () => {
   assert.equal((await service.get({ appId, appUserId: userA }))?.displayName, "Alice");
   assert.equal(await service.get({ appId: "other-app" as AppId, appUserId: userA }), null);
 });
+
+
+test("profile lookup by username is normalized and app-scoped", async () => {
+  const { service } = fixture();
+  await service.save({ appId, appUserId: userA, username: "Alice_01", displayName: "Alice" });
+  assert.equal((await service.getByUsername({ appId, username: " ALICE_01 " }))?.appUserId, userA);
+  assert.equal(await service.getByUsername({ appId: "other-app" as AppId, username: "alice_01" }), null);
+  await assert.rejects(() => service.getByUsername({ appId, username: "!" }), InvalidProfileInputError);
+});

@@ -261,3 +261,24 @@ test("notification facade exposes preferences and read receipts using verified a
     "notifications.readReceipts.update", "notifications.readReceipts.read",
   ]);
 });
+
+
+test("profile username lookup uses verified app and dedicated permission", async () => {
+  let received: unknown;
+  let permission = "";
+  const execute: ProtectedExecutor = async (input, operation) => {
+    permission = input.permission;
+    const value = await operation(trustedContext);
+    return { status: "success", context: trustedContext, value };
+  };
+  const profiles = {
+    getByUsername: async (input: unknown) => { received = input; return null; },
+  } as unknown as ProfileService;
+  const client = new SocialCoreClient(execute, {} as MessagingService, {} as FriendshipService,
+    {} as NotificationsService, {} as SessionManagerService, profiles, {} as PresenceService, {} as ModerationService);
+  await client.profiles.getByUsername({
+    appId: "forged-app" as AppId, authorizationHeader: "Bearer token", username: "Alice",
+  });
+  assert.deepEqual(received, { appId: trustedContext.principal.appId, username: "Alice" });
+  assert.equal(permission, "profiles.search");
+});

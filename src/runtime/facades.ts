@@ -49,6 +49,7 @@ export class SocialCoreClient {
   };
   readonly profiles: {
     get(input: ProtectedRequest): Promise<SocialCoreApiExecution<Awaited<ReturnType<ProfileService["get"]>>>>;
+    getByUsername(input: ProtectedRequest & { username: string }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ProfileService["getByUsername"]>>>>;
     save(input: ProtectedRequest & { username?: string | null; displayName: string; bio?: string | null; avatarUrl?: string | null }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ProfileService["save"]>>>>;
   };
   readonly presence: {
@@ -136,6 +137,8 @@ export class SocialCoreClient {
     this.profiles = {
       get: input => this.execute({ ...input, permission: "profiles.read" }, context =>
         profiles.get({ appId: context.principal.appId, appUserId: context.principal.appUserId })),
+      getByUsername: input => this.execute({ ...input, permission: "profiles.search" }, context =>
+        profiles.getByUsername({ appId: context.principal.appId, username: input.username })),
       save: input => this.execute({ ...input, permission: "profiles.manage" }, context =>
         profiles.save({ appId: context.principal.appId, appUserId: context.principal.appUserId, displayName: input.displayName,
           ...(input.username === undefined ? {} : { username: input.username }),
