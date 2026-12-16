@@ -20,10 +20,9 @@ const permissions = [
   "profiles.read", "profiles.manage", "profiles.search",
   "friendships.read", "friendships.request", "friendships.respond",
   "friendships.manage", "friendships.block",
-  "messaging.create", "messaging.read", "messaging.send", "messaging.manageHistory",
+  "messaging.create", "messaging.read", "messaging.send",
   "notifications.read", "notifications.manage",
   "notifications.preferences.read", "notifications.preferences.manage",
-  "notifications.readReceipts.read", "notifications.readReceipts.update",
   "presence.read", "presence.update", "presence.manage",
 ];
 
