@@ -94,8 +94,13 @@ const conversationAliases = new Map<string, string>();
 async function bootstrap(): Promise<void> {
   const existing = await social.persistence.findById(appId);
   if (existing) {
-    // The sample may be restarted against the same database. Its role was
-    // created during the first successful bootstrap, so do not insert it again.
+    // Keep permissions in sync when the sample adds capabilities after first setup.
+    await telegramProfilePool.query(
+      `INSERT INTO social_role_permissions(app_id,role_id,permission)
+       SELECT $1,$2,permission FROM unnest($3::text[]) AS permission
+       ON CONFLICT(app_id,role_id,permission) DO NOTHING`,
+      [appId, roleId, permissions],
+    );
     return;
   }
 
