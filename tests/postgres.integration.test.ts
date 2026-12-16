@@ -543,23 +543,16 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       });
       assert.equal((await persistence.listNotifications({appId:appA,userId:bob,before:null,limit:10})).notifications.length,1);
       const claimNow = new Date(now.getTime()+1000);
-      // The outbox is global across apps; earlier integration runs may leave
-      // unrelated pending events ahead of this app's event in the ordered batch.
-      // Give this test's event an old deterministic availability time so it
-      // is first in the global queue even when prior runs left a backlog.
+      // The queue is global and ordered by created_at. Place this fixture
+      // ahead of historical pending rows, while respecting the production
+      // claim API's documented 1..1000 batch limit.
       await pool.query(
-        "UPDATE social_notification_outbox SET available_at='1900-01-01T00:00:00.000Z' WHERE app_id=$1 AND event_key=$2",
+        "UPDATE social_notification_outbox SET created_at='0001-01-01T00:00:00.000Z', available_at='0001-01-01T00:00:00.000Z' WHERE app_id=$1 AND event_key=$2",
         [appA, `message:${first.messageId}:recipient:${bob}`],
-      );
-      const eligibleOutboxRows = await pool.query<{ count: string }>(
-        `SELECT count(*)::text AS count FROM social_notification_outbox
-         WHERE dispatched_at IS NULL AND dead_lettered_at IS NULL
-           AND available_at <= $1 AND (locked_until IS NULL OR locked_until <= $1)`,
-        [claimNow],
       );
       const claimed = await persistence.claimNotificationOutbox({
         now:claimNow,lockUntil:new Date(now.getTime()+60000),
-        limit:Math.max(1,Number(eligibleOutboxRows.rows[0]?.count ?? 0)),
+        limit:1000,
       });
       assert.equal(claimed.filter(event => event.eventKey.includes(first.messageId)).length,1);
       const ownEvent = claimed.find(event => event.eventKey.includes(first.messageId));
