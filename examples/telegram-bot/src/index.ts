@@ -43,13 +43,17 @@ const sessions = new Map<number, { accessToken: string; expiresAt: number }>();
 
 async function bootstrap(): Promise<void> {
   const existing = await social.persistence.findById(appId);
-  if (!existing) {
-    await social.appRegistry.register({
-      appId,
-      slug: "social-playground",
-      displayName: "Social Playground",
-    });
+  if (existing) {
+    // The sample may be restarted against the same database. Its role was
+    // created during the first successful bootstrap, so do not insert it again.
+    return;
   }
+
+  await social.appRegistry.register({
+    appId,
+    slug: "social-playground",
+    displayName: "Social Playground",
+  });
   await social.authorization.defineRole({
     appId,
     roleId,
