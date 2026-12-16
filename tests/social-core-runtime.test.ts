@@ -256,7 +256,8 @@ test("runtime does not create an outbox worker without an explicit delivery hand
 
 test("runtime exposes app-scoped dead-letter operations and drains them on shutdown", async () => {
   const appId = "outbox-ops-app" as import("../src/identity/identity.types.js").AppId;
-  const runtime = createSocialCore({ pool: fakePool(async () => {}) });
+  const fixedNow = new Date("2030-01-01T00:00:00.000Z");
+  const runtime = createSocialCore({ pool: fakePool(async () => {}), now: () => fixedNow });
   let listedInput: unknown;
   let requeuedInput: unknown;
   runtime.persistence.listNotificationDeadLetters = async input => {
@@ -272,7 +273,7 @@ test("runtime exposes app-scoped dead-letter operations and drains them on shutd
   });
   assert.deepEqual(listedInput, { appId, before: null, limit: 50 });
   assert.equal(await runtime.notificationOutboxOperations.requeueDeadLetter({ appId, eventId: "event-1" }), true);
-  assert.deepEqual(requeuedInput, { appId, eventId: "event-1", now: new Date().toISOString() });
+  assert.deepEqual(requeuedInput, { appId, eventId: "event-1", now: fixedNow });
   await runtime.close();
   await assert.rejects(
     () => runtime.notificationOutboxOperations.listDeadLetters({ appId }),
