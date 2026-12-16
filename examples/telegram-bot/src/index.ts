@@ -257,9 +257,43 @@ bot.command("inbox", async (ctx) => {
     await ctx.reply("گفت‌وگویی وجود ندارد.");
     return;
   }
+
   for (const conversation of result.value) {
-    await ctx.reply(`گفت‌وگو: ${conversation.conversationId}\nطرف گفتگو: ${conversation.otherUserId}`);
+    const profile = await social.client.profiles.getById({ ...auth, appUserId: conversation.otherUserId });
+    const otherUser = profile.status === "success" && profile.value
+      ? profile.value.displayName + (profile.value.username ? " (@" + profile.value.username + ")" : "")
+      : "کاربر Social Core";
+    const lastMessage = conversation.lastMessage
+      ? "\nآخرین پیام: " + conversation.lastMessage.body.slice(0, 180)
+      : "\nهنوز پیامی ثبت نشده است."; 
+    await ctx.reply(
+      "گفت‌وگو با " + otherUser + lastMessage,
+      { reply_markup: { inline_keyboard: [[{ text: "نمایش پیام‌ها", callback_data: "conversation:open:" + conversation.conversationId }]] } },
+    );
   }
+});
+
+bot.callbackQuery(/^conversation:open:(.+)$/, async (ctx) => {
+  const auth = await requestContext(ctx);
+  const conversationId = ctx.match[1]!;
+  const [profile, page] = await Promise.all([
+    social.client.profiles.get(auth),
+    social.client.messaging.listMessages({ ...auth, conversationId, limit: 30 }),
+  ]);
+  if (page.status !== "success" || profile.status !== "success" || !profile.value) {
+    await ctx.answerCallbackQuery({ text: "دریافت پیام‌ها انجام نشد." });
+    return;
+  }
+  if (page.value.messages.length === 0) {
+    await ctx.answerCallbackQuery({ text: "پیامی در این گفت‌وگو وجود ندارد." });
+    return;
+  }
+  await ctx.answerCallbackQuery();
+  const lines = page.value.messages.map((message) => {
+    const sender = message.senderId === profile.value!.appUserId ? "شما" : "طرف مقابل";
+    return sender + ": " + message.body;
+  });
+  await ctx.reply("پیام‌های گفت‌وگو:\n\n" + lines.join("\n\n"));
 });
 
 bot.callbackQuery(/^friend:add:(.+)$/, async (ctx) => {
