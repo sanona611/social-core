@@ -14,6 +14,7 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
   const appB = `tenant-b-${suffix}`;
   const roleA = `sc_ta_${suffix.slice(0, 20)}`;
   const roleB = `sc_tb_${suffix.slice(0, 20)}`;
+  const unmappedRole = `sc_tu_${suffix.slice(0, 20)}`;
   const globalUser = `tenant-global-${suffix}`;
   const accountA = `account-a-${suffix}`;
   const accountB = `account-b-${suffix}`;
@@ -69,7 +70,7 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       [appA, `tenant-a-${suffix}`, appB, now, `tenant-b-${suffix}`],
     );
 
-    for (const role of [roleA, roleB]) {
+    for (const role of [roleA, roleB, unmappedRole]) {
       await pool.query(`CREATE ROLE "${role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`);
       const db = await pool.query("SELECT current_database() AS name");
       await pool.query(`GRANT CONNECT ON DATABASE "${db.rows[0].name}" TO "${role}"`);
@@ -84,6 +85,22 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       "INSERT INTO social_app_runtime_roles(role_name,app_id) VALUES ($1,$2),($3,$4)",
       [roleA, appA, roleB, appB],
     );
+
+    await t.test("tenant login roles have restricted attributes", async () => {
+      const result = await pool.query(
+        "SELECT rolname,rolsuper,rolcreatedb,rolcreaterole,rolbypassrls,rolcanlogin " +
+        "FROM pg_roles WHERE rolname = ANY($1::name[]) ORDER BY rolname",
+        [[roleA, roleB, unmappedRole]],
+      );
+      assert.equal(result.rows.length, 3);
+      for (const role of result.rows) {
+        assert.equal(role.rolsuper, false);
+        assert.equal(role.rolcreatedb, false);
+        assert.equal(role.rolcreaterole, false);
+        assert.equal(role.rolbypassrls, false);
+        assert.equal(role.rolcanlogin, true);
+      }
+    });
     await pool.query(
       "INSERT INTO social_global_identities(global_user_id,created_at) VALUES ($1,$2)",
       [globalUser, now],
@@ -143,6 +160,36 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       assert.equal(resultB.currentApp.rows[0].app_id, appB);
     });
 
+    await t.test("tenant identity cannot be changed through caller-controlled settings", async () => {
+      const result = await asTenant(roleA, async (client) => {
+        await client.query("SET LOCAL app.current_id = $1", [appB]);
+        const mapped = await client.query("SELECT social_current_app_id() AS app_id");
+        const visible = await client.query("SELECT app_id FROM social_apps");
+        return { mapped: mapped.rows[0].app_id, visible: visible.rows.map(row => row.app_id) };
+      });
+      assert.equal(result.mapped, appA);
+      assert.deepEqual(result.visible, [appA]);
+    });
+
+    await t.test("unmapped login role sees no tenant rows", async () => {
+      const result = await asTenant(unmappedRole, async (client) => ({
+        currentApp: await client.query("SELECT social_current_app_id() AS app_id"),
+        apps: await client.query("SELECT app_id FROM social_apps"),
+        accounts: await client.query("SELECT app_id,app_user_id FROM social_app_accounts"),
+      }));
+      assert.equal(result.currentApp.rows[0].app_id, null);
+      assert.equal(result.apps.rowCount, 0);
+      assert.equal(result.accounts.rowCount, 0);
+    });
+
+    await t.test("tenant role cannot access global identity or operational tables", async () => {
+      await asTenant(roleA, async (client) => {
+        await expectDenied(client, "SELECT global_user_id FROM social_global_identities");
+        await expectDenied(client, "SELECT * FROM social_notification_outbox");
+        await expectDenied(client, "UPDATE social_app_runtime_roles SET app_id=$1 WHERE role_name=$2", [appB, roleA]);
+      });
+    });
+
     await t.test("tenant cannot assign or change global_user_id", async () => {
       await asTenant(roleA, async (client) => {
         await expectDenied(
@@ -188,6 +235,8 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
     await pool.query(`DROP ROLE IF EXISTS "${roleA}"`).catch(() => undefined);
     await pool.query("DROP OWNED BY " + `"${roleB}"`).catch(() => undefined);
     await pool.query(`DROP ROLE IF EXISTS "${roleB}"`).catch(() => undefined);
+    await pool.query("DROP OWNED BY " + `"${unmappedRole}"`).catch(() => undefined);
+    await pool.query(`DROP ROLE IF EXISTS "${unmappedRole}"`).catch(() => undefined);
     await pool.end();
   }
 });
