@@ -70,7 +70,7 @@ export class SocialCoreClient {
       unblock: input => this.execute({ ...input, permission: "friendships.block" }, context =>
         friendships.unblock({ appId: context.principal.appId, blockerId: context.principal.appUserId, blockedId: input.blockedId })),
       listFriends: input => this.execute({ ...input, permission: "friendships.read" }, context =>
-        friendships.listFriends({ appId: context.principal.appId, userId: context.principal.appUserId, limit: input.limit, offset: input.offset })),
+        friendships.listFriends({ appId: context.principal.appId, userId: context.principal.appUserId, ...(input.limit === undefined ? {} : { limit: input.limit }), ...(input.offset === undefined ? {} : { offset: input.offset }) })),
     };
     this.notifications = {
       list: input => this.execute({ ...input, permission: "notifications.read" }, context =>
