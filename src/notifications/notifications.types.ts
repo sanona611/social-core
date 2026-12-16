@@ -41,6 +41,8 @@ export interface NotificationOutboxEvent {
   readonly payload: Readonly<Record<string, unknown>>;
   readonly createdAt: Date;
   readonly attempts: number;
+  /** Fencing token for this specific claim; required to acknowledge or retry. */
+  readonly leaseToken: string;
 }
 
 export interface NotificationPort {
@@ -52,8 +54,8 @@ export interface NotificationPort {
   markConversationRead(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<string>;
   getConversationReadState(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<readonly ConversationReadState[]>;
   claimNotificationOutbox(input: { now: Date; lockUntil: Date; limit: number }): Promise<readonly NotificationOutboxEvent[]>;
-  completeNotificationOutbox(input: { eventId: string; now: Date }): Promise<boolean>;
-  failNotificationOutbox(input: { eventId: string; availableAt: Date; error: string }): Promise<boolean>;
+  completeNotificationOutbox(input: { eventId: string; leaseToken: string; now: Date }): Promise<boolean>;
+  failNotificationOutbox(input: { eventId: string; leaseToken: string; now: Date; availableAt: Date; error: string }): Promise<boolean>;
 }
 
 export class InvalidNotificationInputError extends Error {

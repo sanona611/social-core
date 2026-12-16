@@ -26,7 +26,7 @@ Requires PostgreSQL 14+ and Node.js 20+.
 Apply all schema migrations in order using a migration role:
 
 ```bash
-for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql migrations/011_moderation_reports.sql migrations/012_moderation_evidence_and_alerts.sql migrations/013_moderation_actions.sql migrations/014_moderation_appeals.sql migrations/015_presence.sql migrations/016_app_capabilities.sql migrations/017_credential_nonces.sql migrations/018_rate_limiting.sql; do
+for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql migrations/011_moderation_reports.sql migrations/012_moderation_evidence_and_alerts.sql migrations/013_moderation_actions.sql migrations/014_moderation_appeals.sql migrations/015_presence.sql migrations/016_app_capabilities.sql migrations/017_credential_nonces.sql migrations/018_rate_limiting.sql migrations/019_notification_outbox_lease_tokens.sql; do
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" || exit 1
 done
 ```
@@ -436,3 +436,8 @@ Use `socialCore.health.check()` for an application readiness probe. It performs 
 ## Graceful runtime shutdown
 
 `runtime.close()` first marks the runtime unavailable for new calls to `runtime.executeApiRequest()`, which then return a redacted 503 `SERVICE_UNAVAILABLE` result. Active API executions, readiness checks, and maintenance operations are allowed to finish; shutdown waits for them before closing a pool owned by the runtime. New readiness checks report `not_ready`, and new maintenance operations are rejected after shutdown begins. Concurrent `close()` calls share the same shutdown promise. If the pool is caller-owned, it remains open, but the runtime still drains these managed operations. Direct calls to individual service properties are not lifecycle-gated; route production API traffic through `executeApiRequest()` and maintenance through `runtime.maintenance` when you need this shutdown guarantee.
+
+
+## Notification outbox lease ownership
+
+Apply migration 019 before deploying workers that claim notification outbox events. Each claim returns a lease token; workers must pass that exact token and the current time to completion or retry operations. Acknowledgements are accepted only while the matching lease is still valid. If a lease expires and another worker reclaims the event, the previous worker is fenced out and cannot complete or reschedule it. Delivery remains at-least-once: external providers should use the event ID or event key as their idempotency key.

@@ -482,7 +482,26 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal(claimed.filter(event => event.eventKey.includes(first.messageId)).length,1);
       const ownEvent = claimed.find(event => event.eventKey.includes(first.messageId));
       assert.ok(ownEvent);
-      assert.equal(await persistence.completeNotificationOutbox({eventId:ownEvent.eventId,now}),true);
+      assert.ok(ownEvent.leaseToken);
+      const firstLeaseExpiry = new Date(claimNow.getTime()+60000);
+      const reclaimedAt = new Date(firstLeaseExpiry.getTime()+1);
+      const reclaimed = await persistence.claimNotificationOutbox({
+        now:reclaimedAt,lockUntil:new Date(reclaimedAt.getTime()+60000),limit:Math.max(1,Number(pendingOutbox.rows[0]?.count ?? 0)),
+      });
+      const reclaimedEvent = reclaimed.find(event => event.eventId===ownEvent.eventId);
+      assert.ok(reclaimedEvent);
+      assert.notEqual(reclaimedEvent.leaseToken,ownEvent.leaseToken);
+      // An expired worker cannot acknowledge or reschedule an event reclaimed by another worker.
+      assert.equal(await persistence.completeNotificationOutbox({
+        eventId:ownEvent.eventId,leaseToken:ownEvent.leaseToken,now:reclaimedAt,
+      }),false);
+      assert.equal(await persistence.failNotificationOutbox({
+        eventId:ownEvent.eventId,leaseToken:ownEvent.leaseToken,now:reclaimedAt,
+        availableAt:new Date(reclaimedAt.getTime()+1000),error:"stale worker",
+      }),false);
+      assert.equal(await persistence.completeNotificationOutbox({
+        eventId:reclaimedEvent.eventId,leaseToken:reclaimedEvent.leaseToken,now:reclaimedAt,
+      }),true);
       assert.equal(await persistence.unreadNotificationCount({appId:appB,userId:bob}),0);
     });
 

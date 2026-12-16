@@ -1235,6 +1235,14 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
   }
 
   async claimNotificationOutbox(input: { now: Date; lockUntil: Date; limit: number }): Promise<readonly NotificationOutboxEvent[]> {
+    if (!(input.now instanceof Date) || !Number.isFinite(input.now.getTime())
+      || !(input.lockUntil instanceof Date) || !Number.isFinite(input.lockUntil.getTime())
+      || input.lockUntil <= input.now || !Number.isInteger(input.limit) || input.limit < 1 || input.limit > 1000) {
+      throw new TypeError("Invalid notification outbox claim window or limit.");
+    }
+    // A batch token fences every event in this claim. eventId remains part of
+    // every acknowledgement, so a token cannot be used against another event.
+    const leaseToken = randomUUID();
     return inTransaction(this.pool, async (client) => {
       const result = await client.query(
         `WITH candidates AS (
@@ -1244,31 +1252,36 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
            ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT $3
          )
          UPDATE social_notification_outbox o
-         SET locked_until=$2, attempts=o.attempts+1
+         SET locked_until=$2, lease_token=$4, attempts=o.attempts+1
          FROM candidates c WHERE o.event_id=c.event_id
          RETURNING o.*`,
-        [input.now,input.lockUntil,input.limit],
+        [input.now,input.lockUntil,input.limit,leaseToken],
       );
       return result.rows.map(row => ({
         eventId: row.event_id, appId: row.app_id as AppId, eventKey: row.event_key,
         recipientId: row.recipient_id as AppUserId, eventType: row.event_type,
         payload: row.payload ?? {}, createdAt: row.created_at, attempts: Number(row.attempts),
+        leaseToken: row.lease_token,
       }));
     });
   }
 
-  async completeNotificationOutbox(input: { eventId: string; now: Date }): Promise<boolean> {
+  async completeNotificationOutbox(input: { eventId: string; leaseToken: string; now: Date }): Promise<boolean> {
     const result = await this.pool.query(
-      "UPDATE social_notification_outbox SET dispatched_at=$2,locked_until=NULL,last_error=NULL WHERE event_id=$1 AND dispatched_at IS NULL",
-      [input.eventId,input.now],
+      `UPDATE social_notification_outbox
+       SET dispatched_at=$3,locked_until=NULL,lease_token=NULL,last_error=NULL
+       WHERE event_id=$1 AND lease_token=$2 AND locked_until > $3 AND dispatched_at IS NULL`,
+      [input.eventId,input.leaseToken,input.now],
     );
     return result.rowCount === 1;
   }
 
-  async failNotificationOutbox(input: { eventId: string; availableAt: Date; error: string }): Promise<boolean> {
+  async failNotificationOutbox(input: { eventId: string; leaseToken: string; now: Date; availableAt: Date; error: string }): Promise<boolean> {
     const result = await this.pool.query(
-      "UPDATE social_notification_outbox SET available_at=$2,locked_until=NULL,last_error=$3 WHERE event_id=$1 AND dispatched_at IS NULL",
-      [input.eventId,input.availableAt,input.error.slice(0,500)],
+      `UPDATE social_notification_outbox
+       SET available_at=$4,locked_until=NULL,lease_token=NULL,last_error=$5
+       WHERE event_id=$1 AND lease_token=$2 AND locked_until > $3 AND dispatched_at IS NULL`,
+      [input.eventId,input.leaseToken,input.now,input.availableAt,input.error.slice(0,500)],
     );
     return result.rowCount === 1;
   }
