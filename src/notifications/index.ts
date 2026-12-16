@@ -4,7 +4,7 @@ export type { NotificationsServiceOptions } from "./notifications.service.js";
 export { InvalidNotificationInputError, NotificationNotFoundError } from "./notifications.types.js";
 export type {
   NotificationRecord, NotificationPreference, NotificationPage, NotificationPort,
-  NotificationOutboxEvent, ConversationReadState,
+  NotificationOutboxEvent, NotificationDeadLetter, NotificationDeadLetterPage, ConversationReadState,
 } from "./notifications.types.js";
 
 export { NotificationOutboxWorker } from "./notification-outbox-worker.js";
