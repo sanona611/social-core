@@ -546,3 +546,6 @@ await runtime.client.sessions.revokeOthers({ authorizationHeader });
 
 The current session is derived from the verified access token context. The caller can revoke only sessions belonging to that same app-local account. Grant `sessions.read` and `sessions.revoke` explicitly through the app's RBAC configuration.
 
+
+
+Friendship tenant facade operations include `cancelRequest`, `removeFriend`, and `listRequests` in addition to request/response, blocking, and friend listing. They derive the acting account from the verified request principal.
