@@ -37,13 +37,14 @@ Baseline mode only records the historical migration checksums; it does not execu
 
 Requires PostgreSQL 14+ and Node.js 20+.
 
-Apply all schema migrations in order using a migration role:
+Apply the complete schema with the migration runner using a dedicated migration connection:
 
 ```bash
-for migration in migrations/001_initial_social_core.sql migrations/002_tenant_security.sql migrations/003_authentication_sessions.sql migrations/004_telegram_initdata_replay.sql migrations/005_external_identity_registry.sql migrations/006_app_scoped_authorization.sql migrations/007_app_scoped_profiles.sql migrations/008_friendship_and_blocks.sql migrations/009_private_messaging.sql migrations/010_notifications_and_read_receipts.sql migrations/011_moderation_reports.sql migrations/012_moderation_evidence_and_alerts.sql migrations/013_moderation_actions.sql migrations/014_moderation_appeals.sql migrations/015_presence.sql migrations/016_app_capabilities.sql migrations/017_credential_nonces.sql migrations/018_rate_limiting.sql migrations/019_notification_outbox_lease_tokens.sql migrations/020_notification_outbox_dead_letters.sql; do
-  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" || exit 1
-done
+DATABASE_URL="$MIGRATION_DATABASE_URL" npm run db:migrate
+DATABASE_URL="$MIGRATION_DATABASE_URL" npm run db:migrate:status
 ```
+
+Do not apply individual migration files manually on a fresh database. Existing manually migrated databases must be reviewed and baselined as described in the [migration runner section](#migration-runner).
 
 Create a `pg.Pool` in the consuming backend and pass it to `PostgresPersistence`:
 
@@ -142,7 +143,7 @@ After verifying a provider credential on the server, attach its `VerifiedExterna
 
 ## Tenant database security
 
-Per-application PostgreSQL row-level security and role provisioning are documented in [Tenant database security](docs/tenant-security.md). Apply migrations 002 through 017 in numerical order after the initial schema. Provision a distinct restricted LOGIN role for each app. Keep the SocialCore service connection separate and trusted.
+Per-application PostgreSQL row-level security and role provisioning are documented in [Tenant database security](docs/tenant-security.md). Apply the numbered migrations using `npm run db:migrate` before starting the runtime. Provision a distinct restricted LOGIN role for each app. Keep the SocialCore service connection separate and trusted.
 
 ## Private messaging
 
