@@ -160,6 +160,52 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal(tokens.rows[0].count, 2);
     });
 
+    await t.test("concurrent refresh reuse revokes the rotated token family", async () => {
+      const user = `concurrent-refresh-user-${suffix}` as AppUserId;
+      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)", [appA,user]);
+      const sessionId = randomUUID();
+      const familyId = randomUUID();
+      const refreshId = randomUUID();
+      const refreshHash = uniqueHash("concurrent-refresh-presented");
+      await persistence.createSessionAtomically({
+        session: {
+          id: sessionId, appId: appA, appUserId: user,
+          accessTokenHash: uniqueHash("concurrent-refresh-access"),
+          createdAt: now, accessExpiresAt: new Date(now.getTime() + 15 * 60_000), revokedAt: null,
+        },
+        refreshToken: {
+          id: refreshId, sessionId, familyId, tokenHash: refreshHash,
+          issuedAt: now, expiresAt: new Date(now.getTime() + 30 * 86_400_000),
+          consumedAt: null, replacedByTokenId: null, revokedAt: null,
+        },
+      });
+      const rotate = (label: string, offset: number) => persistence.rotateRefreshTokenAtomically({
+        presentedTokenHash: refreshHash,
+        now: new Date(now.getTime() + offset),
+        nextAccessTokenHash: uniqueHash(`concurrent-access-${label}`),
+        nextAccessExpiresAt: new Date(now.getTime() + 15 * 60_000 + offset),
+        nextRefreshToken: {
+          id: randomUUID(), tokenHash: uniqueHash(`concurrent-refresh-${label}`),
+          issuedAt: new Date(now.getTime() + offset),
+          expiresAt: new Date(now.getTime() + 30 * 86_400_000 + offset),
+          consumedAt: null, replacedByTokenId: null, revokedAt: null,
+        },
+      });
+      const outcomes = await Promise.all([rotate("a", 1000), rotate("b", 1001)]);
+      assert.equal(outcomes.filter(item => item.status === "rotated").length, 1);
+      assert.equal(outcomes.filter(item => item.status === "reuse_detected").length, 1);
+      const state = await pool.query(
+        `SELECT s.revoked_at, count(r.token_id)::int AS token_count,
+                count(r.token_id) FILTER (WHERE r.revoked_at IS NOT NULL)::int AS revoked_count
+         FROM social_sessions s JOIN social_refresh_tokens r ON r.session_id=s.session_id
+         WHERE s.session_id=$1 GROUP BY s.session_id`,
+        [sessionId],
+      );
+      assert.equal(state.rows[0].token_count, 2);
+      assert.equal(state.rows[0].revoked_count, 2);
+      assert.ok(state.rows[0].revoked_at);
+    });
+
     await t.test("session listing and revoke-other are account-scoped and revoke refresh credentials atomically", async () => {
       const user = `session-management-user-${suffix}` as AppUserId;
       const otherUser = `session-management-other-${suffix}` as AppUserId;
