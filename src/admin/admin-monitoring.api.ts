@@ -28,7 +28,7 @@ export class AdminMonitoringApi {
         if((from&&!Number.isFinite(from.getTime()))||(to&&!Number.isFinite(to.getTime()))||(from&&to&&from>to))return{status:400,body:{error:"INVALID_DATE_RANGE"}};
         data=await this.monitoring.listMessages({appId,limit,offset,...(q.search?{search:q.search}:{}),...(q.userId?{userId:q.userId}:{}),...(from?{from}:{}),...(to?{to}:{})});
       }else data=await this.monitoring.listConversations({appId,limit,offset,...(q.search?{search:q.search}:{}),...(q.userId?{userId:q.userId}:{})});
-      await this.audit.record({appId,actor:{type:"admin",id:p.id},action:"admin.monitoring.read",resourceType:userId?"user-details":ep,resourceId:userId,outcome:"success",correlationId:r.correlationId,metadata:{endpoint:ep,limit,offset,searched:Boolean(q.search),filteredByUser:Boolean(q.userId)}});
+      await this.audit.record({appId,actor:{type:"admin",id:p.id},action:"admin.monitoring.read",resourceType:userId?"user-details":ep,...(userId?{resourceId:userId}:{}),outcome:"success",correlationId:r.correlationId,metadata:{endpoint:ep,limit,offset,searched:Boolean(q.search),filteredByUser:Boolean(q.userId)}});
       return{status:200,body:{data}};
     }catch{
       try{await this.audit.record({appId,actor:{type:"admin",id:p.id},action:"admin.monitoring.read",resourceType:userId?"user-details":ep,resourceId:userId,outcome:"failure",reasonCode:"MONITORING_READ_FAILED",correlationId:r.correlationId,metadata:{endpoint:ep}})}catch{}
