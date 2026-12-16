@@ -75,17 +75,22 @@ test("request context returns null when access-token authentication fails", asyn
 });
 
 test("runtime health reports database readiness without exposing driver errors", async () => {
-  const appId = "health-app" as import("../src/identity/identity.types.js").AppId;
   let queries = 0;
+  let releases = 0;
+  const client = {
+    query: async () => { queries += 1; return { rows: [{ "?column?": 1 }], rowCount: 1 }; },
+    release: () => { releases += 1; },
+  };
   const pool = {
     ...fakePool(async () => {}),
-    query: async () => { queries += 1; return { rows: [{ "?column?": 1 }], rowCount: 1 }; },
+    connect: async () => client,
   } as unknown as Pool;
   const runtime = createSocialCore({ pool, now: () => new Date("2030-01-01T00:00:00.000Z") });
   assert.deepEqual(await runtime.health.check(), {
     status: "ready", database: "up", checkedAt: "2030-01-01T00:00:00.000Z",
   });
-  assert.equal(queries, 1);
+  assert.equal(queries, 4);
+  assert.equal(releases, 1);
   await runtime.close();
   assert.deepEqual(await runtime.health.check(), {
     status: "not_ready", database: "unknown", checkedAt: "2030-01-01T00:00:00.000Z",
@@ -93,9 +98,13 @@ test("runtime health reports database readiness without exposing driver errors",
 });
 
 test("runtime health marks database failures as not ready and redacts errors", async () => {
+  const client = {
+    query: async () => { throw new Error("sensitive connection details"); },
+    release: () => {},
+  };
   const pool = {
     ...fakePool(async () => {}),
-    query: async () => { throw new Error("sensitive connection details"); },
+    connect: async () => client,
   } as unknown as Pool;
   const runtime = createSocialCore({ pool, now: () => new Date("2030-01-01T00:00:00.000Z") });
   assert.deepEqual(await runtime.health.check(), {
@@ -226,15 +235,27 @@ test("runtime shutdown rejects credential nonce issuance before touching persist
 
 test("runtime shutdown also drains active health checks", async () => {
   let releaseQuery!: () => void;
+  let queryStarted!: () => void;
   const queryGate = new Promise<void>((resolve) => { releaseQuery = resolve; });
+  const started = new Promise<void>(resolve => { queryStarted = resolve; });
   let endCalls = 0;
+  const client = {
+    query: async (text: string) => {
+      if (text === "SELECT 1") {
+        queryStarted();
+        await queryGate;
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => {},
+  };
   const pool = {
     ...fakePool(async () => { endCalls += 1; }),
-    query: async () => { await queryGate; return { rows: [], rowCount: 1 }; },
+    connect: async () => client,
   } as unknown as Pool;
   const runtime = createSocialCore({ pool, ownsPool: true });
   const checking = runtime.health.check();
-  await Promise.resolve();
+  await started;
   const closing = runtime.close();
   assert.equal(endCalls, 0, "pool must remain open while readiness query is active");
   releaseQuery();
