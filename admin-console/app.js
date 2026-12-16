@@ -2,7 +2,8 @@ const $=id=>document.getElementById(id);
 const S={view:"messages",appId:new URLSearchParams(location.search).get("appId")||"",offset:0,limit:50,users:[]};
 $("app-id").value=S.appId;
 const esc=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const dt=v=>v?new Intl.DateTimeFormat("fa-IR",{dateStyle:"medium",timeStyle:"short"}).format(new Date(v)):"—";
+const dt=v=>v?new Intl.DateTimeFormat(window.AdminI18n?.locale||"fa-IR",{dateStyle:"medium",timeStyle:"short"}).format(new Date(v)):"—";
+document.addEventListener("admin-language-change",()=>{if(S.appId)load();});
 function err(m=""){$("error").hidden=!m;$("error").textContent=m}
 function status(ok,t){$("status-dot").classList.toggle("muted",!ok);$("status-text").textContent=t;$("metric-status").textContent=ok?"متصل":"قطع"}
 async function api(path,p=new URLSearchParams()){const r=await fetch(path+(p.size?"?"+p:""),{credentials:"same-origin"}),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||"HTTP "+r.status);return j.data}
