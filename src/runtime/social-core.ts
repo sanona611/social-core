@@ -301,6 +301,14 @@ export class SocialCoreRuntime {
     return this.runTrackedOperation(() => this.authentication.authenticateTelegram({ ...input, replayStore: this.persistence }));
   }
 
+  /** Rotate a refresh token within its trusted app context and participate in graceful shutdown. */
+  rotateRefreshToken(input: { readonly appId: AppId; readonly refreshToken: string }) {
+    return this.runTrackedOperation(() => this.sessions.rotateRefreshToken({
+      appId: input.appId,
+      presentedToken: input.refreshToken,
+    }));
+  }
+
   /** Closes only an owned pool; concurrent callers await the same shutdown operation. */
   close(): Promise<void> {
     if (this.closePromise) return this.closePromise;

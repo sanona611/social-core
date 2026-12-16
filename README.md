@@ -56,6 +56,26 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const persistence = new PostgresPersistence(pool);
 ```
 
+## Session refresh
+
+Refresh tokens are opaque, single-use credentials. Resolve the app from trusted server routing, then call the runtime helper; do not accept an app ID from the request body. The helper binds rotation to that app and participates in graceful shutdown.
+
+```ts
+const tokens = await socialCore.rotateRefreshToken({
+  appId: appIdFromTrustedHostMapping,
+  refreshToken: request.body.refreshToken,
+});
+
+response.json({
+  accessToken: tokens.accessToken,
+  refreshToken: tokens.refreshToken,
+  accessExpiresAt: tokens.accessExpiresAt,
+  refreshExpiresAt: tokens.refreshExpiresAt,
+});
+```
+
+Return only the newly issued token pair. Treat refresh-token reuse as a compromised session family: revoke the family and require the user to authenticate again. Never log either token.
+
 ## Authenticated request context
 
 Use `runtime.authenticateRequest({ appId, accessToken })` at the backend HTTP boundary. The host must resolve `appId` from trusted routing or server configuration (for example, a server-owned hostname-to-app mapping); do not accept it as authoritative from a request body, query parameter, or unverified header. Pass the raw bearer token after validating the expected Authorization scheme.
