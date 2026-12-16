@@ -434,15 +434,20 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         clientMessageId:`client-1-${suffix}`,body:"hello",now,
       });
       assert.equal(replay.messageId,first.messageId);
+      const raceSender = `message-race-sender-${suffix}` as AppUserId;
+      const raceRecipient = `message-race-recipient-${suffix}` as AppUserId;
+      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3)", [appA,raceSender,raceRecipient]);
+      const raceFriendship = await persistence.sendFriendRequest({appId:appA,requesterId:raceSender,addresseeId:raceRecipient,now});
+      await persistence.respondToFriendRequest({appId:appA,requestId:raceFriendship.requestId,actorId:raceRecipient,accept:true,now});
       const concurrentKey = `client-concurrent-${suffix}`;
       const concurrent = await Promise.all([
-        persistence.sendMessage({appId:appA,senderId:alice,recipientId:bob,messageId:`concurrent-a-${suffix}`,clientMessageId:concurrentKey,body:"same body",now}),
-        persistence.sendMessage({appId:appA,senderId:alice,recipientId:bob,messageId:`concurrent-b-${suffix}`,clientMessageId:concurrentKey,body:"same body",now}),
+        persistence.sendMessage({appId:appA,senderId:raceSender,recipientId:raceRecipient,messageId:`concurrent-a-${suffix}`,clientMessageId:concurrentKey,body:"same body",now}),
+        persistence.sendMessage({appId:appA,senderId:raceSender,recipientId:raceRecipient,messageId:`concurrent-b-${suffix}`,clientMessageId:concurrentKey,body:"same body",now}),
       ]);
       assert.equal(concurrent[0].messageId, concurrent[1].messageId);
       const concurrentCount = await pool.query(
         "SELECT count(*)::int AS count FROM social_messages WHERE app_id=$1 AND sender_id=$2 AND client_message_id=$3",
-        [appA,alice,concurrentKey],
+        [appA,raceSender,concurrentKey],
       );
       assert.equal(concurrentCount.rows[0].count, 1);
       await assert.rejects(persistence.sendMessage({
@@ -540,6 +545,12 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       const claimNow = new Date(now.getTime()+1000);
       // The outbox is global across apps; earlier integration runs may leave
       // unrelated pending events ahead of this app's event in the ordered batch.
+      // Give this test's event an old deterministic availability time so it
+      // is first in the global queue even when prior runs left a backlog.
+      await pool.query(
+        "UPDATE social_notification_outbox SET available_at='1900-01-01T00:00:00.000Z' WHERE app_id=$1 AND event_key=$2",
+        [appA, `message:${first.messageId}:recipient:${bob}`],
+      );
       const claimed = await persistence.claimNotificationOutbox({
         now:claimNow,lockUntil:new Date(now.getTime()+60000),
         limit:1000,
