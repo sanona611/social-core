@@ -162,7 +162,7 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
 
     await t.test("tenant identity cannot be changed through caller-controlled settings", async () => {
       const result = await asTenant(roleA, async (client) => {
-        await client.query("SELECT set_config('app.current_id', $1, true)", [appB]);
+        await client.query("SET LOCAL app.current_id = $1", [appB]);
         const mapped = await client.query("SELECT social_current_app_id() AS app_id");
         const visible = await client.query("SELECT app_id FROM social_apps");
         return { mapped: mapped.rows[0].app_id, visible: visible.rows.map(row => row.app_id) };
