@@ -38,6 +38,7 @@ import type { RequestAuthenticationInput } from "./request-guard.js";
 import { SocialCoreMaintenance } from "./maintenance.js";
 import { SocialCoreHealth } from "./health.js";
 import { SocialCoreClient, SocialCoreAdmin } from "./facades.js";
+import { SocialCoreAdminMonitoring } from "../admin/admin-monitoring.service.js";
 
 export interface SocialCoreOptions {
   /** A shared pg Pool. The runtime does not close it unless ownsPool is true. */
@@ -223,7 +224,7 @@ export class SocialCoreRuntime {
     this.auditVerification = new AuditChainVerificationService(this.persistence);
     this.consent = new ConsentEngineService(this.persistence, { generate: randomUUID }, now, this.capabilities);
     this.client = new SocialCoreClient((input, operation) => this.executeApiRequest(input, operation), this.messaging, this.friendships, this.notifications, this.sessions, this.profiles, this.presence, this.moderation);
-    this.admin = new SocialCoreAdmin(this.notificationOutboxOperations);
+    this.admin = new SocialCoreAdmin(this.notificationOutboxOperations, new SocialCoreAdminMonitoring(pool));
     this.identityLinking = options.accountProofVerifier
       ? new IdentityLinkingService(options.accountProofVerifier, this.persistence,
           { generate: () => randomUUID() as GlobalUserId }, now, this.capabilities)

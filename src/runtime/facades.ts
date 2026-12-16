@@ -1,4 +1,5 @@
 import type { AppId, AppUserId } from "../identity/identity.types.js";
+import type { SocialCoreAdminMonitoring } from "../admin/admin-monitoring.service.js";
 import type { FriendshipService } from "../friendship/friendship.service.js";
 import type { MessagingService } from "../messaging/messaging.service.js";
 import type { NotificationsService } from "../notifications/notifications.service.js";
@@ -229,5 +230,5 @@ export class SocialCoreAdmin {
     listDeadLetters(input: { appId: AppId; before?: string | null; limit?: number }): Promise<NotificationDeadLetterPage>;
     requeueDeadLetter(input: { appId: AppId; eventId: string }): Promise<boolean>;
     getStats(input: { appId: AppId }): Promise<NotificationOutboxStats>;
-  }) {}
+  }, readonly monitoring: SocialCoreAdminMonitoring) {}
 }
