@@ -408,9 +408,9 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
                 ) AS account_restricted
          FROM social_refresh_tokens r
          JOIN social_sessions s ON s.session_id=r.session_id
-         WHERE r.token_hash=$1
+         WHERE r.token_hash=$1 AND ($3::text IS NULL OR s.app_id=$3)
          FOR UPDATE OF r,s`,
-        [input.presentedTokenHash,input.now],
+        [input.presentedTokenHash,input.now,input.appId ?? null],
       );
       const previous = found.rows[0];
       if (!previous) return { status: "not_found" };

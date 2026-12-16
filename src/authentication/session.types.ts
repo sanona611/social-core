@@ -36,6 +36,8 @@ export interface CreateSessionInput {
 }
 
 export interface RotateRefreshTokenInput {
+  /** Optional only for direct legacy persistence callers; runtime service always supplies it. */
+  readonly appId?: AppId;
   readonly presentedTokenHash: string;
   readonly now: Date;
   readonly nextAccessTokenHash: string;

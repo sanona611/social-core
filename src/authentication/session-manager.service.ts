@@ -70,8 +70,8 @@ export class SessionManagerService {
     return { appUserId: resolved.appUserId, accountCreated: resolved.created, session: { sessionId, accessToken, refreshToken, accessExpiresAt, refreshExpiresAt } };
   }
 
-  async rotateRefreshToken(presentedToken: string): Promise<SessionTokenPair> {
-    if (typeof presentedToken !== "string" || presentedToken.length < 32 || presentedToken.length > 512) {
+  async rotateRefreshToken(input: { readonly appId: AppId; readonly presentedToken: string }): Promise<SessionTokenPair> {
+    if (!input.appId || typeof input.presentedToken !== "string" || input.presentedToken.length < 32 || input.presentedToken.length > 512) {
       throw new InvalidRefreshTokenError();
     }
     const now = this.now();
@@ -84,7 +84,7 @@ export class SessionManagerService {
       replacedByTokenId: null, revokedAt: null,
     };
     const result = await this.persistence.rotateRefreshTokenAtomically({
-      presentedTokenHash: hashToken(presentedToken), now,
+      appId: input.appId, presentedTokenHash: hashToken(input.presentedToken), now,
       nextAccessTokenHash: hashToken(accessToken),
       nextAccessExpiresAt: new Date(now.getTime() + this.accessTtl * 1000),
       nextRefreshToken: nextRefresh,
