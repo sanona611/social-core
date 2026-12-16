@@ -31,6 +31,9 @@ export class SocialCoreClient {
     sendRequest(input: ProtectedRequest & { addresseeId: AppUserId }): Promise<SocialCoreApiExecution<Awaited<ReturnType<FriendshipService["sendRequest"]>>>>;
     acceptRequest(input: ProtectedRequest & { requestId: string }): Promise<SocialCoreApiExecution<Awaited<ReturnType<FriendshipService["acceptRequest"]>>>>;
     rejectRequest(input: ProtectedRequest & { requestId: string }): Promise<SocialCoreApiExecution<Awaited<ReturnType<FriendshipService["rejectRequest"]>>>>;
+    cancelRequest(input: ProtectedRequest & { requestId: string }): Promise<SocialCoreApiExecution<Awaited<ReturnType<FriendshipService["cancelRequest"]>>>>;
+    removeFriend(input: ProtectedRequest & { friendId: AppUserId }): Promise<SocialCoreApiExecution<Awaited<ReturnType<FriendshipService["removeFriend"]>>>>;
+    listRequests(input: ProtectedRequest & { direction: "incoming" | "outgoing"; limit?: number; offset?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<FriendshipService["listRequests"]>>>>;
     block(input: ProtectedRequest & { blockedId: AppUserId }): Promise<SocialCoreApiExecution<void>>;
     unblock(input: ProtectedRequest & { blockedId: AppUserId }): Promise<SocialCoreApiExecution<boolean>>;
     listFriends(input: ProtectedRequest & { limit?: number; offset?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<FriendshipService["listFriends"]>>>>;
