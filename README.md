@@ -415,7 +415,7 @@ The token bucket allows a burst up to `capacity`, then replenishes at `refillPer
 
 ## Background maintenance
 
-The runtime exposes a trusted maintenance facade for bounded cleanup batches. Run it from a server-side scheduler or worker, never from tenant-facing requests. Presence leases are pruned against the current clock; rate-limit buckets are pruned only when older than the retention cutoff you explicitly provide. Both operations support bounded batches and use PostgreSQL row locking with `SKIP LOCKED`, so multiple workers can run concurrently.
+The runtime exposes a trusted maintenance facade for bounded cleanup batches. Run it from a server-side scheduler or worker, never from tenant-facing requests. Presence leases are pruned against the current clock; rate-limit buckets are pruned only when older than the retention cutoff you explicitly provide. All operations support bounded batches and use PostgreSQL row locking with `SKIP LOCKED`, so multiple workers can run concurrently. Expired OIDC credential nonces and Telegram initData replay digests are removed; unexpired authentication artifacts are retained. `pruneSecurityArtifacts({ limit })` runs this cleanup independently, and `runBatch` includes it alongside presence and rate-limit cleanup.
 
 ```ts
 const presenceRows = await socialCore.maintenance.prunePresence({ limit: 1000 });

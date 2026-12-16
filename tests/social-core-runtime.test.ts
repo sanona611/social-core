@@ -206,6 +206,22 @@ test("runtime shutdown also drains active health checks", async () => {
   assert.equal(endCalls, 1);
 });
 
+test("runtime security maintenance removes expired auth artifacts through tracked operations", async () => {
+  const runtime = createSocialCore({ pool: fakePool(async () => {}) });
+  let calls = 0;
+  runtime.persistence.pruneExpiredSecurityArtifacts = async ({ now, limit }) => {
+    calls += 1;
+    assert.ok(now instanceof Date);
+    assert.equal(limit, 25);
+    return { credentialNoncesDeleted: 2, telegramReplaysDeleted: 3 };
+  };
+  assert.deepEqual(await runtime.maintenance.pruneSecurityArtifacts({ limit: 25 }),
+    { credentialNoncesDeleted: 2, telegramReplaysDeleted: 3 });
+  assert.equal(calls, 1);
+  await runtime.close();
+  await assert.rejects(() => runtime.maintenance.pruneSecurityArtifacts(), /shutting down/);
+});
+
 test("runtime shutdown rejects new maintenance work", async () => {
   const runtime = createSocialCore({ pool: fakePool(async () => {}), ownsPool: true });
   await runtime.close();
