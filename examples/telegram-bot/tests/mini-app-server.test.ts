@@ -187,6 +187,20 @@ test("Mini App validates message requests and revokes the Social Core session on
     const crossInstance = await fetch(`${secondBase}/api/me`, { headers: { Cookie: cookie } });
     assert.equal(crossInstance.status, 200);
 
+    const duplicateSessionCookie = await fetch(`${secondBase}/api/me`, {
+      headers: { Cookie: `${cookie}; ${cookie}` },
+    });
+    assert.equal(duplicateSessionCookie.status, 401);
+    assert.deepEqual(await duplicateSessionCookie.json(), { error: "UNAUTHENTICATED" });
+
+    const extraRequestPathSegment = await fetch(`${base}/api/requests/request-1/extra/reject`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
+      body: "{}",
+    });
+    assert.equal(extraRequestPathSegment.status, 405);
+    assert.deepEqual(await extraRequestPathSegment.json(), { error: "METHOD_NOT_ALLOWED" });
+
     authAllowed = false;
     const throttled = await fetch(`${base}/api/auth/telegram`, {
       method: "POST",
