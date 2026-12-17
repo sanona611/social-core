@@ -36,6 +36,20 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
   const root = resolve(process.env.MINI_APP_DIR || resolve(process.cwd(), "../../telegram-mini-app"));
   const verifier = new TelegramMiniAppVerifier({ botToken: input.botToken, maxAuthAgeSeconds: 300 });
   const sessions = new Map<string, Session>();
+  const authAttempts = new Map<string, { count: number; resetAt: number }>();
+  const pruneExpiredSessions = (now = Date.now()): void => {
+    for (const [key, value] of sessions) if (value.expiresAt <= now) sessions.delete(key);
+  };
+  const allowAuthAttempt = (key: string, now = Date.now()): boolean => {
+    const current = authAttempts.get(key);
+    if (!current || current.resetAt <= now) {
+      authAttempts.set(key, { count: 1, resetAt: now + 60_000 });
+      return true;
+    }
+    if (current.count >= 15) return false;
+    current.count += 1;
+    return true;
+  };
   const files: Record<string, { file: string; type: string }> = {
     "/": { file: "index.html", type: "text/html; charset=utf-8" },
     "/index.html": { file: "index.html", type: "text/html; charset=utf-8" },
@@ -52,6 +66,11 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
         }
       }
       if (url.pathname === "/api/auth/telegram" && req.method === "POST") {
+        const now = Date.now();
+        pruneExpiredSessions(now);
+        for (const [key, value] of authAttempts) if (value.resetAt <= now) authAttempts.delete(key);
+        const remoteAddress = req.socket.remoteAddress || "unknown";
+        if (!allowAuthAttempt(remoteAddress, now)) return json(res, 429, { error: "AUTH_RATE_LIMITED" });
         const payload = await body(req);
         if (typeof payload.initData !== "string") return json(res, 400, { error: "INIT_DATA_REQUIRED" });
         const auth = await input.social.authentication.authenticateTelegram({
@@ -71,6 +90,7 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
         return res.end(JSON.stringify({ authenticated: true }));
       }
       if (url.pathname.startsWith("/api/")) {
+        pruneExpiredSessions();
         const cookie = req.headers.cookie || "";
         const sid = cookie.split(";").map(v => v.trim()).find(v => v.startsWith("sc_mini_session="))?.slice("sc_mini_session=".length);
         const session = sid ? sessions.get(sid) : undefined;
@@ -85,7 +105,6 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
         }
         const auth = { appId: input.appId, authorizationHeader: `Bearer ${session.token}` };
         await input.social.client.presence.heartbeat(auth).catch(() => undefined);
-        for (const [key, value] of sessions) if (value.expiresAt <= Date.now()) sessions.delete(key);
         if (req.method === "POST" && url.pathname === "/api/messages") {
           const payload = await body(req);
           if (typeof payload.recipientId !== "string" || typeof payload.body !== "string" || !payload.body.trim() || payload.body.length > 4000) return json(res, 400, { error: "INVALID_MESSAGE" });
