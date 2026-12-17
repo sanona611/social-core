@@ -23,6 +23,9 @@ export class PresenceService {
 
   constructor(private readonly port: PresencePort, options: PresenceServiceOptions) {
     this.now = options.now ?? (() => new Date());
+    if (typeof this.now !== "function") {
+      throw new TypeError("PresenceService clock must be a function.");
+    }
     this.leaseTtlSeconds = options.leaseTtlSeconds ?? 90;
     this.maxFriendsPageSize = options.maxFriendsPageSize ?? 100;
     if (!options.capabilities) throw new TypeError("PresenceService requires an AppCapabilityChecker.");
@@ -35,6 +38,14 @@ export class PresenceService {
     }
   }
 
+  private currentTime(): Date {
+    const value = this.now();
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+      throw new InvalidPresenceInputError("PresenceService clock must return a valid Date.");
+    }
+    return new Date(value.getTime());
+  }
+
   async heartbeat(input: { appId: AppId; userId: AppUserId; sessionId: string }): Promise<PresenceHeartbeat> {
     this.validateIdentity(input.appId, input.userId);
     await this.capabilities.assertEnabled(input.appId, "presence");
@@ -44,6 +55,9 @@ export class PresenceService {
     }
     const now = this.now();
     const expiresAt = new Date(now.getTime() + this.leaseTtlSeconds * 1000);
+    if (!Number.isFinite(expiresAt.getTime()) || expiresAt <= now) {
+      throw new InvalidPresenceInputError("Presence lease expiry is outside the valid date range.");
+    }
     await this.port.heartbeat({ appId: input.appId, userId: input.userId, sessionId, now, expiresAt });
     return { sessionId, expiresAt };
   }

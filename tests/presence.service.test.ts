@@ -95,3 +95,28 @@ testCase("presence hides last-seen data when the capability is disabled", async 
     /CAPABILITY_DISABLED/,
   );
 });
+
+
+testCase("presence validates its clock before persistence and clones returned timestamps", async () => {
+  const port = new MemoryPresence();
+  const invalid = new PresenceService(port, { now: () => new Date(Number.NaN), capabilities: allowAllCapabilities });
+  await assert.rejects(
+    invalid.heartbeat({ appId, userId, sessionId: "session-123456" }),
+    { code: "INVALID_PRESENCE_INPUT" },
+  );
+  assert.equal(port.leases.size, 0);
+
+  const source = new Date(fixedNow);
+  const service = new PresenceService(port, { now: () => source, capabilities: allowAllCapabilities });
+  const result = await service.heartbeat({ appId, userId, sessionId: "session-abcdef" });
+  source.setTime(0);
+  assert.equal(result.expiresAt.toISOString(), "2026-12-15T12:01:30.000Z");
+  assert.equal(port.leases.get(`${appId}:${userId}:session-abcdef`)?.toISOString(), "2026-12-15T12:01:30.000Z");
+});
+
+testCase("presence rejects a non-function clock at construction", () => {
+  assert.throws(() => new PresenceService(new MemoryPresence(), {
+    now: 123 as unknown as () => Date,
+    capabilities: allowAllCapabilities,
+  }), /clock must be a function/);
+});
