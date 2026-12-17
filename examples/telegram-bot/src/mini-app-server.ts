@@ -9,6 +9,9 @@ const toAppUserId = (value: string): AppUserId | null =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
     ? value as AppUserId
     : null;
+const decodePathSegment = (value: string): string | null => {
+  try { return decodeURIComponent(value); } catch { return null; }
+};
 const json = (res: ServerResponse, status: number, data: unknown) => {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cross-Origin-Resource-Policy": "same-origin", "X-Frame-Options": "DENY" });
   res.end(JSON.stringify(data));
@@ -148,7 +151,7 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
           return json(res, result.status === "success" ? 201 : 403, result.status === "success" ? result.value : { error: "REQUEST_NOT_SENT" });
         }
         if (req.method === "POST" && url.pathname.startsWith("/api/requests/") && url.pathname.endsWith("/reject")) {
-          const requestId = decodeURIComponent(url.pathname.split("/")[3] || "");
+          const requestId = decodePathSegment(url.pathname.split("/")[3] || "") || "";
           if (!requestId || requestId.length > 128) return json(res, 400, { error: "REQUEST_ID_REQUIRED" });
           const result = await input.social.client.friendships.rejectRequest({ ...auth, requestId });
           return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? { rejected: true } : { error: "REQUEST_NOT_REJECTED" });
@@ -160,7 +163,7 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
           return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? { accepted: true } : { error: "REQUEST_NOT_ACCEPTED" });
         }
         if (req.method === "POST" && url.pathname.startsWith("/api/friends/") && (url.pathname.endsWith("/remove") || url.pathname.endsWith("/block"))) {
-          const parts = url.pathname.split("/"); const friendId = toAppUserId(decodeURIComponent(parts[3] || ""));
+          const parts = url.pathname.split("/"); const friendId = toAppUserId(decodePathSegment(parts[3] || "") || "");
           if (!friendId) return json(res, 400, { error: "INVALID_FRIEND_ID" });
           const blocked = url.pathname.endsWith("/block");
           const result = blocked ? await input.social.client.friendships.block({ ...auth, blockedId: friendId }) : await input.social.client.friendships.removeFriend({ ...auth, friendId });
