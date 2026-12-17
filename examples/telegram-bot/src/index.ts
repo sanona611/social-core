@@ -499,8 +499,8 @@ const shutdown = (): Promise<void> => {
   if (shutdownPromise) return shutdownPromise;
 
   shutdownPromise = (async () => {
-    bot.stop();
     const results = await Promise.allSettled([
+      Promise.resolve().then(() => bot.stop()),
       closeHttpServer(adminServer),
       closeHttpServer(miniAppServer),
       social.notificationOutboxWorker?.stop() ?? Promise.resolve(),
