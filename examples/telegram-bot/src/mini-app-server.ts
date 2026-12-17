@@ -87,6 +87,19 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
           verifier,
           replayStore: input.social.persistence,
         });
+        const authorization = { appId: input.appId, authorizationHeader: `Bearer ${auth.session.accessToken}` };
+        const profile = await input.social.client.profiles.get(authorization);
+        if (profile.status !== "success") throw new Error("MINI_APP_PROFILE_UNAVAILABLE");
+        if (!profile.value) {
+          const telegramUser = verifier.verify(payload.initData).user;
+          const displayName = [telegramUser.first_name, telegramUser.last_name]
+            .filter((value): value is string => typeof value === "string")
+            .join(" ").trim() || "Telegram user";
+          const saved = await input.social.client.profiles.save({
+            ...authorization, displayName, username: null, bio: null, avatarUrl: null,
+          });
+          if (saved.status !== "success") throw new Error("MINI_APP_PROFILE_CREATION_FAILED");
+        }
         const sid = randomBytes(32).toString("base64url");
         sessions.set(sid, { token: auth.session.accessToken, expiresAt: auth.session.accessExpiresAt.getTime(), socialSessionId: auth.session.sessionId });
         res.writeHead(200, {
