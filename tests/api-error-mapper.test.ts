@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ApiErrorMapper } from "../src/api-errors/api-error-mapper.js";
+import { createSocialCoreApiErrorMapper } from "../src/api-errors/default-social-core-errors.js";
+import { InvalidRateLimitInputError } from "../src/rate-limit/rate-limit.types.js";
 class InvalidInputError extends Error {}
 test("maps registered errors to stable safe responses", () => {
  const mapper = new ApiErrorMapper().register(InvalidInputError, { status: 400, code: "INVALID_INPUT", category: "validation", message: "The request is invalid." });
@@ -16,4 +18,12 @@ test("rejects duplicate registrations and invalid definitions", () => {
  mapper.register(InvalidInputError, d);
  assert.throws(() => mapper.register(InvalidInputError, d), /already registered/);
  assert.throws(() => new ApiErrorMapper({ status: 200, code: "OK", category: "internal", message: "bad" }), /Invalid API error/);
+});
+
+test("default SocialCore mapper classifies invalid rate-limit input as validation", () => {
+ const mapped = createSocialCoreApiErrorMapper().map(new InvalidRateLimitInputError("sensitive details"));
+ assert.deepEqual(mapped, {
+  status: 400,
+  body: { error: { code: "INVALID_REQUEST", category: "validation", message: "The request is invalid." } },
+ });
 });
