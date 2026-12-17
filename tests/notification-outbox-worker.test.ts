@@ -180,3 +180,31 @@ test("outbox worker rejects an invalid jitter value without persisting an invali
   await assert.rejects(worker.runOnce(), /random source must return a value/);
   assert.deepEqual(calls.map(call => call.method), ["claim"]);
 });
+
+test("outbox worker schedules retry when delivery succeeded but acknowledgement failed", async () => {
+  const calls: string[] = [];
+  let deliveries = 0;
+  const port = {
+    async claimNotificationOutbox() { calls.push("claim"); return [event()]; },
+    async completeNotificationOutbox() { calls.push("complete"); throw new Error("temporary database failure"); },
+    async failNotificationOutbox(input: unknown) {
+      calls.push("fail");
+      const failure = input as { deadLetter: boolean; availableAt: Date };
+      assert.equal(failure.deadLetter, false);
+      assert.ok(failure.availableAt instanceof Date);
+      return true;
+    },
+  } as unknown as NotificationPort;
+  const worker = new NotificationOutboxWorker(port, {
+    handler: async () => { deliveries += 1; },
+    now: () => new Date(1000),
+    random: () => 0,
+    retryBaseMs: 100,
+  });
+
+  assert.deepEqual(await worker.runOnce(), {
+    claimed: 1, delivered: 0, retried: 1, deadLettered: 0, leaseLost: 0,
+  });
+  assert.equal(deliveries, 1);
+  assert.deepEqual(calls, ["claim", "complete", "fail"]);
+});
