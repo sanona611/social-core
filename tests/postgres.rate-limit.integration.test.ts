@@ -70,10 +70,12 @@ test("PostgreSQL distributed rate limiting integration", { skip: !databaseUrl },
     const pruned = await persistence.prune({ olderThan: new Date(now.getTime() + 2_000), limit: 10 });
     assert.equal(pruned, 2);
     const rows = await pool.query(
-      "SELECT count(*)::int AS count FROM social_rate_limit_buckets WHERE app_id = ANY($1::varchar[])",
+      "SELECT policy_key, updated_at FROM social_rate_limit_buckets WHERE app_id = ANY($1::varchar[])",
       [[appA, appB]],
     );
-    assert.equal(rows.rows[0].count, 0);
+    assert.equal(rows.rows.length, 1);
+    assert.equal(rows.rows[0].policy_key, monotonicPolicy.key);
+    assert.equal(new Date(rows.rows[0].updated_at).getTime(), later.getTime() + 1_000);
   } finally {
     await pool.query("DELETE FROM social_apps WHERE app_id = ANY($1::varchar[])", [[appA, appB]]);
     await pool.end();
