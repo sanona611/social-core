@@ -12,7 +12,15 @@ export function createBoundedExpiringMap<K, V>(options: BoundedExpiringMapOption
     throw new RangeError("ttlMs must be a positive finite number");
   }
 
-  const now = options.now ?? Date.now;
+  if (options.now !== undefined && typeof options.now !== "function") {
+    throw new TypeError("now must be a function");
+  }
+  const clock = options.now ?? Date.now;
+  const readNow = (): number => {
+    const timestamp = clock();
+    if (!Number.isFinite(timestamp)) throw new RangeError("now must return a finite number");
+    return timestamp;
+  };
   const entries = new Map<K, { value: V; expiresAt: number }>();
 
   const pruneExpired = (timestamp: number): void => {
@@ -23,12 +31,12 @@ export function createBoundedExpiringMap<K, V>(options: BoundedExpiringMapOption
 
   return {
     get size(): number {
-      pruneExpired(now());
+      pruneExpired(readNow());
       return entries.size;
     },
 
     get(key: K): V | undefined {
-      const timestamp = now();
+      const timestamp = readNow();
       const entry = entries.get(key);
       if (!entry) return undefined;
       if (entry.expiresAt <= timestamp) {
@@ -49,7 +57,7 @@ export function createBoundedExpiringMap<K, V>(options: BoundedExpiringMapOption
         if (oldestKey === undefined) break;
         entries.delete(oldestKey);
       }
-      entries.set(key, { value, expiresAt: timestamp + options.ttlMs });
+      entries.set(key, { value, expiresAt });
     },
 
     delete(key: K): boolean {

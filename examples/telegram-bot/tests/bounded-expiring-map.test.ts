@@ -35,3 +35,22 @@ test("rejects invalid capacity and TTL configuration", () => {
   assert.throws(() => createBoundedExpiringMap({ maxEntries: 0, ttlMs: 100 }), /maxEntries/);
   assert.throws(() => createBoundedExpiringMap({ maxEntries: 1, ttlMs: 0 }), /ttlMs/);
 });
+
+test("rejects an invalid clock and non-finite clock readings", () => {
+  assert.throws(() => createBoundedExpiringMap({ maxEntries: 1, ttlMs: 100, now: 1 as never }), /now must be a function/);
+  const cache = createBoundedExpiringMap<string, string>({ maxEntries: 1, ttlMs: 100, now: () => Number.NaN });
+  assert.throws(() => cache.set("key", "value"), /finite number/);
+  assert.throws(() => cache.get("key"), /finite number/);
+  assert.throws(() => cache.size, /finite number/);
+});
+
+test("rejects expiration overflow without evicting existing entries", () => {
+  let now = 0;
+  const cache = createBoundedExpiringMap<string, string>({ maxEntries: 1, ttlMs: Number.MAX_VALUE, now: () => now });
+  cache.set("existing", "kept");
+  now = Number.MAX_VALUE;
+  assert.throws(() => cache.set("new", "value"), /expiration must be finite/);
+  now = 0;
+  assert.equal(cache.get("existing"), "kept");
+  assert.equal(cache.size, 1);
+});
