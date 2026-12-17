@@ -243,6 +243,52 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal(active.length,1);
     });
 
+    await t.test("concurrent refresh rotation and session revocation use session-first locking", async () => {
+      const user = `concurrent-rotate-revoke-user-${suffix}` as AppUserId;
+      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)", [appA,user]);
+      const sessionId = randomUUID();
+      const familyId = randomUUID();
+      const refreshHash = uniqueHash("concurrent-rotate-revoke-refresh");
+      await persistence.createSessionAtomically({
+        session: {
+          id: sessionId, appId: appA, appUserId: user,
+          accessTokenHash: uniqueHash("concurrent-rotate-revoke-access"),
+          createdAt: now, accessExpiresAt: new Date(now.getTime()+60_000), revokedAt: null,
+        },
+        refreshToken: {
+          id: randomUUID(), sessionId, familyId, tokenHash: refreshHash,
+          issuedAt: now, expiresAt: new Date(now.getTime()+30*86_400_000),
+          consumedAt: null, replacedByTokenId: null, revokedAt: null,
+        },
+      });
+      const rotation = persistence.rotateRefreshTokenAtomically({
+        presentedTokenHash: refreshHash,
+        now: new Date(now.getTime()+1000),
+        nextAccessTokenHash: uniqueHash("concurrent-rotate-revoke-next-access"),
+        nextAccessExpiresAt: new Date(now.getTime()+61_000),
+        nextRefreshToken: {
+          id: randomUUID(), tokenHash: uniqueHash("concurrent-rotate-revoke-next-refresh"),
+          issuedAt: new Date(now.getTime()+1000), expiresAt: new Date(now.getTime()+31*86_400_000),
+          consumedAt: null, replacedByTokenId: null, revokedAt: null,
+        },
+      });
+      const revocation = persistence.revokeSessionAtomically({
+        appId: appA, appUserId: user, sessionId, revokedAt: new Date(now.getTime()+1001),
+      });
+      const [rotated] = await Promise.all([rotation,revocation]);
+      assert.ok(rotated.status==="rotated" || rotated.status==="revoked");
+      const state = await pool.query(
+        `SELECT s.revoked_at, count(r.token_id)::int AS token_count,
+                count(r.token_id) FILTER (WHERE r.revoked_at IS NOT NULL)::int AS revoked_count
+         FROM social_sessions s LEFT JOIN social_refresh_tokens r ON r.session_id=s.session_id
+         WHERE s.session_id=$1 GROUP BY s.session_id`,
+        [sessionId],
+      );
+      assert.ok(state.rows[0].revoked_at);
+      assert.ok(state.rows[0].token_count>=1);
+      assert.equal(state.rows[0].revoked_count,state.rows[0].token_count);
+    });
+
     await t.test("session listing and revoke-other are account-scoped and revoke refresh credentials atomically", async () => {
       const user = `session-management-user-${suffix}` as AppUserId;
       const otherUser = `session-management-other-${suffix}` as AppUserId;
