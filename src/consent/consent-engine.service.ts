@@ -79,7 +79,7 @@ export class ConsentEngineService {
         occurredAt: new Date(auditEvent.occurredAt.getTime()),
       },
     });
-    return this.cloneConsent(persisted);
+    return this.cloneConsent(persisted.id === consent.id ? consent : persisted);
   }
 
   async revoke(input: RevokeConsentInput): Promise<SharingConsent> {
