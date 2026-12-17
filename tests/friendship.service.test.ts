@@ -51,3 +51,40 @@ test("friendship service rejects invalid maximum page sizes", async () => {
     assert.throws(() => new FriendshipService({} as FriendshipPort, { capabilities: allowAllCapabilities, maxPageSize }), TypeError);
   }
 });
+
+
+test("friendship writes reject invalid injected clock values", async () => {
+  const invalidClocks = [
+    () => null as unknown as Date,
+    () => "2026-01-01" as unknown as Date,
+    () => new Date(Number.NaN),
+  ];
+  for (const now of invalidClocks) {
+    const service = new FriendshipService({} as FriendshipPort, { now, capabilities: allowAllCapabilities });
+    await assert.rejects(service.sendRequest({ appId, requesterId: alice, addresseeId: bob }), InvalidFriendshipInputError);
+    await assert.rejects(service.acceptRequest({ appId, requestId: "request-1", actorId: bob }), InvalidFriendshipInputError);
+    await assert.rejects(service.rejectRequest({ appId, requestId: "request-1", actorId: bob }), InvalidFriendshipInputError);
+    await assert.rejects(service.cancelRequest({ appId, requestId: "request-1", actorId: alice }), InvalidFriendshipInputError);
+    await assert.rejects(service.removeFriend({ appId, userId: alice, friendId: bob }), InvalidFriendshipInputError);
+    await assert.rejects(service.block({ appId, blockerId: alice, blockedId: bob }), InvalidFriendshipInputError);
+  }
+});
+
+test("friendship persistence receives an independent clock snapshot", async () => {
+  const source = new Date("2026-01-01T00:00:00.000Z");
+  let observed: Date | undefined;
+  const port = {
+    async sendFriendRequest(input: { now: Date }) {
+      observed = input.now;
+      return {
+        requestId: "request-1", appId, requesterId: alice, addresseeId: bob,
+        status: "pending" as const, createdAt: input.now, updatedAt: input.now,
+      };
+    },
+  } as unknown as FriendshipPort;
+  const service = new FriendshipService(port, { now: () => source, capabilities: allowAllCapabilities });
+  await service.sendRequest({ appId, requesterId: alice, addresseeId: bob });
+  assert.ok(observed);
+  assert.notStrictEqual(observed, source);
+  assert.equal(observed.getTime(), source.getTime());
+});
