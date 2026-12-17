@@ -65,7 +65,11 @@ test("Mini App validates message requests and revokes the Social Core session on
           return { status: "success" };
         },
       },
-      profiles: {\n        async get() { return { status: "success", value: null }; },\n        async save(input: Record<string, unknown>) { savedProfiles.push(input); return { status: "success", value: input }; },\n      },\n      messaging: {
+      profiles: {
+        async get() { return { status: "success", value: null }; },
+        async save(input: Record<string, unknown>) { savedProfiles.push(input); return { status: "success", value: input }; },
+      },
+      messaging: {
         async sendMessage(input: Record<string, unknown>) {
           sent.push(input);
           return { status: "success", value: { messageId: "message-1" } };
