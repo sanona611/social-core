@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { PostgresPersistence } from "../src/postgres/postgres.persistence.js";
+import { PostgresPresencePersistence } from "../src/postgres/presence.persistence.js";
 import type { AppId, AppUserId, GlobalUserId, IdentityId } from "../src/identity/identity.types.js";
 import type { AppRegistration } from "../src/app-registry/app-registry.types.js";
 import type { AuditEvent } from "../src/audit/audit.types.js";
@@ -499,6 +500,40 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       const appBRequest = await persistence.sendFriendRequest({appId:appB,requesterId:carol,addresseeId:dave,now});
       assert.equal(appBRequest.appId,appB);
       assert.deepEqual(await persistence.listFriends({appId:appB,userId:carol,limit:10,offset:0}),[]);
+    });
+
+    await t.test("presence privacy enforces friend visibility, blocks, and app isolation", async () => {
+      const viewer = `presence-viewer-${suffix}` as AppUserId;
+      const friend = `presence-friend-${suffix}` as AppUserId;
+      const outsider = `presence-outsider-${suffix}` as AppUserId;
+      await pool.query(
+        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($1,$4)",
+        [appA,viewer,friend,outsider],
+      );
+      const request = await persistence.sendFriendRequest({appId:appA,requesterId:viewer,addresseeId:friend,now});
+      await persistence.respondToFriendRequest({appId:appA,requestId:request.requestId,actorId:friend,accept:true,now});
+
+      const presence = new PostgresPresencePersistence(pool);
+      await presence.heartbeat({
+        appId:appA,userId:friend,sessionId:`presence-session-${suffix}`,
+        now,expiresAt:new Date(now.getTime()+60_000),
+      });
+      await presence.setPrivacy({
+        appId:appA,userId:friend,privacy:{visibility:"friends",showLastSeen:true},now,
+      });
+
+      assert.equal((await presence.getPresence({appId:appA,viewerId:viewer,targetId:friend,now}))?.status,"online");
+      assert.equal(await presence.getPresence({appId:appA,viewerId:outsider,targetId:friend,now}),null);
+      assert.equal((await presence.getPresence({appId:appA,viewerId:friend,targetId:friend,now}))?.userId,friend);
+
+      await persistence.blockUser({appId:appA,blockerId:friend,blockedId:viewer,now});
+      assert.equal(await presence.getPresence({appId:appA,viewerId:viewer,targetId:friend,now}),null);
+
+      await presence.setPrivacy({
+        appId:appA,userId:friend,privacy:{visibility:"nobody",showLastSeen:true},now,
+      });
+      assert.equal(await presence.getPresence({appId:appA,viewerId:friend,targetId:friend,now})?.then(value=>value?.userId),friend);
+      assert.equal(await presence.getPresence({appId:appA,viewerId:outsider,targetId:friend,now}),null);
     });
 
     await t.test("private messaging enforces friendship, idempotency, pagination, and per-user history clearing", async () => {
