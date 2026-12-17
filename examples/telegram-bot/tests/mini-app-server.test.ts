@@ -146,6 +146,16 @@ test("Mini App validates message requests and revokes the Social Core session on
     assert.equal(throttled.status, 429);
     assert.equal(rateLimitSubjects.length, 2);
 
+    for (const invalidPayload of ["null", "[]", "42", "\"text\""]) {
+      const invalidFriendRequest = await fetch(`${base}/api/friend-requests`, {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
+        body: invalidPayload,
+      });
+      assert.equal(invalidFriendRequest.status, 400);
+      assert.deepEqual(await invalidFriendRequest.json(), { error: "INVALID_USERNAME" });
+    }
+
     blockedActionLimits.add("mini-app.friend-request");
     const limitedFriendRequest = await fetch(`${base}/api/friend-requests`, {
       method: "POST",
