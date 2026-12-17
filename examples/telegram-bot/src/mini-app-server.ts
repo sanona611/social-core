@@ -42,6 +42,8 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("MINI_APP_PORT is invalid.");
   const root = resolve(process.env.MINI_APP_DIR || resolve(process.cwd(), "../../telegram-mini-app"));
   const verifier = new TelegramMiniAppVerifier({ botToken: input.botToken, maxAuthAgeSeconds: 300 });
+  const consumeActionLimit = (key: string, subject: string, capacity: number, refillPerSecond: number) =>
+    input.social.rateLimits.consume({ appId: input.appId, policy: { key, capacity, refillPerSecond }, subject });
   const files: Record<string, { file: string; type: string }> = {
     "/": { file: "index.html", type: "text/html; charset=utf-8" },
     "/index.html": { file: "index.html", type: "text/html; charset=utf-8" },
@@ -129,6 +131,8 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
         if (req.method === "POST" && url.pathname === "/api/messages") {
           const payload = parseMiniAppMessageInput(await body(req));
           if (!payload) return json(res, 400, { error: "INVALID_MESSAGE" });
+          const limit = await consumeActionLimit("mini-app.message-send", session.socialSessionId, 30, 0.5);
+          if (!limit.allowed) return json(res, 429, { error: "MESSAGE_RATE_LIMITED", retryAfterSeconds: limit.retryAfterSeconds });
           const result = await input.social.client.messaging.sendMessage({ ...auth, recipientId: payload.recipientId, clientMessageId: payload.clientMessageId ?? randomUUID(), body: payload.body });
           return json(res, result.status === "success" ? 201 : 403, result.status === "success" ? result.value : { error: "MESSAGE_NOT_SENT" });
         }
@@ -136,6 +140,8 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
           const payload = await body(req);
           const username = typeof payload.username === "string" ? payload.username.trim().replace(/^@/, "") : "";
           if (!/^[a-z0-9_]{3,24}$/i.test(username)) return json(res, 400, { error: "INVALID_USERNAME" });
+          const limit = await consumeActionLimit("mini-app.friend-request", session.socialSessionId, 10, 1 / 360);
+          if (!limit.allowed) return json(res, 429, { error: "FRIEND_REQUEST_RATE_LIMITED", retryAfterSeconds: limit.retryAfterSeconds });
           const target = await input.social.client.profiles.getByUsername({ ...auth, username });
           if (target.status !== "success" || !target.value) return json(res, 404, { error: "USER_NOT_FOUND" });
           const result = await input.social.client.friendships.sendRequest({ ...auth, addresseeId: target.value.appUserId });
