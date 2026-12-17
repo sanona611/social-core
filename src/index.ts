@@ -17,6 +17,7 @@ export type { AccessTokenAuthenticationPort, AccessTokenAuthenticatorOptions, Ac
 export type {
   AuthenticatedCredential, CreateSessionInput, RefreshRotationResult, RefreshTokenRecord,
   RotateRefreshTokenInput, SessionManagementPort, SessionManagerOptions, SessionRecord, SessionTokenPair,
+  SessionListItem, ProvisionAccountAndSessionInput,
   CredentialNonceStore, CredentialProviderRegistration, CredentialVerificationOptions, CredentialVerificationPort,
   ProviderTokenVerifier, VerifyCredentialInput, VerifiedProviderClaims,
 } from "./authentication/index.js";
