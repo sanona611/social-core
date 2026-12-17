@@ -6,7 +6,18 @@ export class RateLimitService {
   constructor(
     private readonly persistence: RateLimitPersistence,
     private readonly now: () => Date = () => new Date(),
-  ) {}
+  ) {
+    if (typeof this.now !== "function") {
+      throw new TypeError("Rate limit clock must be a function.");
+    }
+  }
+
+  private currentTime(value: Date = this.now()): Date {
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+      throw new InvalidRateLimitInputError("Invalid rate limit timestamp.");
+    }
+    return new Date(value.getTime());
+  }
 
   async consume(input: ConsumeRateLimitInput): Promise<RateLimitDecision> {
     const { policy } = input;
@@ -21,10 +32,7 @@ export class RateLimitService {
     if (!Number.isFinite(cost) || cost <= 0 || cost > policy.capacity) {
       throw new InvalidRateLimitInputError("Rate limit cost must be positive and no greater than capacity.");
     }
-    const now = input.now ?? this.now();
-    if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
-      throw new InvalidRateLimitInputError("Invalid rate limit timestamp.");
-    }
+    const now = this.currentTime(input.now ?? this.now());
     const subjectHash = createHash("sha256")
       .update(input.appId).update("\0").update(policy.key).update("\0").update(input.subject)
       .digest("hex");

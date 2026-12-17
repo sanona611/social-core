@@ -53,3 +53,31 @@ test("invalid rate limit policy and cost fail closed", async () => {
     appId: "a" as AppId, policy: { key: "valid", capacity: 2, refillPerSecond: 1 }, subject: "x", cost: 3,
   }), InvalidRateLimitInputError);
 });
+
+
+test("rate limit service validates its injected clock", () => {
+  assert.throws(() => new RateLimitService(memoryPersistence(), 42 as unknown as () => Date), /clock must be a function/);
+  const service = new RateLimitService(memoryPersistence(), () => new Date(Number.NaN));
+  return assert.rejects(() => service.consume({
+    appId: "a" as AppId, policy: { key: "valid", capacity: 1, refillPerSecond: 1 }, subject: "x",
+  }), InvalidRateLimitInputError);
+});
+
+test("rate limit service clones timestamps before passing them to persistence", async () => {
+  let supplied = new Date("2030-01-01T00:00:00.000Z");
+  let persisted: Date | undefined;
+  const persistence: RateLimitPersistence = {
+    async consume(input) {
+      persisted = input.now;
+      return { tokens: 0, updatedAt: input.now, allowed: true };
+    },
+  };
+  const service = new RateLimitService(persistence, () => supplied);
+  await service.consume({
+    appId: "a" as AppId, policy: { key: "valid", capacity: 1, refillPerSecond: 1 }, subject: "x",
+  });
+  assert.ok(persisted instanceof Date);
+  assert.notEqual(persisted, supplied);
+  supplied.setTime(supplied.getTime() + 60_000);
+  assert.equal(persisted?.getTime(), Date.parse("2030-01-01T00:00:00.000Z"));
+});
