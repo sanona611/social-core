@@ -50,6 +50,23 @@ test("PostgreSQL distributed rate limiting integration", { skip: !databaseUrl },
     assert.equal(refilled.allowed, true);
     assert.equal(refilled.remaining, 1);
 
+    // Older concurrent requests must not move the refill clock backwards.
+    const monotonicPolicy = { key: "integration.monotonic", capacity: 3, refillPerSecond: 1 };
+    const later = new Date(now.getTime() + 10_000);
+    const first = await service.consume({ appId: appA, policy: monotonicPolicy, subject: "out-of-order", now: later });
+    assert.equal(first.remaining, 2);
+    const outOfOrder = await service.consume({
+      appId: appA, policy: monotonicPolicy, subject: "out-of-order", now,
+    });
+    assert.equal(outOfOrder.allowed, true);
+    assert.equal(outOfOrder.remaining, 1);
+    const afterOutOfOrder = await service.consume({
+      appId: appA, policy: monotonicPolicy, subject: "out-of-order",
+      now: new Date(later.getTime() + 1_000),
+    });
+    assert.equal(afterOutOfOrder.allowed, true);
+    assert.equal(afterOutOfOrder.remaining, 1);
+
     const pruned = await persistence.prune({ olderThan: new Date(now.getTime() + 2_000), limit: 10 });
     assert.equal(pruned, 2);
     const rows = await pool.query(

@@ -49,7 +49,7 @@ export class PostgresRateLimitPersistence implements RateLimitPersistence {
              + GREATEST(0, EXTRACT(EPOCH FROM (EXCLUDED.updated_at - social_rate_limit_buckets.updated_at)))
                * social_rate_limit_buckets.refill_per_second
            ) >= ($4::double precision - EXCLUDED.tokens)
-           THEN EXCLUDED.updated_at
+           THEN GREATEST(social_rate_limit_buckets.updated_at, EXCLUDED.updated_at)
            ELSE social_rate_limit_buckets.updated_at
          END,
          capacity = EXCLUDED.capacity,
