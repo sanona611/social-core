@@ -171,6 +171,24 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       assert.equal(resultB.currentApp.rows[0].app_id, appB);
     });
 
+    await t.test("every tenant-granted table has row-level security and a policy", async () => {
+      const result = await pool.query(
+        "SELECT c.relname, c.relrowsecurity, count(p.policyname)::int AS policy_count " +
+        "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace " +
+        "LEFT JOIN pg_policies p ON p.schemaname=n.nspname AND p.tablename=c.relname " +
+        "WHERE n.nspname='public' AND c.relkind='r' " +
+        "AND (has_table_privilege($1,c.oid,'SELECT') OR " +
+        "has_table_privilege($1,c.oid,'INSERT') OR has_table_privilege($1,c.oid,'UPDATE')) " +
+        "GROUP BY c.relname,c.relrowsecurity ORDER BY c.relname",
+        [roleA],
+      );
+      assert.ok(result.rows.length > 0, "tenant role must have explicitly granted tables");
+      for (const table of result.rows) {
+        assert.equal(table.relrowsecurity, true, `${table.relname} must enable RLS`);
+        assert.ok(table.policy_count > 0, `${table.relname} must define an explicit tenant policy`);
+      }
+    });
+
     await t.test("tenant identity cannot be changed through caller-controlled settings", async () => {
       const result = await asTenant(roleA, async (client) => {
         await client.query("SELECT set_config('app.current_id', $1, true)", [appB]);
@@ -211,6 +229,8 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
     await t.test("tenant role cannot access global identity or operational tables", async () => {
       await asTenant(roleA, async (client) => {
         await expectDenied(client, "SELECT global_user_id FROM social_global_identities");
+        await expectDenied(client, "SELECT * FROM social_identity_link_audit");
+        await expectDenied(client, "SELECT * FROM social_telegram_initdata_replays");
         await expectDenied(client, "SELECT * FROM social_notification_outbox");
         await expectDenied(client, "SELECT * FROM social_rate_limit_buckets");
         await expectDenied(client, "UPDATE social_app_runtime_roles SET app_id=$1 WHERE role_name=$2", [appB, roleA]);
