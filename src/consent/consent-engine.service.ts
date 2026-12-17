@@ -69,7 +69,7 @@ export class ConsentEngineService {
       occurredAt: new Date(grantedAt.getTime()),
     };
 
-    await this.repository.grantAtomically({
+    const persisted = await this.repository.grantAtomically({
       consent: {
         ...consent,
         grantedAt: new Date(consent.grantedAt.getTime()),
@@ -79,7 +79,7 @@ export class ConsentEngineService {
         occurredAt: new Date(auditEvent.occurredAt.getTime()),
       },
     });
-    return this.cloneConsent(consent);
+    return this.cloneConsent(persisted);
   }
 
   async revoke(input: RevokeConsentInput): Promise<SharingConsent> {

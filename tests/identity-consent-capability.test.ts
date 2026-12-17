@@ -119,3 +119,27 @@ test("consent results and audit timestamps are isolated from persistence mutatio
   assert.equal(result.grantedAt.toISOString(), "2026-01-01T00:00:00.000Z");
   assert.equal(auditAt?.toISOString(), "2030-01-01T00:00:00.000Z");
 });
+
+
+test("concurrent consent grant returns the canonical persisted consent", async () => {
+  const capabilities = { async assertEnabled() {}, async isEnabled() { return true; } };
+  const canonical = {
+    id: "already-active", globalUserId: "global" as GlobalUserId,
+    sourceAppId: "source" as AppId, targetAppId: "target" as AppId,
+    permission: "profile.display_name" as const, grantedAt: new Date("2025-01-01T00:00:00.000Z"),
+    revokedAt: null, policyVersion: "existing-policy",
+  };
+  const repository = {
+    async findActive() { return null; },
+    async grantAtomically() { return canonical; },
+    async revokeAtomically() { return null; },
+  };
+  const service = new ConsentEngineService(repository, { generate: () => "losing-race-id" }, () => new Date(), capabilities);
+  const result = await service.grant({
+    globalUserId: "global" as GlobalUserId, sourceAppId: "source" as AppId,
+    targetAppId: "target" as AppId, permission: "profile.display_name", policyVersion: "new-policy",
+  });
+  assert.equal(result.id, "already-active");
+  assert.equal(result.policyVersion, "existing-policy");
+  assert.notEqual(result.grantedAt, canonical.grantedAt);
+});
