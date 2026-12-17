@@ -33,6 +33,13 @@ export class RateLimitService {
       throw new InvalidRateLimitInputError("Rate limit cost must be positive and no greater than capacity.");
     }
     const now = this.currentTime(input.now ?? this.now());
+    // Bound the largest possible reset window before consuming a token. Tiny but
+    // finite refill rates can otherwise overflow seconds or the JavaScript Date range.
+    const maxResetSeconds = Math.ceil(policy.capacity / policy.refillPerSecond);
+    const maxResetMs = maxResetSeconds * 1000;
+    if (!Number.isFinite(maxResetMs) || maxResetMs > 8_640_000_000_000_000 - now.getTime()) {
+      throw new InvalidRateLimitInputError("Rate limit reset time is outside the valid date range.");
+    }
     const subjectHash = createHash("sha256")
       .update(input.appId).update("\0").update(policy.key).update("\0").update(input.subject)
       .digest("hex");

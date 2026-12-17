@@ -81,3 +81,38 @@ test("rate limit service clones timestamps before passing them to persistence", 
   supplied.setTime(supplied.getTime() + 60_000);
   assert.equal(persisted?.getTime(), Date.parse("2030-01-01T00:00:00.000Z"));
 });
+
+
+test("rate limit rejects reset windows outside the Date range before consuming", async () => {
+  let calls = 0;
+  const persistence: RateLimitPersistence = {
+    async consume() {
+      calls += 1;
+      return { tokens: 0, updatedAt: new Date(0), allowed: false };
+    },
+  };
+  const service = new RateLimitService(persistence, () => new Date("2030-01-01T00:00:00.000Z"));
+  await assert.rejects(() => service.consume({
+    appId: "a" as AppId,
+    policy: { key: "tiny-refill", capacity: 1, refillPerSecond: Number.MIN_VALUE },
+    subject: "x",
+  }), InvalidRateLimitInputError);
+  assert.equal(calls, 0);
+});
+
+test("rate limit rejects reset dates that would exceed the Date maximum", async () => {
+  let calls = 0;
+  const persistence: RateLimitPersistence = {
+    async consume() {
+      calls += 1;
+      return { tokens: 0, updatedAt: new Date(0), allowed: false };
+    },
+  };
+  const service = new RateLimitService(persistence, () => new Date(8_640_000_000_000_000 - 500));
+  await assert.rejects(() => service.consume({
+    appId: "a" as AppId,
+    policy: { key: "edge-date", capacity: 1, refillPerSecond: 1 },
+    subject: "x",
+  }), InvalidRateLimitInputError);
+  assert.equal(calls, 0);
+});
