@@ -47,6 +47,12 @@ test("messaging service validates message input and cursors", async () => {
   await assert.rejects(service.listMessages({
     appId, conversationId: "conversation-1", actorId: alice, beforeSequence: "not-a-number",
   }), InvalidMessagingInputError);
+  await assert.rejects(service.listMessages({
+    appId, conversationId: "conversation-1", actorId: alice, beforeSequence: "99999999999999999999",
+  }), InvalidMessagingInputError);
+  await assert.rejects(service.listMessages({
+    appId, conversationId: "conversation-1", actorId: alice, beforeSequence: "9223372036854775808",
+  }), InvalidMessagingInputError);
 });
 
 test("clearing history delegates a per-member clear operation", async () => {
