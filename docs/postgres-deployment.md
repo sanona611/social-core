@@ -54,3 +54,17 @@ The repository's PostgreSQL integration suite exercises persistence behavior, bu
 ## Current limitation
 
 The current architecture is a trusted modular backend, not a fully isolated database-per-tenant or RLS-on-every-table system. The tenant-facing facade reduces actor-ID spoofing at the supported API boundary; it does not make legacy domain services safe to expose directly. Expanding RLS coverage and adding automated real-role cross-tenant tests remain production-hardening work.
+
+
+## Admin substring-search performance
+
+Migration `022_admin_search_trigram_indexes.sql` adds GIN trigram indexes for the columns used by Admin `ILIKE '%term%'` filters. These indexes are an acceleration path, not a guarantee that every search uses an index:
+
+- PostgreSQL generally needs at least three consecutive useful characters to extract trigrams. Very short terms (one or two characters), punctuation-heavy terms, and low-selectivity patterns may still require a sequential or bitmap scan.
+- The planner may correctly prefer a sequential scan on small tables or when a term matches a large fraction of rows. Do not force index scans to make a plan look faster.
+- GIN indexes add write amplification and storage overhead. Monitor index size, write latency, and vacuum behavior as message volume grows.
+- After bulk imports or major data changes, run `ANALYZE` (or rely on appropriately configured autovacuum) so the planner has current statistics.
+
+Validate the actual workload on a production-like staging dataset with representative app IDs and search terms. Capture `EXPLAIN (ANALYZE, BUFFERS)` for the Admin users, messages, and conversations queries, including one-character, two-character, and three-or-more-character terms. Record planning/execution time, shared buffer hits/reads, rows removed by filters, and whether the trigram indexes are selected. Do not run `EXPLAIN ANALYZE` against sensitive production workloads without considering the cost of executing the query.
+
+The conversation list also performs per-conversation latest-message and message-count lookups. The existing `social_messages_history_idx (app_id, conversation_id, message_sequence DESC)` supports those lookups, but exact count work remains proportional to the messages examined. If conversation-list latency becomes material, consider a transactionally maintained message-count/last-message summary rather than adding redundant indexes blindly.

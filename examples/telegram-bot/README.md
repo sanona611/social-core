@@ -184,3 +184,10 @@ provided they share the same Social Core PostgreSQL database and HTTPS origin. L
 revokes the underlying session, invalidating the cookie on every instance. When using a
 reverse proxy, preserve the public HTTPS Host and same-origin request headers; do not
 trust arbitrary forwarded client IP headers.
+
+
+### Replica and update-delivery constraint
+
+The bot sample currently uses grammY long polling and keeps its Telegram-user-to-access-token cache and callback aliases in process memory. Treat this bot process as a **single active replica**. A restart loses the cache and causes users to authenticate again; separate replicas do not share cached access tokens or callback aliases. Running multiple long-polling replicas against the same bot token can also cause competing update consumers and duplicate or missed processing. Do not horizontally scale this sample by simply starting additional copies.
+
+For a multi-replica deployment, first move Telegram update ingestion to a single webhook ingress (or a deliberately coordinated update consumer), then replace the process-local session/alias state with a shared, expiry-aware store or a stateless design. Keep access tokens encrypted at rest if they must be persisted; never store raw bearer tokens in a general-purpose cache or logs. The Mini App server is separate: its opaque session cookie resolves directly against Social Core's PostgreSQL session records and is already compatible with multiple instances sharing the same database and HTTPS origin.
