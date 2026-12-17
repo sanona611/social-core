@@ -17,7 +17,7 @@ Game-agnostic, multi-application social platform core.
 - App-scoped role-based authorization with explicit permissions and default-deny evaluation.
 - Private direct messaging restricted to accepted friends, with per-user history clearing and idempotent sends.
 - App-scoped notification inbox and preferences, transactional message notification outbox, and per-conversation read receipts.
-- Reporting and moderation are deferred from the current delivery priority; core account and communication flows take precedence.
+- App-scoped reporting, moderation review, immutable message evidence, reversible enforcement actions, and user appeals.
 - App-scoped presence leases with multi-session online state, friend-aware visibility, and configurable last-seen privacy.
 - Per-app capability registry with dependency validation and runtime enforcement for presence and last-seen.
 
