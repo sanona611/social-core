@@ -42,7 +42,7 @@ export class CredentialVerificationService {
           typeof registration.issuer !== "string" || !registration.issuer.trim() || registration.issuer.length > 2048 ||
           !Array.isArray(registration.audiences) || registration.audiences.length === 0 ||
           registration.audiences.length > 32 ||
-          registration.audiences.some((audience) => typeof audience !== "string" ||
+          registration.audiences.some((audience: unknown) => typeof audience !== "string" ||
             !audience.trim() || audience.length > 2048) ||
           !registration.verifier || typeof registration.verifier.verify !== "function") {
         throw new CredentialVerificationError("Provider registration is incomplete.");
