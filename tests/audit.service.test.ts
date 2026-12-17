@@ -64,7 +64,8 @@ test("audit metadata safely preserves a literal __proto__ key without changing o
   await service.record({ ...validInput, metadata });
   const stored = events[0]?.metadata as Record<string, unknown>;
   assert.equal(Object.getPrototypeOf(stored), null);
-  assert.deepEqual(stored["__proto__"], { polluted: true });
+  assert.equal((stored["__proto__"] as { polluted: boolean }).polluted, true);
+  assert.equal(Object.getPrototypeOf(stored["__proto__"]), null);
   assert.equal(({} as { polluted?: boolean }).polluted, undefined);
 });
 
