@@ -112,9 +112,17 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
         if (req.method === "POST" && url.pathname === "/api/auth/logout") {
           const authorization = { appId: input.appId, authorizationHeader: `Bearer ${session.token}` };
           await input.social.client.presence.disconnect(authorization).catch(() => false);
-          await input.social.client.sessions.revoke({ ...authorization, sessionId: session.socialSessionId }).catch(() => undefined);
-          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": "sc_mini_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0", "X-Content-Type-Options": "nosniff" });
-          return res.end(JSON.stringify({ authenticated: false }));
+          const revoked = await input.social.client.sessions.revoke({ ...authorization, sessionId: session.socialSessionId })
+            .catch(() => ({ status: "error" as const }));
+          res.writeHead(revoked.status === "success" ? 200 : 503, {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Set-Cookie": "sc_mini_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0",
+            "X-Content-Type-Options": "nosniff",
+          });
+          return res.end(JSON.stringify(revoked.status === "success"
+            ? { authenticated: false }
+            : { error: "SESSION_REVOCATION_FAILED" }));
         }
         const auth = { appId: input.appId, authorizationHeader: `Bearer ${session.token}` };
         await input.social.client.presence.heartbeat(auth).catch(() => undefined);
