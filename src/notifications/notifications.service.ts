@@ -19,6 +19,9 @@ export class NotificationsService {
   constructor(private readonly port: NotificationPort, options: NotificationsServiceOptions) {
     this.now = options.now ?? (() => new Date());
     this.maxPageSize = options.maxPageSize ?? 100;
+    if (!Number.isSafeInteger(this.maxPageSize) || this.maxPageSize < 1) {
+      throw new TypeError("NotificationsService maxPageSize must be a positive safe integer.");
+    }
     if (!options.capabilities) throw new TypeError("NotificationsService requires an AppCapabilityChecker.");
     this.capabilities = options.capabilities;
   }
