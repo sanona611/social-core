@@ -143,3 +143,37 @@ test("concurrent consent grant returns the canonical persisted consent", async (
   assert.equal(result.policyVersion, "existing-policy");
   assert.notEqual(result.grantedAt, canonical.grantedAt);
 });
+
+
+test("identity linking isolates its result and persistence snapshot from repository mutation", async () => {
+  const expected = new Date("2026-02-03T04:05:06.000Z");
+  let persisted: any;
+  const capabilities = { async assertEnabled() {}, async isEnabled() { return true; } };
+  const service = new IdentityLinkingService(
+    { async verifyAndConsumePair(first, second) {
+      first.token = "mutated";
+      second.appUserId = "mutated" as AppUserId;
+      return true;
+    } },
+    { async linkAccountsAtomically(input) {
+      persisted = input;
+      input.globalIdentity.createdAt.setUTCFullYear(2035);
+      input.auditEvent.occurredAt.setUTCFullYear(2036);
+      input.first.appUserId = "changed" as AppUserId;
+      input.auditEvent.accounts[0].appUserId = "changed-audit" as AppUserId;
+    } },
+    { generate: () => "global" as GlobalUserId },
+    () => expected,
+    capabilities,
+  );
+  const result = await service.linkAccounts({
+    first: { appId: "game-a" as AppId, appUserId: "player-a" as AppUserId, token: "proof-a" },
+    second: { appId: "game-b" as AppId, appUserId: "player-b" as AppUserId, token: "proof-b" },
+    confirmed: true,
+  });
+  assert.equal(result.createdAt.toISOString(), "2026-02-03T04:05:06.000Z");
+  assert.notEqual(result.createdAt, expected);
+  assert.equal(persisted.first.appUserId, "changed");
+  assert.equal(persisted.auditEvent.accounts[0].appUserId, "changed-audit");
+  assert.equal(expected.toISOString(), "2026-02-03T04:05:06.000Z");
+});

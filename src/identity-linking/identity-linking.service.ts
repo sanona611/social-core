@@ -22,6 +22,7 @@ export class IdentityLinkingService {
     if (!this.ids || typeof this.ids.generate !== "function") throw new TypeError("Global user ID generator must provide generate().");
     if (!this.proofs || typeof this.proofs.verifyAndConsumePair !== "function") throw new TypeError("Account proof verifier is required.");
     if (!this.repository || typeof this.repository.linkAccountsAtomically !== "function") throw new TypeError("Identity-linking repository is required.");
+    if (!this.capabilities || typeof this.capabilities.assertEnabled !== "function") throw new TypeError("App capability checker must provide assertEnabled().");
   }
 
   private currentTime(): Date {
@@ -65,26 +66,34 @@ export class IdentityLinkingService {
       createdAt: new Date(createdAt.getTime()),
     };
 
-    const bothVerified = await this.proofs.verifyAndConsumePair(first, second);
+    const firstAccount = { appId: first.appId, appUserId: first.appUserId };
+    const secondAccount = { appId: second.appId, appUserId: second.appUserId };
+    const firstProof = { ...first };
+    const secondProof = { ...second };
+    const bothVerified = await this.proofs.verifyAndConsumePair(firstProof, secondProof);
     if (!bothVerified) throw new AccountOwnershipProofError();
 
     const auditEvent: IdentityLinkAuditEvent = {
       type: "identity.accounts_linked",
       globalUserId: globalIdentity.id,
       accounts: [
-        { appId: first.appId, appUserId: first.appUserId },
-        { appId: second.appId, appUserId: second.appUserId },
+        { ...firstAccount },
+        { ...secondAccount },
       ],
       occurredAt: new Date(createdAt.getTime()),
     };
 
     await this.repository.linkAccountsAtomically({
-      globalIdentity,
-      first: { appId: first.appId, appUserId: first.appUserId },
-      second: { appId: second.appId, appUserId: second.appUserId },
-      auditEvent,
+      globalIdentity: { id: globalIdentity.id, createdAt: new Date(createdAt.getTime()) },
+      first: { ...firstAccount },
+      second: { ...secondAccount },
+      auditEvent: {
+        ...auditEvent,
+        accounts: [{ ...firstAccount }, { ...secondAccount }],
+        occurredAt: new Date(createdAt.getTime()),
+      },
     });
 
-    return { id: globalIdentity.id, createdAt: new Date(globalIdentity.createdAt.getTime()) };
+    return { id: globalUserId, createdAt: new Date(createdAt.getTime()) };
   }
 }
