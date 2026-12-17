@@ -69,3 +69,4 @@ jobs:
           cd examples/telegram-bot
           npm install --no-audit --no-fund
           npm run build
+          npm test
