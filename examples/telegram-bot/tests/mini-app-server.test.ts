@@ -39,6 +39,7 @@ test("Mini App validates message requests and revokes the Social Core session on
   const events: string[] = [];
   const rateLimitSubjects: string[] = [];
   let authAllowed = true;
+  let sessionRevoked = false;
   const sent: Array<Record<string, unknown>> = [];
   const savedProfiles: Array<Record<string, unknown>> = [];
   const initData = signedInitData();
@@ -49,7 +50,7 @@ test("Mini App validates message requests and revokes the Social Core session on
         return {
           appUserId: "123e4567-e89b-42d3-a456-426614174000",
           session: {
-            accessToken: "test-access-token",
+            accessToken: "test-access-token-0123456789abcdef",
             sessionId: "social-session-1",
             accessExpiresAt: new Date(Date.now() + 60_000),
           },
@@ -72,11 +73,12 @@ test("Mini App validates message requests and revokes the Social Core session on
         async revoke(input: { sessionId: string }) {
           events.push("sessions.revoke");
           assert.equal(input.sessionId, "social-session-1");
+          sessionRevoked = true;
           return { status: "success" };
         },
       },
       profiles: {
-        async get() { return { status: "success", value: null }; },
+        async get() { return sessionRevoked ? { status: "error" } : { status: "success", value: null }; },
         async save(input: Record<string, unknown>) { savedProfiles.push(input); return { status: "success", value: input }; },
       },
       messaging: {
@@ -114,7 +116,7 @@ test("Mini App validates message requests and revokes the Social Core session on
     assert.equal(auth.status, 200);
     const cookie = auth.headers.get("set-cookie")?.split(";")[0];
     assert.ok(cookie);
-    assert.match(cookie, /^sc_mini_session=test-access-token\.social-session-1$/);
+    assert.match(cookie, /^sc_mini_session=test-access-token-0123456789abcdef\.social-session-1$/);
     assert.equal(rateLimitSubjects.length, 1);
     assert.equal(savedProfiles.length, 1);
     assert.equal(savedProfiles[0].displayName, "Test User");
@@ -163,6 +165,8 @@ test("Mini App validates message requests and revokes the Social Core session on
     assert.equal(logout.status, 200);
     assert.deepEqual(events, ["presence.disconnect", "sessions.revoke"]);
     assert.match(logout.headers.get("set-cookie") || "", /Max-Age=0/);
+    const revokedOnSecondInstance = await fetch(`${secondBase}/api/me`, { headers: { Cookie: cookie } });
+    assert.equal(revokedOnSecondInstance.status, 403);
   } finally {
     await Promise.all([server, secondServer].map(instance => new Promise<void>((resolve, reject) => instance!.close(error => error ? reject(error) : resolve()))));
     delete process.env.MINI_APP_ENABLED;
