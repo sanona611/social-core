@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createSocialCoreFromConnectionString, TelegramMiniAppVerifier, type AppId, type AppUserId, type TelegramInitDataReplayStore } from "@social-core/core";
 
-type Session = { token: string; expiresAt: number; userId: string; sessionId: string };
+type Session = { token: string; expiresAt: number; userId: AppUserId; sessionId: string };
 const toAppUserId = (value: string): AppUserId | null =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
     ? value as AppUserId
@@ -99,6 +99,7 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
           return json(res, 401, { error: "UNAUTHENTICATED" });
         }
         if (req.method === "POST" && url.pathname === "/api/auth/logout") {
+          await input.social.client.presence.disconnect({ appId: input.appId, userId: session.userId, sessionId: session.sessionId }).catch(() => false);
           sessions.delete(session.sessionId);
           res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": "sc_mini_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0", "X-Content-Type-Options": "nosniff" });
           return res.end(JSON.stringify({ authenticated: false }));
