@@ -10,28 +10,56 @@ import {
   type RevokeConsentInput,
 } from "./consent-engine.types.js";
 
+const SHAREABLE_PERMISSIONS = [
+  "profile.display_name", "profile.avatar", "profile.username",
+  "profile.friends", "presence.online", "game.statistics",
+] as const;
+
 export class ConsentEngineService {
   constructor(
     private readonly repository: ConsentEnginePort,
     private readonly ids: ConsentIdGenerator,
     private readonly now: () => Date = () => new Date(),
     private readonly capabilities: AppCapabilityChecker,
-  ) {}
+  ) {
+    if (typeof this.now !== "function") throw new TypeError("Consent clock must be a function.");
+    if (!this.ids || typeof this.ids.generate !== "function") throw new TypeError("Consent ID generator must provide generate().");
+  }
+
+  private currentTime(): Date {
+    const value = this.now();
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+      throw new TypeError("Consent clock must return a valid Date.");
+    }
+    return new Date(value.getTime());
+  }
+
+  private cloneConsent(consent: SharingConsent): SharingConsent {
+    return {
+      ...consent,
+      grantedAt: new Date(consent.grantedAt.getTime()),
+      revokedAt: consent.revokedAt ? new Date(consent.revokedAt.getTime()) : null,
+    };
+  }
 
   async grant(input: GrantConsentInput): Promise<SharingConsent> {
     this.validateScope(input);
     await this.assertIdentityEnabled(input.sourceAppId, input.targetAppId);
     const existing = await this.repository.findActive(input);
-    if (existing) return existing;
+    if (existing) return this.cloneConsent(existing);
 
-    const grantedAt = this.now();
+    const grantedAt = this.currentTime();
+    const id = this.ids.generate();
+    if (typeof id !== "string" || !id.trim() || id.length > 128) {
+      throw new InvalidConsentRequestError("Consent ID generator returned an invalid identifier.");
+    }
     const consent: SharingConsent = {
-      id: this.ids.generate(),
+      id,
       globalUserId: input.globalUserId,
       sourceAppId: input.sourceAppId,
       targetAppId: input.targetAppId,
       permission: input.permission,
-      grantedAt,
+      grantedAt: new Date(grantedAt.getTime()),
       revokedAt: null,
       policyVersion: input.policyVersion.trim(),
     };
@@ -43,23 +71,20 @@ export class ConsentEngineService {
       targetAppId: consent.targetAppId,
       permission: consent.permission,
       policyVersion: consent.policyVersion,
-      occurredAt: grantedAt,
+      occurredAt: new Date(grantedAt.getTime()),
     };
 
-    return this.repository.grantAtomically({ consent, auditEvent });
+    return this.cloneConsent(await this.repository.grantAtomically({ consent, auditEvent }));
   }
 
   async revoke(input: RevokeConsentInput): Promise<SharingConsent> {
     this.validateScope(input);
-    if (!input.consentId.trim()) {
+    if (typeof input.consentId !== "string" || !input.consentId.trim() || input.consentId.length > 128) {
       throw new InvalidConsentRequestError("consentId is required.");
-    }
-    if (!input.policyVersion.trim()) {
-      throw new InvalidConsentRequestError("policyVersion is required.");
     }
     await this.assertIdentityEnabled(input.sourceAppId, input.targetAppId);
 
-    const revokedAt = this.now();
+    const revokedAt = this.currentTime();
     const auditEvent: ConsentAuditEvent = {
       type: "consent.revoked",
       consentId: input.consentId,
@@ -68,15 +93,15 @@ export class ConsentEngineService {
       targetAppId: input.targetAppId,
       permission: input.permission,
       policyVersion: input.policyVersion.trim(),
-      occurredAt: revokedAt,
+      occurredAt: new Date(revokedAt.getTime()),
     };
     const revoked = await this.repository.revokeAtomically({
       ...input,
-      revokedAt,
+      revokedAt: new Date(revokedAt.getTime()),
       auditEvent,
     });
     if (!revoked) throw new ConsentNotFoundError();
-    return revoked;
+    return this.cloneConsent(revoked);
   }
 
   async evaluate(input: {
@@ -88,9 +113,7 @@ export class ConsentEngineService {
     this.validateScope(input);
     await this.assertIdentityEnabled(input.sourceAppId, input.targetAppId);
     const active = await this.repository.findActive(input);
-    return active
-      ? { allowed: true, consentId: active.id }
-      : { allowed: false, consentId: null };
+    return active ? { allowed: true, consentId: active.id } : { allowed: false, consentId: null };
   }
 
   private async assertIdentityEnabled(sourceAppId: SharingConsent["sourceAppId"], targetAppId: SharingConsent["targetAppId"]): Promise<void> {
@@ -99,18 +122,27 @@ export class ConsentEngineService {
   }
 
   private validateScope(input: {
+    readonly globalUserId: string;
     readonly sourceAppId: string;
     readonly targetAppId: string;
+    readonly permission: string;
     readonly policyVersion?: string;
   }): void {
-    if (!input.sourceAppId.trim() || !input.targetAppId.trim()) {
-      throw new InvalidConsentRequestError("Both sourceAppId and targetAppId are required.");
+    if (!input || typeof input !== "object"
+      || typeof input.globalUserId !== "string" || !input.globalUserId.trim() || input.globalUserId.length > 128
+      || typeof input.sourceAppId !== "string" || !input.sourceAppId.trim() || input.sourceAppId.length > 128
+      || typeof input.targetAppId !== "string" || !input.targetAppId.trim() || input.targetAppId.length > 128) {
+      throw new InvalidConsentRequestError("Valid globalUserId, sourceAppId, and targetAppId are required.");
     }
     if (input.sourceAppId === input.targetAppId) {
       throw new InvalidConsentRequestError("Cross-app consent requires two different applications.");
     }
-    if ("policyVersion" in input && !input.policyVersion?.trim()) {
-      throw new InvalidConsentRequestError("policyVersion is required.");
+    if (!(SHAREABLE_PERMISSIONS as readonly string[]).includes(input.permission)) {
+      throw new InvalidConsentRequestError("Permission is not shareable.");
+    }
+    if ("policyVersion" in input
+      && (typeof input.policyVersion !== "string" || !input.policyVersion.trim() || input.policyVersion.length > 128)) {
+      throw new InvalidConsentRequestError("A valid policyVersion is required.");
     }
   }
 }

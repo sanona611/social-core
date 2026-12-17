@@ -55,3 +55,67 @@ test("consent evaluation and grants are denied when either app disables identity
   await assert.rejects(() => service.grant({ ...scope, policyVersion: "1" }), { code: "APP_CAPABILITY_DISABLED" });
   assert.equal(repositoryCalls, 0);
 });
+
+test("invalid identity-linking clock and generated ID fail before proof consumption", async () => {
+  let consumed = false;
+  const capabilities = { async assertEnabled() {}, async isEnabled() { return true; } };
+  const proofs = { async verifyAndConsumePair() { consumed = true; return true; } };
+  const repository = { async linkAccountsAtomically() {} };
+  const input = {
+    first: { appId: "a" as AppId, appUserId: "u1" as AppUserId, token: "p1" },
+    second: { appId: "b" as AppId, appUserId: "u2" as AppUserId, token: "p2" },
+    confirmed: true as const,
+  };
+  const invalidClock = new IdentityLinkingService(proofs, repository, { generate: () => "global" as GlobalUserId }, () => new Date(Number.NaN), capabilities);
+  await assert.rejects(() => invalidClock.linkAccounts(input), /clock must return a valid Date/);
+  const invalidId = new IdentityLinkingService(proofs, repository, { generate: () => " " as GlobalUserId }, () => new Date(), capabilities);
+  await assert.rejects(() => invalidId.linkAccounts(input), { code: "INVALID_ACCOUNT_LINK_REQUEST" });
+  assert.equal(consumed, false);
+});
+
+test("consent validates timestamps and permissions before persistence", async () => {
+  let writes = 0;
+  const capabilities = { async assertEnabled() {}, async isEnabled() { return true; } };
+  const repository = {
+    async findActive() { return null; },
+    async grantAtomically() { writes++; throw new Error("unexpected write"); },
+    async revokeAtomically() { writes++; return null; },
+  };
+  const scope = {
+    globalUserId: "global" as GlobalUserId,
+    sourceAppId: "source" as AppId,
+    targetAppId: "target" as AppId,
+    permission: "profile.display_name" as const,
+    policyVersion: "v1",
+  };
+  const invalidClock = new ConsentEngineService(repository, { generate: () => "consent" }, () => new Date(Number.NaN), capabilities);
+  await assert.rejects(() => invalidClock.grant(scope), /clock must return a valid Date/);
+  const invalidPermission = new ConsentEngineService(repository, { generate: () => "consent" }, () => new Date(), capabilities);
+  await assert.rejects(() => invalidPermission.grant({ ...scope, permission: "messages" as never }), { code: "INVALID_CONSENT_REQUEST" });
+  assert.equal(writes, 0);
+});
+
+test("consent results and audit timestamps are isolated from persistence mutation", async () => {
+  const source = new Date("2026-01-01T00:00:00.000Z");
+  let auditAt: Date | undefined;
+  const capabilities = { async assertEnabled() {}, async isEnabled() { return true; } };
+  const repository = {
+    async findActive() { return null; },
+    async grantAtomically({ consent, auditEvent }: { consent: { grantedAt: Date }; auditEvent: { occurredAt: Date } }) {
+      auditAt = auditEvent.occurredAt;
+      auditEvent.occurredAt.setUTCFullYear(2030);
+      consent.grantedAt.setUTCFullYear(2031);
+      return { ...consent, id: "consent", globalUserId: "global" as GlobalUserId, sourceAppId: "source" as AppId,
+        targetAppId: "target" as AppId, permission: "profile.display_name" as const, revokedAt: null, policyVersion: "v1" };
+    },
+    async revokeAtomically() { return null; },
+  };
+  const service = new ConsentEngineService(repository, { generate: () => "consent" }, () => source, capabilities);
+  const result = await service.grant({
+    globalUserId: "global" as GlobalUserId, sourceAppId: "source" as AppId,
+    targetAppId: "target" as AppId, permission: "profile.display_name", policyVersion: "v1",
+  });
+  assert.equal(source.toISOString(), "2026-01-01T00:00:00.000Z");
+  assert.equal(result.grantedAt.toISOString(), "2026-01-01T00:00:00.000Z");
+  assert.equal(auditAt?.toISOString(), "2030-01-01T00:00:00.000Z");
+});
