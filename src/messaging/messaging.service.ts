@@ -78,7 +78,11 @@ export class MessagingService {
     const limit = input.limit ?? 50;
     if (!Number.isInteger(limit) || limit < 1 || limit > this.maxPageSize) throw new InvalidMessagingInputError("Invalid message page size.");
     const cursor = input.beforeSequence ?? null;
-    if (cursor !== null && (!/^\d+$/.test(cursor) || BigInt(cursor) < 1n)) throw new InvalidMessagingInputError("Invalid message cursor.");
+    // PostgreSQL BIGINT cursors are at most 19 decimal digits. Bound input before
+    // BigInt parsing so attacker-controlled cursors cannot trigger huge allocations.
+    if (cursor !== null && (!/^\d{1,19}$/.test(cursor) || BigInt(cursor) < 1n || BigInt(cursor) > 9223372036854775807n)) {
+      throw new InvalidMessagingInputError("Invalid message cursor.");
+    }
     return this.port.listMessages({ appId: input.appId, conversationId: input.conversationId, actorId: input.actorId, beforeSequence: cursor, limit });
   }
 
