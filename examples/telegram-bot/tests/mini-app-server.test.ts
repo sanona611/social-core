@@ -38,6 +38,8 @@ test("Mini App validates message requests and revokes the Social Core session on
 
   const events: string[] = [];
   const sent: Array<Record<string, unknown>> = [];
+  const savedProfiles: Array<Record<string, unknown>> = [];
+  const initData = signedInitData();
   const social = {
     authentication: {
       async authenticateTelegram(input: { initData: string }) {
