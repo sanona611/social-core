@@ -64,7 +64,7 @@ export class MessagingService {
     if (!input.appId || !input.userId) throw new InvalidMessagingInputError("appId and userId are required.");
     const limit = input.limit ?? 50;
     const offset = input.offset ?? 0;
-    if (!Number.isInteger(limit) || limit < 1 || limit > this.maxPageSize || !Number.isInteger(offset) || offset < 0) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > this.maxPageSize || !Number.isSafeInteger(offset) || offset < 0) {
       throw new InvalidMessagingInputError("Invalid conversation pagination input.");
     }
     return this.port.listConversations({ appId: input.appId, userId: input.userId, limit, offset });
