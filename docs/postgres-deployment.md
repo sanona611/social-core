@@ -16,8 +16,6 @@ Therefore:
 - Do not assume that RLS protects queries made through this connection. The application service layer and authenticated request facade must enforce tenant and user scope.
 - Keep migrations on a separate owner/migration credential. Do not run the application process as the schema owner.
 
-The `SocialCoreClient` facade is the intended tenant-facing application boundary. It authenticates the bearer token, authorizes a fixed permission, and derives app/user identifiers from the verified principal. It is not a network boundary by itself: expose it only through trusted server routes, and never serialize a runtime or persistence object to a client.
-
 ### 2. Per-app tenant SQL connection
 
 Migration `002_tenant_security.sql` supports a separate PostgreSQL LOGIN role for each app. RLS maps `session_user` to exactly one `app_id`. This path is intended for narrowly granted direct SQL access to the tables explicitly covered by the migration and role-provisioning guide.
@@ -34,6 +32,10 @@ Migration `002_tenant_security.sql` supports a separate PostgreSQL LOGIN role fo
 - Set connection, idle, and statement timeouts appropriate to the host. Ensure transactions always commit or roll back before a client is returned to the pool.
 - Use TLS when connecting across an untrusted network and keep connection strings in server-side secret management.
 - On shutdown, stop accepting work and drain in-flight operations before ending pools. SocialCore runtime lifecycle handling drains operations using its owned pool; externally supplied pools remain owned by the host and must be closed by the host after the runtime has drained.
+
+## Migration prerequisites
+
+Migration `022_admin_search_trigram_indexes.sql` installs the trusted `pg_trgm` extension and GIN trigram indexes for the Admin Console's substring-search fields. The migration role needs the PostgreSQL `CREATE` privilege on the database to install this trusted extension. If database policy reserves extension installation for a DBA, have the DBA run `CREATE EXTENSION IF NOT EXISTS pg_trgm` first; the migration will then create the indexes. Do not grant the running application role database-level `CREATE` solely for migrations.
 
 ## Required production review
 
