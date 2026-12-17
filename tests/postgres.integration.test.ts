@@ -217,10 +217,12 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         const sessionId = randomUUID();
         const familyId = randomUUID();
         const tokenId = randomUUID();
+        const accessExpiresAt = new Date(now.getTime() + accessExpiresInMs);
+        const createdAt = accessExpiresAt < now ? new Date(accessExpiresAt.getTime() - 1) : now;
         await persistence.createSessionAtomically({
           session: {
             id: sessionId, appId, appUserId, accessTokenHash: uniqueHash(`session-access-${label}`),
-            createdAt: now, accessExpiresAt: new Date(now.getTime() + accessExpiresInMs), revokedAt: null,
+            createdAt, accessExpiresAt, revokedAt: null,
           },
           refreshToken: {
             id: tokenId, sessionId, familyId, tokenHash: uniqueHash(`session-refresh-${label}`),
