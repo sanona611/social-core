@@ -2,6 +2,8 @@ import type { AppendAuditEventInput, AuditEvent, AuditValue, AuditLogPort, Audit
 import { InvalidAuditEventError, SENSITIVE_AUDIT_METADATA_KEYS } from "./audit.types.js";
 
 const SENSITIVE_KEYS = new Set<string>(SENSITIVE_AUDIT_METADATA_KEYS);
+const ACTOR_TYPES = new Set(["user", "admin", "service", "system"]);
+const OUTCOMES = new Set(["success", "denied", "failure"]);
 
 export class AuditService {
   constructor(
@@ -11,40 +13,61 @@ export class AuditService {
   ) {}
 
   async record(input: AppendAuditEventInput): Promise<AuditEvent> {
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      throw new InvalidAuditEventError("An audit event is required.");
+    }
     this.required(input.appId, "appId");
+    if (!input.actor || typeof input.actor !== "object" || Array.isArray(input.actor)
+      || !ACTOR_TYPES.has(input.actor.type)) {
+      throw new InvalidAuditEventError("A valid actor is required.");
+    }
     this.required(input.actor.id, "actor.id");
     this.required(input.action, "action");
     this.required(input.resourceType, "resourceType");
     this.required(input.correlationId, "correlationId");
+    if (!OUTCOMES.has(input.outcome)) {
+      throw new InvalidAuditEventError("A valid audit outcome is required.");
+    }
 
     if (input.appId.length > 128 || input.actor.id.length > 256 ||
         input.action.length > 128 || input.resourceType.length > 128 ||
         input.correlationId.length > 128) {
       throw new InvalidAuditEventError("An audit identifier exceeds its maximum length.");
     }
-    if (input.resourceId != null && input.resourceId.length > 256) {
-      throw new InvalidAuditEventError("resourceId exceeds its maximum length.");
+    if (input.resourceId != null && (typeof input.resourceId !== "string" || input.resourceId.length > 256)) {
+      throw new InvalidAuditEventError("resourceId must be a string of at most 256 characters.");
     }
-    if (input.reasonCode != null && input.reasonCode.length > 128) {
-      throw new InvalidAuditEventError("reasonCode exceeds its maximum length.");
+    if (input.reasonCode != null && (typeof input.reasonCode !== "string" || input.reasonCode.length > 128)) {
+      throw new InvalidAuditEventError("reasonCode must be a string of at most 128 characters.");
     }
 
     const metadata = this.validateMetadata(input.metadata ?? {});
+    const occurredAt = this.now();
+    if (!(occurredAt instanceof Date) || !Number.isFinite(occurredAt.getTime())) {
+      throw new InvalidAuditEventError("The audit clock must return a valid Date.");
+    }
+    const id = this.ids.generate();
+    if (typeof id !== "string" || !id.trim() || id.length > 128) {
+      throw new InvalidAuditEventError("The audit event ID generator returned an invalid ID.");
+    }
     const event: AuditEvent = {
       ...input,
-      id: this.ids.generate(),
-      occurredAt: this.now(),
+      id,
+      occurredAt,
       metadata,
     };
     return this.log.appendAtomically(event);
   }
 
-  private required(value: string, field: string): void {
-    if (!value || !value.trim()) throw new InvalidAuditEventError(`${field} is required.`);
+  private required(value: unknown, field: string): asserts value is string {
+    if (typeof value !== "string" || !value.trim()) {
+      throw new InvalidAuditEventError(`${field} is required.`);
+    }
   }
 
   private validateMetadata(value: Readonly<Record<string, AuditValue>>): Readonly<Record<string, AuditValue>> {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
+    if (!value || typeof value !== "object" || Array.isArray(value) ||
+      (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
       throw new InvalidAuditEventError("metadata must be a plain object.");
     }
     const visit = (item: AuditValue, depth: number): AuditValue => {
@@ -63,7 +86,11 @@ export class AuditService {
         return item.map((entry) => visit(entry, depth + 1));
       }
       if (typeof item === "object") {
-        const output: Record<string, AuditValue> = {};
+        const prototype = Object.getPrototypeOf(item);
+        if (prototype !== Object.prototype && prototype !== null) {
+          throw new InvalidAuditEventError("metadata objects must be plain objects.");
+        }
+        const output = Object.create(null) as Record<string, AuditValue>;
         for (const [key, nested] of Object.entries(item)) {
           if (SENSITIVE_KEYS.has(key.toLowerCase().replaceAll("-", "_"))) {
             throw new InvalidAuditEventError(`Sensitive metadata key is forbidden: ${key}.`);
