@@ -47,6 +47,14 @@ test("profile rejects unsafe avatar URLs, reserved usernames, and invalid displa
   await assert.rejects(() => service.save({ appId, appUserId: userA, displayName: "   " }), InvalidProfileInputError);
 });
 
+test("profile save rejects non-string runtime values for every text field", async () => {
+  const { service } = fixture();
+  await assert.rejects(() => service.save({ appId, appUserId: userA, username: 42 as any, displayName: "Alice" }), InvalidProfileInputError);
+  await assert.rejects(() => service.save({ appId, appUserId: userA, bio: 42 as any, displayName: "Alice" }), InvalidProfileInputError);
+  await assert.rejects(() => service.save({ appId, appUserId: userA, avatarUrl: {} as any, displayName: "Alice" }), InvalidProfileInputError);
+  await assert.rejects(() => service.save({ appId, appUserId: userA, displayName: 42 as any }), InvalidProfileInputError);
+});
+
 test("profile lookup is scoped to the app-local account", async () => {
   const { service } = fixture();
   await service.save({ appId, appUserId: userA, displayName: "Alice" });
