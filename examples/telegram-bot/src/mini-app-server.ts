@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createSocialCoreFromConnectionString, TelegramMiniAppVerifier, type AppId, type AppUserId, type TelegramInitDataReplayStore } from "@social-core/core";
 
-type Session = { token: string; expiresAt: number };
+type Session = { token: string; expiresAt: number; socialSessionId: string };
 const toAppUserId = (value: string): AppUserId | null =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
     ? value as AppUserId
@@ -87,7 +87,7 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
           replayStore: input.social.persistence,
         });
         const sid = randomBytes(32).toString("base64url");
-        sessions.set(sid, { token: auth.session.accessToken, expiresAt: auth.session.accessExpiresAt.getTime() });
+        sessions.set(sid, { token: auth.session.accessToken, expiresAt: auth.session.accessExpiresAt.getTime(), socialSessionId: auth.session.sessionId });
         res.writeHead(200, {
           "Content-Type": "application/json; charset=utf-8",
           "Cache-Control": "no-store",
@@ -106,7 +106,11 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
           return json(res, 401, { error: "UNAUTHENTICATED" });
         }
         if (req.method === "POST" && url.pathname === "/api/auth/logout") {
-          await input.social.client.presence.disconnect({ appId: input.appId, authorizationHeader: `Bearer ${session.token}` }).catch(() => false);
+          const authorization = { appId: input.appId, authorizationHeader: `Bearer ${session.token}` };
+          await Promise.all([
+            input.social.client.presence.disconnect(authorization).catch(() => false),
+            input.social.client.sessions.revoke({ ...authorization, sessionId: session.socialSessionId }).catch(() => undefined),
+          ]);
           sessions.delete(sid!);
           res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": "sc_mini_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0", "X-Content-Type-Options": "nosniff" });
           return res.end(JSON.stringify({ authenticated: false }));
