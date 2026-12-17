@@ -10,8 +10,19 @@ const toAppUserId = (value: string): AppUserId | null =>
     ? value as AppUserId
     : null;
 const json = (res: ServerResponse, status: number, data: unknown) => {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" });
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cross-Origin-Resource-Policy": "same-origin", "X-Frame-Options": "DENY" });
   res.end(JSON.stringify(data));
+};
+const isTrustedPost = (req: IncomingMessage): boolean => {
+  const origin = req.headers.origin;
+  const host = req.headers.host;
+  if (!origin || !host) return false;
+  try {
+    const parsed = new URL(origin);
+    return parsed.protocol === "https:" && parsed.host === host;
+  } catch {
+    return false;
+  }
 };
 async function body(req: IncomingMessage): Promise<any> {
   let raw = ""; for await (const chunk of req) { raw += chunk; if (raw.length > 20_000) throw new Error("BODY_TOO_LARGE"); }
@@ -34,10 +45,13 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url || "/", "http://localhost");
+      if (req.method === "POST") {
+        if (!isTrustedPost(req)) return json(res, 403, { error: "ORIGIN_REJECTED" });
+        if (req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
+          return json(res, 415, { error: "JSON_REQUIRED" });
+        }
+      }
       if (url.pathname === "/api/auth/telegram" && req.method === "POST") {
-        const origin = req.headers.origin;
-        const hostHeader = req.headers.host;
-        if (!origin || !hostHeader || new URL(origin).host !== hostHeader) return json(res, 403, { error: "ORIGIN_REJECTED" });
         const payload = await body(req);
         if (typeof payload.initData !== "string") return json(res, 400, { error: "INIT_DATA_REQUIRED" });
         const auth = await input.social.authentication.authenticateTelegram({
