@@ -357,7 +357,7 @@ bot.command("message", async (ctx) => {
   const sent = await social.client.messaging.sendMessage({
     ...auth,
     recipientId: target.value.appUserId,
-    clientMessageId: crypto.randomUUID(),
+    clientMessageId: `telegram-update:${ctx.update.update_id}`,
     body,
   });
   await ctx.reply(sent.status === "success" ? "پیام ارسال شد." : "ارسال پیام انجام نشد. ابتدا باید دوستی پذیرفته شده باشد.");
