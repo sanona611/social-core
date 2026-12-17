@@ -10,6 +10,7 @@ import { SocksProxyAgent } from "socks-proxy-agent";
 import { TelegramBotCredentialVerifier, signTelegramBotAssertion } from "./telegram-bot-credential-verifier.js";
 import { createSingleFlight } from "./single-flight.js";
 import { createBoundedExpiringMap } from "./bounded-expiring-map.js";
+import { handleTelegramUpdateError } from "./telegram-update-error.js";
 
 const required = (name: string): string => {
   const value = process.env[name]?.trim();
@@ -461,8 +462,8 @@ bot.hears("💬 راهنمای پیام", async (ctx) => {
   await ctx.reply("برای ارسال پیام خصوصی:\n/message username متن پیام\nبرای دیدن گفت‌وگوها:\n/inbox");
 });
 
-bot.catch((error) => {
-  console.error("Telegram bot update failed:", error.message);
+bot.catch(async (error) => {
+  await handleTelegramUpdateError(error.ctx);
 });
 
 await bootstrap();
