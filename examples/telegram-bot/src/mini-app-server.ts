@@ -140,6 +140,12 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
           await input.social.client.notifications.markConversationRead({ ...auth, conversationId });
           return json(res, 200, result.value);
         }
+        if (url.pathname === "/api/read-receipts") {
+          const conversationId = url.searchParams.get("conversationId");
+          if (!conversationId) return json(res, 400, { error: "CONVERSATION_REQUIRED" });
+          const result = await input.social.client.notifications.conversationReadState({ ...auth, conversationId });
+          return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? { readStates: result.value } : { error: "READ_RECEIPTS_UNAVAILABLE" });
+        }
         if (url.pathname === "/api/presence") { const result = await input.social.client.presence.friends({ ...auth, limit: 50 }); return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? result.value : { error: "PRESENCE_UNAVAILABLE" }); }
         if (url.pathname === "/api/requests") {
           const result = await input.social.client.friendships.listRequests({ ...auth, direction: "incoming", limit: 30 });
