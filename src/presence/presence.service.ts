@@ -106,7 +106,7 @@ export class PresenceService {
     if (!Number.isInteger(limit) || limit < 1 || limit > this.maxFriendsPageSize) {
       throw new InvalidPresenceInputError(`limit must be an integer between 1 and ${this.maxFriendsPageSize}`);
     }
-    return this.port.listFriendsPresence({ appId: input.appId, viewerId: input.viewerId, limit, now: this.now() });
+    return this.port.listFriendsPresence({ appId: input.appId, viewerId: input.viewerId, limit, now: this.currentTime() });
   }
 
   private validateIdentity(appId: AppId, userId: AppUserId): void {
