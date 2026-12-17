@@ -110,7 +110,7 @@ non-cacheable and include cross-origin/resource isolation headers.
 The Mini App currently supports profile and notification views, friend lists, sending and
 accepting friend requests, removing and blocking friends, conversation lists, private
 message sending/history, and presence heartbeats. Message history is refreshed while a
-conversation is open and is marked read by the server when fetched.
+conversation is open and is marked read by the server when fetched. Logging out clears the browser cookie, disconnects the active presence lease, and attempts to revoke the underlying Social Core session.
 
 Set `MINI_APP_ENABLED=true`, then configure `MINI_APP_HOST` and `MINI_APP_PORT`.
 The server defaults to loopback port 8790. Publish it only behind HTTPS, then configure
