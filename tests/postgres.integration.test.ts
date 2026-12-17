@@ -244,7 +244,7 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
 
       const listed = await persistence.listActiveSessions({appId:appA,appUserId:user,now});
       assert.deepEqual(new Set(listed.map(item=>item.sessionId)),new Set([current.sessionId,oldOne.sessionId,oldTwo.sessionId,accessExpired.sessionId]));
-      assert.equal(listed.length,3);
+      assert.equal(listed.length,4);
       assert.ok(!listed.some(item=>item.sessionId===consumedOnly.sessionId));
 
       assert.equal(await persistence.revokeOtherSessionsAtomically({
