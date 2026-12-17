@@ -59,7 +59,8 @@ export class NotificationOutboxWorker {
       || !Number.isSafeInteger(this.retryBaseMs) || this.retryBaseMs < 1
       || !Number.isSafeInteger(this.retryMaxMs) || this.retryMaxMs < this.retryBaseMs
       || !Number.isInteger(this.maxAttempts) || this.maxAttempts < 1
-      || typeof this.random !== "function") {
+      || typeof this.now !== "function" || typeof this.random !== "function"
+      || (options.onError !== undefined && typeof options.onError !== "function")) {
       throw new TypeError("Invalid notification outbox worker configuration.");
     }
   }
@@ -76,15 +77,27 @@ export class NotificationOutboxWorker {
     return batch;
   }
 
+  private readNow(): Date {
+    const value = this.readNow();
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+      throw new TypeError("Notification outbox worker clock must return a valid Date.");
+    }
+    return value;
+  }
+
   private emptyResult(): NotificationOutboxBatchResult {
     return { claimed: 0, delivered: 0, retried: 0, deadLettered: 0, leaseLost: 0 };
   }
 
   private async processBatch(): Promise<NotificationOutboxBatchResult> {
-    const claimedAt = this.now();
+    const claimedAt = this.readNow();
+    const lockUntil = new Date(claimedAt.getTime() + this.leaseDurationMs);
+    if (!Number.isFinite(lockUntil.getTime()) || lockUntil <= claimedAt) {
+      throw new TypeError("Notification outbox worker lease expiry is outside the valid date range.");
+    }
     const events = await this.port.claimNotificationOutbox({
       now: claimedAt,
-      lockUntil: new Date(claimedAt.getTime() + this.leaseDurationMs),
+      lockUntil,
       limit: this.batchSize,
     });
     let delivered = 0, retried = 0, deadLettered = 0, leaseLost = 0;
@@ -92,12 +105,12 @@ export class NotificationOutboxWorker {
       try {
         await this.options.handler(event);
         const acknowledged = await this.port.completeNotificationOutbox({
-          eventId: event.eventId, leaseToken: event.leaseToken, now: this.now(),
+          eventId: event.eventId, leaseToken: event.leaseToken, now: this.readNow(),
         });
         if (acknowledged) delivered += 1;
         else leaseLost += 1;
       } catch (error) {
-        const failedAt = this.now();
+        const failedAt = this.readNow();
         const isDeadLetter = event.attempts >= this.maxAttempts;
         const exponent = Math.min(30, Math.max(0, event.attempts - 1));
         const ceiling = Math.min(this.retryMaxMs, this.retryBaseMs * (2 ** exponent));
@@ -106,12 +119,16 @@ export class NotificationOutboxWorker {
           throw new TypeError("Notification outbox worker random source must return a value in [0, 1).");
         }
         const delay = Math.max(1, Math.floor(ceiling * (0.5 + jitter * 0.5)));
+        const availableAt = new Date(failedAt.getTime() + delay);
+        if (!Number.isFinite(availableAt.getTime()) || availableAt <= failedAt) {
+          throw new TypeError("Notification outbox worker retry time is outside the valid date range.");
+        }
         const errorCode = error instanceof Error ? error.name.slice(0, 100) : "DELIVERY_FAILED";
         const accepted = await this.port.failNotificationOutbox({
           eventId: event.eventId,
           leaseToken: event.leaseToken,
           now: failedAt,
-          availableAt: new Date(failedAt.getTime() + delay),
+          availableAt,
           error: errorCode,
           deadLetter: isDeadLetter,
         });

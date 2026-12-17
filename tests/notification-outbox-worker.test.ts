@@ -227,3 +227,23 @@ test("outbox worker aborts the batch when retry persistence fails and leaves lat
   assert.equal(handled, 1);
   assert.deepEqual(calls, ["claim", "fail"]);
 });
+
+
+test("outbox worker validates injected clock and error observer configuration", () => {
+  const { port } = portFor([]);
+  assert.throws(() => new NotificationOutboxWorker(port, {
+    handler: async () => {}, now: 42 as unknown as () => Date,
+  }), /configuration/);
+  assert.throws(() => new NotificationOutboxWorker(port, {
+    handler: async () => {}, onError: true as unknown as (error: unknown) => void,
+  }), /configuration/);
+});
+
+test("outbox worker rejects an invalid clock value before claiming events", async () => {
+  const { port, calls } = portFor([event()]);
+  const worker = new NotificationOutboxWorker(port, {
+    handler: async () => {}, now: () => new Date(Number.NaN),
+  });
+  await assert.rejects(worker.runOnce(), /clock must return a valid Date/);
+  assert.deepEqual(calls, []);
+});
