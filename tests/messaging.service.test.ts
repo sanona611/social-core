@@ -61,6 +61,14 @@ test("messaging service validates message input and cursors", async () => {
   }), InvalidMessagingInputError);
 });
 
+test("conversation pagination rejects unsafe integer offsets", async () => {
+  const { service } = fixture();
+  await assert.rejects(
+    service.listConversations({ appId, userId: alice, offset: Number.MAX_SAFE_INTEGER + 1 }),
+    InvalidMessagingInputError,
+  );
+});
+
 test("clearing history delegates a per-member clear operation", async () => {
   const { service, wasCleared } = fixture();
   await service.clearHistory({ appId, conversationId: "conversation-1", actorId: alice });
