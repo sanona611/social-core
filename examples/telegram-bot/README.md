@@ -106,7 +106,9 @@ replay store. Browser sessions use an HttpOnly, Secure, SameSite=Strict cookie c
 Social Core access token and session ID; the token is never returned to JavaScript.
 Every protected operation validates the token against Social Core's persistent session
 records, so expiry and revocation apply across server instances. Login throttling uses
-the shared PostgreSQL-backed rate limiter. All POST requests require an HTTPS
+the shared PostgreSQL-backed rate limiter. Message sends and friend-request creation also use
+separate shared PostgreSQL-backed token buckets per Social Core session, with independent
+retry-after responses when a limit is reached. All POST requests require an HTTPS
 same-origin Origin header and an `application/json` content type. API responses are
 non-cacheable and include cross-origin/resource isolation headers. Request bodies are capped at 20 KB; message payloads validate the recipient UUID, message length, and any supplied idempotency key. Malformed JSON and oversized bodies receive distinct 400/413 responses, while unexpected server failures return a generic 500 response without exposing internal error details.
 
