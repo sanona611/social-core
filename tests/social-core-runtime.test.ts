@@ -290,7 +290,7 @@ test("runtime shutdown rejects new maintenance work", async () => {
 test("maintenance batch validates retention cutoff and batch size before starting cleanup", async () => {
   const runtime = createSocialCore({ pool: fakePool(async () => {}) });
   let calls = 0;
-  runtime.presence.pruneExpiredLeases = async () => { calls += 1; return 0; };
+  runtime.presencePersistence.pruneExpiredLeases = async () => { calls += 1; return 0; };
   runtime.rateLimitPersistence.prune = async () => { calls += 1; return 0; };
   runtime.persistence.pruneExpiredSecurityArtifacts = async () => {
     calls += 1;
