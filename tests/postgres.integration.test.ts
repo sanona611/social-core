@@ -52,6 +52,14 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       await persistence.issue(appA, appScopedNonce, expiresAt, now);
       assert.equal(await persistence.consume(appB, appScopedNonce), false);
       assert.equal(await persistence.consume(appA, appScopedNonce), true);
+
+      const concurrentNonce = `oidc-concurrent-${suffix}-${randomUUID()}`;
+      await persistence.issue(appA, concurrentNonce, expiresAt, now);
+      const concurrentResults = await Promise.all(
+        Array.from({ length: 8 }, () => persistence.consume(appA, concurrentNonce)),
+      );
+      assert.equal(concurrentResults.filter(Boolean).length, 1);
+      assert.equal(concurrentResults.filter((result) => !result).length, 7);
     });
 
     await t.test("external identity is unique per app and provider identity", async () => {
