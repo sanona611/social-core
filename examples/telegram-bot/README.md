@@ -117,6 +117,54 @@ accepting friend requests, removing and blocking friends, conversation lists, pr
 message sending/history, and presence heartbeats. Message history is refreshed while a
 conversation is open and is marked read by the server when fetched. Logging out clears the browser cookie, disconnects the active presence lease, and attempts to revoke the underlying Social Core session.
 
+### Mini App HTTP API contract
+
+All paths below are same-origin. Except for the initial Telegram authentication request,
+they require the `sc_mini_session` cookie issued by the server. Every POST requires an
+HTTPS same-origin `Origin` header and `application/json`. The browser must not send
+Social Core access tokens or account IDs as authentication credentials.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/auth/telegram` | Verify Telegram initData and create the browser session. |
+| GET | `/api/me` | Read the authenticated profile. |
+| GET | `/api/friends` | List friends and their profiles. |
+| GET | `/api/requests` | List incoming friend requests. |
+| GET | `/api/conversations` | List private conversations. |
+| GET | `/api/messages?conversationId={id}` | Read conversation history; fetching it marks the conversation read. |
+| GET | `/api/read-receipts?conversationId={id}` | Read participants' last-read positions. |
+| GET | `/api/presence` | Read friends' online/offline presence. |
+| GET | `/api/notifications` | Read notifications and unread count. |
+| POST | `/api/messages` | Send a message using `recipientId`, `body`, and optional `clientMessageId`. |
+| POST | `/api/friend-requests` | Send a request using the target `username`. |
+| POST | `/api/requests/{requestId}/accept` | Accept an incoming request. |
+| POST | `/api/requests/{requestId}/reject` | Reject an incoming request. |
+| POST | `/api/friends/{userId}/remove` | Remove a friend. |
+| POST | `/api/friends/{userId}/block` | Block a friend. |
+| POST | `/api/auth/logout` | Disconnect presence and revoke the current session. |
+
+Successful reads return JSON resources; successful mutations return the created resource
+or a small confirmation object. The adapter uses stable error codes rather than exposing
+internal exceptions:
+
+| HTTP status | Error codes / meaning |
+| --- | --- |
+| 400 | `INVALID_JSON`, `INIT_DATA_REQUIRED`, `INVALID_MESSAGE`, `INVALID_USERNAME`, `CONVERSATION_REQUIRED`, invalid resource ID. |
+| 401 | `UNAUTHENTICATED` — missing, malformed, duplicate, expired, or revoked session cookie. |
+| 403 | `ORIGIN_REJECTED` or a protected Social Core operation was denied. |
+| 404 | `NOT_FOUND` or `USER_NOT_FOUND`. |
+| 405 | `METHOD_NOT_ALLOWED`. |
+| 413 | `BODY_TOO_LARGE` — request body exceeds 20 KB. |
+| 415 | `JSON_REQUIRED` — POST content type is not JSON. |
+| 429 | `AUTH_RATE_LIMITED`, `MESSAGE_RATE_LIMITED`, or `FRIEND_REQUEST_RATE_LIMITED`; response includes `retryAfterSeconds`. |
+| 500 | `INTERNAL_ERROR` — unexpected failures are redacted. |
+| 503 | `SESSION_REVOCATION_FAILED` — logout could not confirm revocation; the browser cookie is still cleared. |
+
+For message retries, generate one `clientMessageId` per logical send and reuse it when
+the network result is uncertain. Do not generate a new key for a retry of the same message.
+The server passes this key to Social Core's idempotent messaging operation. A new message
+must receive a new key.
+
 Set `MINI_APP_ENABLED=true`, then configure `MINI_APP_HOST` and `MINI_APP_PORT`.
 The server defaults to loopback port 8790. Publish it only behind HTTPS, then configure
 the bot's Main Mini App URL with @BotFather. The app is available at `/` on that host.
