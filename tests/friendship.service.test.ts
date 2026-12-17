@@ -41,6 +41,8 @@ test("self requests and invalid pagination are rejected",async()=>{
  const s=fixture();
  await assert.rejects(s.sendRequest({appId,requesterId:alice,addresseeId:alice}),InvalidFriendshipInputError);
  await assert.rejects(s.listFriends({appId,userId:alice,limit:101}),InvalidFriendshipInputError);
+ await assert.rejects(s.listFriends({appId,userId:alice,offset:Number.MAX_SAFE_INTEGER+1}),InvalidFriendshipInputError);
+ await assert.rejects(s.listFriends({appId,userId:alice,offset:1e30}),InvalidFriendshipInputError);
 });
 
 
