@@ -186,6 +186,7 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       await asTenant(roleA, async (client) => {
         await expectDenied(client, "SELECT global_user_id FROM social_global_identities");
         await expectDenied(client, "SELECT * FROM social_notification_outbox");
+        await expectDenied(client, "SELECT * FROM social_rate_limit_buckets");
         await expectDenied(client, "UPDATE social_app_runtime_roles SET app_id=$1 WHERE role_name=$2", [appB, roleA]);
       });
     });
