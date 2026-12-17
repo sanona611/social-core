@@ -42,3 +42,10 @@ test("self requests and invalid pagination are rejected",async()=>{
  await assert.rejects(s.sendRequest({appId,requesterId:alice,addresseeId:alice}),InvalidFriendshipInputError);
  await assert.rejects(s.listFriends({appId,userId:alice,limit:101}),InvalidFriendshipInputError);
 });
+
+
+test("friendship service rejects invalid maximum page sizes", async () => {
+  for (const maxPageSize of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => new FriendshipService({} as FriendshipPort, { capabilities: allowAllCapabilities, maxPageSize }), TypeError);
+  }
+});
