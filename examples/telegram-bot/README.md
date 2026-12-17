@@ -10,6 +10,7 @@ A small, button-based Telegram bot for exercising Social Core with real Telegram
 - Profile creation and username registration.
 - Username lookup, friend requests, accepting requests, friends list, removing friends, blocking and unblocking users.
 - Private messaging and conversation listing.
+- Telegram update IDs are used as message idempotency keys, so redelivery of the same Telegram update cannot create a duplicate message. A distinct Telegram update remains a distinct send.
 - Reply keyboard and inline action buttons.
 
 ## Security model
