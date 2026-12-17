@@ -93,9 +93,36 @@ export class ExternalIdentityRegistryService {
       throw error;
     }
   }
-  findAccount(input: { appId: AppId; provider: IdentityProvider; issuer: string; subject: string }) {
-    return this.repository.findByProviderIdentity(input);
+  private validateLookup(input: { appId: AppId; provider: IdentityProvider; issuer: string; subject: string }): void {
+    if (!input || typeof input.appId !== "string" || !input.appId.trim() || input.appId.length > 128 ||
+        typeof input.provider !== "string" || !input.provider.trim() || input.provider.length > 64 ||
+        typeof input.issuer !== "string" || !input.issuer.trim() || input.issuer.length > 512 ||
+        typeof input.subject !== "string" || !input.subject.trim() || input.subject.length > 1024) {
+      throw new InvalidExternalIdentityError();
+    }
   }
-  listForAccount(input: { appId: AppId; appUserId: AppUserId }) { return this.repository.listForAccount(input); }
-  detach(input: { appId: AppId; appUserId: AppUserId; identityId: IdentityId }) { return this.repository.detachAtomically(input); }
+
+  async findAccount(input: { appId: AppId; provider: IdentityProvider; issuer: string; subject: string }): Promise<ExternalIdentityRecord | null> {
+    this.validateLookup(input);
+    const record = await this.repository.findByProviderIdentity({ ...input });
+    return record ? this.copyRecord(record) : null;
+  }
+
+  async listForAccount(input: { appId: AppId; appUserId: AppUserId }): Promise<readonly ExternalIdentityRecord[]> {
+    if (!input || typeof input.appId !== "string" || !input.appId.trim() || input.appId.length > 128 ||
+        typeof input.appUserId !== "string" || !input.appUserId.trim() || input.appUserId.length > 128) {
+      throw new InvalidExternalIdentityError();
+    }
+    const records = await this.repository.listForAccount({ ...input });
+    return records.map((record) => this.copyRecord(record));
+  }
+
+  async detach(input: { appId: AppId; appUserId: AppUserId; identityId: IdentityId }): Promise<boolean> {
+    if (!input || typeof input.appId !== "string" || !input.appId.trim() || input.appId.length > 128 ||
+        typeof input.appUserId !== "string" || !input.appUserId.trim() || input.appUserId.length > 128 ||
+        typeof input.identityId !== "string" || !input.identityId.trim() || input.identityId.length > 128) {
+      throw new InvalidExternalIdentityError();
+    }
+    return this.repository.detachAtomically({ ...input });
+  }
 }

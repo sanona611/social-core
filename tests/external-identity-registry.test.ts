@@ -47,3 +47,28 @@ test("external identity registry rejects invalid generated IDs and incomplete de
  await assert.rejects(()=>service.attach({appId:"app" as AppId,appUserId:"user" as AppUserId,
   identity:{provider:"google",issuer:"issuer",subject:"subject",verifiedAt:new Date()}}),{code:"INVALID_EXTERNAL_IDENTITY"});
 });
+
+
+test("external identity lookup results are copied and lookup inputs are validated", async () => {
+ const verifiedAt = new Date("2026-03-04T05:06:07.000Z");
+ const stored = { id:"identity-1" as IdentityId, appId:"app" as AppId, appUserId:"user" as AppUserId,
+  provider:"google" as const, issuer:"https://accounts.google.com", subject:"subject", verifiedAt };
+ const repo = {
+  async attachAtomically() {},
+  async resolveOrCreateAccountAtomically() { return { appUserId:"user" as AppUserId, created:true }; },
+  async findByProviderIdentity() { return stored; },
+  async listForAccount() { return [stored]; },
+  async detachAtomically() { return true; },
+ };
+ const service = new ExternalIdentityRegistryService(repo, { generate:()=>"id" as IdentityId });
+ const found = await service.findAccount({ appId:"app" as AppId, provider:"google", issuer:stored.issuer, subject:stored.subject });
+ const listed = await service.listForAccount({ appId:"app" as AppId, appUserId:"user" as AppUserId });
+ assert.ok(found);
+ found!.verifiedAt.setUTCFullYear(2035);
+ listed[0]!.verifiedAt.setUTCFullYear(2036);
+ assert.equal(stored.verifiedAt.toISOString(), "2026-03-04T05:06:07.000Z");
+ assert.equal((await service.findAccount({ appId:"app" as AppId, provider:"google", issuer:stored.issuer, subject:stored.subject }))!.verifiedAt.toISOString(), "2026-03-04T05:06:07.000Z");
+ await assert.rejects(service.findAccount({ appId:" " as AppId, provider:"google", issuer:stored.issuer, subject:stored.subject }), { code:"INVALID_EXTERNAL_IDENTITY" });
+ await assert.rejects(service.listForAccount({ appId:"app" as AppId, appUserId:" " as AppUserId }), { code:"INVALID_EXTERNAL_IDENTITY" });
+ await assert.rejects(service.detach({ appId:"app" as AppId, appUserId:"user" as AppUserId, identityId:" " as IdentityId }), { code:"INVALID_EXTERNAL_IDENTITY" });
+});
