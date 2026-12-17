@@ -28,6 +28,7 @@ const appId = "social-playground" as AppId;
 const roleId = "user";
 
 const permissions = [
+  "sessions.revoke",
   "profiles.read", "profiles.manage", "profiles.search",
   "friendships.read", "friendships.request", "friendships.respond",
   "friendships.manage", "friendships.block",
