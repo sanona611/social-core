@@ -24,10 +24,13 @@ class MemorySessions implements SessionManagementPort {
   rotationResult: RefreshRotationResult = { status: "rotated", sessionId: "session-1" };
   rotationInput: Parameters<SessionManagementPort["rotateRefreshTokenAtomically"]>[0] | null = null;
   revoked: Parameters<SessionManagementPort["revokeSessionAtomically"]>[0] | null = null;
+  revokedOthers: Parameters<SessionManagementPort["revokeOtherSessionsAtomically"]>[0] | null = null;
+  revokeOtherCount = 0;
+  listed: Parameters<SessionManagementPort["listActiveSessions"]>[0] | null = null;
 
   async createSessionAtomically(input: CreateSessionInput) { this.created = input; }
-  async listActiveSessions() { return []; }
-  async revokeOtherSessionsAtomically() { return 0; }
+  async listActiveSessions(input: Parameters<SessionManagementPort["listActiveSessions"]>[0]) { this.listed = input; return []; }
+  async revokeOtherSessionsAtomically(input: Parameters<SessionManagementPort["revokeOtherSessionsAtomically"]>[0]) { this.revokedOthers = input; return this.revokeOtherCount; }
   async rotateRefreshTokenAtomically(input: Parameters<SessionManagementPort["rotateRefreshTokenAtomically"]>[0]) {
     this.rotationInput = input;
     return this.rotationResult;
@@ -100,4 +103,36 @@ test("session manager rejects unsafe token lifetime configuration", () => {
     () => new SessionManagerService(persistence, { accessTokenTtlSeconds: 600, refreshTokenTtlSeconds: 300 }),
     InvalidSessionRequestError,
   );
+});
+
+test("session listing scopes persistence to the account and marks the current session", async () => {
+  const { persistence, service } = fixture();
+  const result = await service.listSessions({ appId, appUserId, currentSessionId: "session-current" });
+  assert.deepEqual(result, []);
+  assert.deepEqual(persistence.listed, { appId, appUserId, now });
+});
+
+test("revokeOtherSessions passes the current session exclusion and timestamp atomically", async () => {
+  const { persistence, service } = fixture();
+  persistence.revokeOtherCount = 3;
+  const count = await service.revokeOtherSessions({ appId, appUserId, currentSessionId: "keep-session" });
+  assert.equal(count, 3);
+  assert.deepEqual(persistence.revokedOthers, {
+    appId, appUserId, exceptSessionId: "keep-session", revokedAt: now,
+  });
+});
+
+test("revokeSession scopes revocation to the app account and requested session", async () => {
+  const { persistence, service } = fixture();
+  await service.revokeSession({ appId, appUserId, sessionId: "session-target" });
+  assert.deepEqual(persistence.revoked, { appId, appUserId, sessionId: "session-target", revokedAt: now });
+});
+
+test("session lifecycle methods reject incomplete account or session identifiers", async () => {
+  const { persistence, service } = fixture();
+  await assert.rejects(service.listSessions({ appId, appUserId: "" as AppUserId }), InvalidSessionRequestError);
+  await assert.rejects(service.revokeOtherSessions({ appId, appUserId, currentSessionId: "" }), InvalidSessionRequestError);
+  await assert.rejects(service.revokeSession({ appId, appUserId, sessionId: "" }), InvalidSessionRequestError);
+  assert.equal(persistence.revoked, null);
+  assert.equal(persistence.revokedOthers, null);
 });
