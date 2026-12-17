@@ -2,9 +2,13 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
-import { createSocialCoreFromConnectionString, TelegramMiniAppVerifier, type AppId, type TelegramInitDataReplayStore } from "@social-core/core";
+import { createSocialCoreFromConnectionString, TelegramMiniAppVerifier, type AppId, type AppUserId, type TelegramInitDataReplayStore } from "@social-core/core";
 
 type Session = { token: string; expiresAt: number; userId: string; sessionId: string };
+const toAppUserId = (value: string): AppUserId | null =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+    ? value as AppUserId
+    : null;
 const json = (res: ServerResponse, status: number, data: unknown) => {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" });
   res.end(JSON.stringify(data));
@@ -85,8 +89,8 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
           return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? { accepted: true } : { error: "REQUEST_NOT_ACCEPTED" });
         }
         if (req.method === "POST" && url.pathname.startsWith("/api/friends/") && (url.pathname.endsWith("/remove") || url.pathname.endsWith("/block"))) {
-          const parts = url.pathname.split("/"); const friendId = decodeURIComponent(parts[3] || "");
-          if (!friendId) return json(res, 400, { error: "FRIEND_ID_REQUIRED" });
+          const parts = url.pathname.split("/"); const friendId = toAppUserId(decodeURIComponent(parts[3] || ""));
+          if (!friendId) return json(res, 400, { error: "INVALID_FRIEND_ID" });
           const blocked = url.pathname.endsWith("/block");
           const result = blocked ? await input.social.client.friendships.block({ ...auth, blockedId: friendId }) : await input.social.client.friendships.removeFriend({ ...auth, friendId });
           return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? { success: true } : { error: blocked ? "BLOCK_FAILED" : "REMOVE_FAILED" });
