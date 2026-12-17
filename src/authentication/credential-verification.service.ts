@@ -25,7 +25,8 @@ export class CredentialVerificationService {
     this.now = options.now ?? (() => new Date());
     this.clockSkew = options.clockSkewSeconds ?? DEFAULT_CLOCK_SKEW_SECONDS;
     this.maxTokenAge = options.maxTokenAgeSeconds ?? DEFAULT_MAX_TOKEN_AGE_SECONDS;
-    if (!Number.isSafeInteger(this.clockSkew) || this.clockSkew < 0 ||
+    if (typeof this.now !== "function" ||
+        !Number.isSafeInteger(this.clockSkew) || this.clockSkew < 0 ||
         !Number.isSafeInteger(this.maxTokenAge) || this.maxTokenAge < 1) {
       throw new CredentialVerificationError("Invalid credential verification time configuration.");
     }
@@ -58,6 +59,8 @@ export class CredentialVerificationService {
     const registration = this.providers.get(this.registrationKey(input.appId, input.provider));
     if (!registration) throw new CredentialVerificationError();
 
+    // Capture one trusted instant for both claim validation and the resulting identity.
+    const now = this.currentTime();
     let claims: VerifiedProviderClaims;
     try {
       claims = await registration.verifier.verify(input.token);
@@ -65,7 +68,7 @@ export class CredentialVerificationService {
       throw new CredentialVerificationError();
     }
 
-    this.validateClaims(claims, registration.issuer, registration.audiences, input.expectedNonce);
+    this.validateClaims(claims, registration.issuer, registration.audiences, input.expectedNonce, now);
     let consumed: boolean;
     try {
       consumed = await this.nonces.consume(input.appId, input.expectedNonce);
@@ -78,8 +81,16 @@ export class CredentialVerificationService {
       provider: input.provider,
       issuer: claims.issuer,
       subject: claims.subject,
-      verifiedAt: this.now(),
+      verifiedAt: now,
     };
+  }
+
+  private currentTime(): Date {
+    const value = this.now();
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+      throw new CredentialVerificationError("Credential verification clock returned an invalid date.");
+    }
+    return new Date(value.getTime());
   }
 
   private validateClaims(
@@ -87,6 +98,7 @@ export class CredentialVerificationService {
     expectedIssuer: string,
     expectedAudiences: readonly string[],
     expectedNonce: string,
+    now: Date,
   ): void {
     if (!claims || typeof claims !== "object" ||
         claims.issuer !== expectedIssuer ||
@@ -117,10 +129,10 @@ export class CredentialVerificationService {
       throw new CredentialVerificationError();
     }
 
-    const now = Math.floor(this.now().getTime() / 1000);
-    if (claims.expiresAt <= now - this.clockSkew ||
-        claims.issuedAt > now + this.clockSkew ||
-        claims.issuedAt < now - this.maxTokenAge - this.clockSkew ||
+    const nowSeconds = Math.floor(now.getTime() / 1000);
+    if (claims.expiresAt <= nowSeconds - this.clockSkew ||
+        claims.issuedAt > nowSeconds + this.clockSkew ||
+        claims.issuedAt < nowSeconds - this.maxTokenAge - this.clockSkew ||
         claims.expiresAt <= claims.issuedAt) {
       throw new CredentialVerificationError();
     }

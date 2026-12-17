@@ -35,11 +35,12 @@ function registration(
 function service(
   registrations: CredentialProviderRegistration[],
   consume: (appId: AppId, value: string) => Promise<boolean> = async () => true,
+  clock: () => Date = () => now,
 ): CredentialVerificationService {
   return new CredentialVerificationService(
     registrations,
     { consume },
-    { now: () => now },
+    { now: clock },
   );
 }
 
@@ -149,4 +150,35 @@ test("token input bounds and nonce requirements are enforced", async () => {
   await assert.rejects(verifier.verify({ ...input, token: "" }), CredentialVerificationError);
   await assert.rejects(verifier.verify({ ...input, token: "x".repeat(16_385) }), CredentialVerificationError);
   await assert.rejects(verifier.verify({ ...input, expectedNonce: "short" }), CredentialVerificationError);
+});
+
+test("credential verification validates the injected clock before verifier or nonce access", async () => {
+  let verifierCalls = 0;
+  let nonceCalls = 0;
+  const provider = registration(appA, validClaims, async () => {
+    verifierCalls += 1;
+    return validClaims;
+  });
+  const invalidClock = service([provider], async () => {
+    nonceCalls += 1;
+    return true;
+  }, () => new Date(Number.NaN));
+
+  await assert.rejects(invalidClock.verify(input), CredentialVerificationError);
+  assert.equal(verifierCalls, 0);
+  assert.equal(nonceCalls, 0);
+});
+
+test("credential verification captures the clock once and returns a defensive date copy", async () => {
+  let clockCalls = 0;
+  const clockValue = new Date(now);
+  const verifier = service([registration()], async () => true, () => {
+    clockCalls += 1;
+    return clockValue;
+  });
+
+  const result = await verifier.verify(input);
+  assert.equal(clockCalls, 1);
+  assert.notEqual(result.verifiedAt, clockValue);
+  assert.equal(result.verifiedAt.getTime(), clockValue.getTime());
 });
