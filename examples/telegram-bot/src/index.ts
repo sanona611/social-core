@@ -8,6 +8,7 @@ import { Bot, type Context } from "grammy";
 import { SocksProxyAgent } from "socks-proxy-agent";
 import { TelegramBotCredentialVerifier, signTelegramBotAssertion } from "./telegram-bot-credential-verifier.js";
 import { createSingleFlight } from "./single-flight.js";
+import { createBoundedExpiringMap } from "./bounded-expiring-map.js";
 
 const required = (name: string): string => {
   const value = process.env[name]?.trim();
@@ -91,8 +92,8 @@ social = createSocialCoreFromConnectionString({
   }],
 });
 
-const sessions = new Map<number, { accessToken: string; expiresAt: number }>();
-const conversationAliases = new Map<string, string>();
+const sessions = createBoundedExpiringMap<number, { accessToken: string; expiresAt: number }>({ maxEntries: 10_000, ttlMs: 24 * 60 * 60 * 1000 });
+const conversationAliases = createBoundedExpiringMap<string, string>({ maxEntries: 20_000, ttlMs: 30 * 60 * 1000 });
 
 async function bootstrap(): Promise<void> {
   const existing = await social.persistence.findById(appId);
@@ -378,9 +379,6 @@ bot.command("inbox", async (ctx) => {
   const telegramUserId = ctx.from?.id;
   if (!telegramUserId) return;
   const aliasPrefix = String(telegramUserId) + ":";
-  for (const key of conversationAliases.keys()) {
-    if (key.startsWith(aliasPrefix)) conversationAliases.delete(key);
-  }
 
   for (const [index, conversation] of result.value.entries()) {
     const profile = await social.client.profiles.getById({ ...auth, appUserId: conversation.otherUserId });
