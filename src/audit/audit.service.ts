@@ -4,6 +4,7 @@ import { InvalidAuditEventError, SENSITIVE_AUDIT_METADATA_KEYS } from "./audit.t
 const SENSITIVE_KEYS = new Set<string>(SENSITIVE_AUDIT_METADATA_KEYS);
 const ACTOR_TYPES = new Set(["user", "admin", "service", "system"]);
 const OUTCOMES = new Set(["success", "denied", "failure"]);
+const SENSITIVE_KEY_PARTS = new Set(["authorization", "access", "refresh", "token", "password", "secret", "cookie", "proof"]);
 
 export class AuditService {
   constructor(
@@ -92,7 +93,13 @@ export class AuditService {
         }
         const output = Object.create(null) as Record<string, AuditValue>;
         for (const [key, nested] of Object.entries(item)) {
-          if (SENSITIVE_KEYS.has(key.toLowerCase().replaceAll("-", "_"))) {
+          const normalizedKey = key
+            .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "_")
+            .replace(/^_+|_+$/g, "");
+          const keyParts = normalizedKey.split("_").filter(Boolean);
+          if (SENSITIVE_KEYS.has(normalizedKey) || keyParts.some((part) => SENSITIVE_KEY_PARTS.has(part))) {
             throw new InvalidAuditEventError(`Sensitive metadata key is forbidden: ${key}.`);
           }
           if (key.length > 64) throw new InvalidAuditEventError("metadata key is too long.");

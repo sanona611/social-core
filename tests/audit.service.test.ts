@@ -69,6 +69,15 @@ test("audit metadata safely preserves a literal __proto__ key without changing o
   assert.equal(({} as { polluted?: boolean }).polluted, undefined);
 });
 
+test("audit metadata rejects sensitive keys across camelCase and separator variants", async () => {
+  const { service, events } = createService();
+  for (const key of ["accessToken", "refresh-token", "clientSecret", "authorization_header", "cookieValue", "proof"]) {
+    const metadata = { [key]: "must-not-be-stored" };
+    await assert.rejects(() => service.record({ ...validInput, metadata }), InvalidAuditEventError, key);
+  }
+  assert.equal(events.length, 0);
+});
+
 test("audit service rejects non-plain metadata objects", async () => {
   const { service, events } = createService();
   await assert.rejects(
