@@ -132,14 +132,16 @@ test("Mini App validates message requests and revokes the Social Core session on
     assert.equal(savedProfiles.length, 1);
     assert.equal(savedProfiles[0].displayName, "Test User");
     assert.equal(savedProfiles[0].username, null);
-    const invalidAuthPayload = await fetch(`${base}/api/auth/telegram`, {
-      method: "POST",
-      headers: { Origin: origin, "Content-Type": "application/json" },
-      body: "null",
-    });
-    assert.equal(invalidAuthPayload.status, 400);
-    assert.deepEqual(await invalidAuthPayload.json(), { error: "INIT_DATA_REQUIRED" });
-    assert.equal(rateLimitSubjects.length, 2);
+    for (const invalidPayload of ["null", "[]", "42", "\"text\""]) {
+      const invalidAuthPayload = await fetch(`${base}/api/auth/telegram`, {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json" },
+        body: invalidPayload,
+      });
+      assert.equal(invalidAuthPayload.status, 400);
+      assert.deepEqual(await invalidAuthPayload.json(), { error: "INIT_DATA_REQUIRED" });
+    }
+    assert.equal(rateLimitSubjects.length, 5);
 
     const secondBase = `http://127.0.0.1:${secondPort}`;
     const crossInstance = await fetch(`${secondBase}/api/me`, { headers: { Cookie: cookie } });
@@ -152,7 +154,7 @@ test("Mini App validates message requests and revokes the Social Core session on
       body: JSON.stringify({ initData }),
     });
     assert.equal(throttled.status, 429);
-    assert.equal(rateLimitSubjects.length, 3);
+    assert.equal(rateLimitSubjects.length, 6);
 
     for (const invalidPayload of ["null", "[]", "42", "\"text\""]) {
       const invalidFriendRequest = await fetch(`${base}/api/friend-requests`, {
