@@ -732,9 +732,10 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       const reporter = `moderation-reporter-${suffix}` as AppUserId;
       const recipient = `moderation-recipient-${suffix}` as AppUserId;
       const moderator = `moderation-reviewer-${suffix}` as AppUserId;
+      const outsider = `moderation-outsider-${suffix}` as AppUserId;
       await pool.query(
-        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($1,$4)",
-        [appA, reporter, recipient, moderator],
+        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($1,$4),($1,$5)",
+        [appA, reporter, recipient, moderator, outsider],
       );
       const roleId = `moderator-${suffix}`;
       await persistence.defineRoleAtomically({
@@ -757,6 +758,11 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         clientMessageId: `moderation-client-message-${suffix}`,
         body: "reported message evidence", now,
       });
+      await assert.rejects(persistence.createReport({
+        appId: appA, reporterId: outsider, targetUserId: null,
+        messageId: message.messageId, reason: "harassment",
+        description: "Out-of-conversation report must be rejected", now,
+      }), /not found or is not accessible/);
       const report = await persistence.createReport({
         appId: appA, reporterId: reporter, targetUserId: null,
         messageId: message.messageId, reason: "harassment",
