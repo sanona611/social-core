@@ -182,6 +182,21 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       assert.equal(result.accounts.rowCount, 0);
     });
 
+    await t.test("rate-limit buckets enforce default-deny row security", async () => {
+      const policy = await pool.query(
+        "SELECT c.relrowsecurity, c.relforcerowsecurity, " +
+        "has_table_privilege($1, c.oid, 'SELECT') AS tenant_can_select, " +
+        "(SELECT count(*)::int FROM pg_policies p WHERE p.schemaname='public' AND p.tablename=c.relname) AS policy_count " +
+        "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace " +
+        "WHERE n.nspname='public' AND c.relname='social_rate_limit_buckets'",
+        [roleA],
+      );
+      assert.equal(policy.rows.length, 1);
+      assert.equal(policy.rows[0].relrowsecurity, true);
+      assert.equal(policy.rows[0].tenant_can_select, false);
+      assert.equal(policy.rows[0].policy_count, 0);
+    });
+
     await t.test("tenant role cannot access global identity or operational tables", async () => {
       await asTenant(roleA, async (client) => {
         await expectDenied(client, "SELECT global_user_id FROM social_global_identities");
