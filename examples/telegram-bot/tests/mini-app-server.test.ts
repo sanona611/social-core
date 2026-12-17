@@ -39,6 +39,7 @@ test("Mini App validates message requests and revokes the Social Core session on
   const events: string[] = [];
   const rateLimitSubjects: string[] = [];
   let authAllowed = true;
+  const blockedActionLimits = new Set<string>();
   let sessionRevoked = false;
   const sent: Array<Record<string, unknown>> = [];
   const savedProfiles: Array<Record<string, unknown>> = [];
@@ -59,9 +60,12 @@ test("Mini App validates message requests and revokes the Social Core session on
     },
     persistence: {},
     rateLimits: {
-      async consume(input: { subject: string }) {
-        rateLimitSubjects.push(input.subject);
-        return { allowed: authAllowed, limit: 15, remaining: authAllowed ? 14 : 0, retryAfterSeconds: authAllowed ? 0 : 4, resetAt: new Date(Date.now() + 60_000) };
+      async consume(input: { subject: string; policy: { key: string; capacity: number } }) {
+        rateLimitSubjects.push(input.policy.key + ":" + input.subject);
+        const allowed = input.policy.key === "mini-app.telegram-auth"
+          ? authAllowed
+          : !blockedActionLimits.has(input.policy.key);
+        return { allowed, limit: input.policy.capacity, remaining: allowed ? input.policy.capacity - 1 : 0, retryAfterSeconds: allowed ? 0 : 4, resetAt: new Date(Date.now() + 60_000) };
       },
     },
     client: {
@@ -142,6 +146,16 @@ test("Mini App validates message requests and revokes the Social Core session on
     assert.equal(throttled.status, 429);
     assert.equal(rateLimitSubjects.length, 2);
 
+    blockedActionLimits.add("mini-app.friend-request");
+    const limitedFriendRequest = await fetch(`${base}/api/friend-requests`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ username: "another_user" }),
+    });
+    assert.equal(limitedFriendRequest.status, 429);
+    assert.deepEqual(await limitedFriendRequest.json(), { error: "FRIEND_REQUEST_RATE_LIMITED", retryAfterSeconds: 4 });
+    blockedActionLimits.delete("mini-app.friend-request");
+
     const invalid = await fetch(`${base}/api/messages`, {
       method: "POST",
       headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
@@ -149,6 +163,16 @@ test("Mini App validates message requests and revokes the Social Core session on
     });
     assert.equal(invalid.status, 400);
     assert.equal(sent.length, 0);
+
+    blockedActionLimits.add("mini-app.message-send");
+    const limitedMessage = await fetch(`${base}/api/messages`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ recipientId: "123e4567-e89b-42d3-a456-426614174001", body: "rate limited", clientMessageId: "client-message-limited" }),
+    });
+    assert.equal(limitedMessage.status, 429);
+    assert.deepEqual(await limitedMessage.json(), { error: "MESSAGE_RATE_LIMITED", retryAfterSeconds: 4 });
+    blockedActionLimits.delete("mini-app.message-send");
 
     const message = await fetch(`${base}/api/messages`, {
       method: "POST",
