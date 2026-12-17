@@ -208,3 +208,22 @@ test("outbox worker schedules retry when delivery succeeded but acknowledgement 
   assert.equal(deliveries, 1);
   assert.deepEqual(calls, ["claim", "complete", "fail"]);
 });
+
+test("outbox worker aborts the batch when retry persistence fails and leaves later claims for lease recovery", async () => {
+  const calls: string[] = [];
+  let handled = 0;
+  const port = {
+    async claimNotificationOutbox() { calls.push("claim"); return [event(), { ...event(), eventId: "event-2" }]; },
+    async completeNotificationOutbox() { calls.push("complete"); return true; },
+    async failNotificationOutbox() { calls.push("fail"); throw new Error("database unavailable"); },
+  } as unknown as NotificationPort;
+  const worker = new NotificationOutboxWorker(port, {
+    handler: async () => { handled += 1; throw new Error("provider unavailable"); },
+    now: () => new Date(1000),
+    random: () => 0,
+  });
+
+  await assert.rejects(worker.runOnce(), /database unavailable/);
+  assert.equal(handled, 1);
+  assert.deepEqual(calls, ["claim", "fail"]);
+});
