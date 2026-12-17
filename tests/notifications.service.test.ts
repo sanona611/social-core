@@ -39,8 +39,18 @@ test("notifications service delegates inbox, unread count, preferences, and read
   assert.deepEqual(calls, ["list", "count", "mark", "preference", "read-conversation"]);
 });
 
-test("notifications service rejects malformed cursors and preferences", async () => {
+test("notifications service rejects malformed, oversized, and out-of-range cursors", async () => {
   const { service } = fixture();
   await assert.rejects(service.list({ appId, userId, before: "invalid" }), InvalidNotificationInputError);
+  await assert.rejects(service.list({ appId, userId, before: "9".repeat(10000) }), InvalidNotificationInputError);
+  await assert.rejects(service.list({ appId, userId, before: "9223372036854775808" }), InvalidNotificationInputError);
+  await assert.rejects(service.list({ appId, userId, before: "0" }), InvalidNotificationInputError);
   await assert.rejects(service.setPreference({ appId, userId, notificationType: "BAD TYPE", enabled: true }), InvalidNotificationInputError);
+});
+
+test("notifications service rejects invalid maximum page sizes", () => {
+  const { service } = fixture();
+  assert.ok(service);
+  assert.throws(() => new NotificationsService({} as NotificationPort, { maxPageSize: 0, capabilities: allowAllCapabilities }), /maxPageSize/);
+  assert.throws(() => new NotificationsService({} as NotificationPort, { maxPageSize: Number.MAX_SAFE_INTEGER + 1, capabilities: allowAllCapabilities }), /maxPageSize/);
 });
