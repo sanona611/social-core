@@ -666,6 +666,26 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       const bob = `notify-b-${suffix}` as AppUserId;
       const admin = `notify-admin-${suffix}` as AppUserId;
       await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($1,$4)", [appA,alice,bob,admin]);
+      // Two independent persistence instances must never claim the same row concurrently.
+      const concurrentEventId = `concurrent-outbox-${suffix}`;
+      await pool.query(
+        `INSERT INTO social_notification_outbox
+         (event_id,app_id,event_key,recipient_id,event_type,payload,created_at,available_at)
+         VALUES($1,$2,$3,$4,'test.concurrent','{}'::jsonb,'0001-01-01T00:00:00.000Z','0001-01-01T00:00:00.000Z')`,
+        [concurrentEventId,appA,concurrentEventId,bob],
+      );
+      const secondPersistence = new PostgresPersistence(pool);
+      const concurrentClaimNow = new Date(now.getTime()+500);
+      const concurrentClaims = await Promise.all([
+        persistence.claimNotificationOutbox({now:concurrentClaimNow,lockUntil:new Date(concurrentClaimNow.getTime()+60000),limit:1000}),
+        secondPersistence.claimNotificationOutbox({now:concurrentClaimNow,lockUntil:new Date(concurrentClaimNow.getTime()+60000),limit:1000}),
+      ]);
+      const matchingClaims = concurrentClaims.flat().filter(item=>item.eventId===concurrentEventId);
+      assert.equal(matchingClaims.length,1);
+      assert.ok(matchingClaims[0]?.leaseToken);
+      assert.equal(await persistence.completeNotificationOutbox({
+        eventId:concurrentEventId,leaseToken:matchingClaims[0]!.leaseToken,now:concurrentClaimNow,
+      }),true);
       const request = await persistence.sendFriendRequest({appId:appA,requesterId:alice,addresseeId:bob,now});
       await persistence.respondToFriendRequest({appId:appA,requestId:request.requestId,actorId:bob,accept:true,now});
       const first = await persistence.sendMessage({
