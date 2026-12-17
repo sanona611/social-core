@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
+import { parseMiniAppMessageInput } from "./mini-app-validation.js";
 import { createSocialCoreFromConnectionString, TelegramMiniAppVerifier, type AppId, type AppUserId, type TelegramInitDataReplayStore } from "@social-core/core";
 
 type Session = { token: string; expiresAt: number; socialSessionId: string };
@@ -116,9 +117,9 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
         const auth = { appId: input.appId, authorizationHeader: `Bearer ${session.token}` };
         await input.social.client.presence.heartbeat(auth).catch(() => undefined);
         if (req.method === "POST" && url.pathname === "/api/messages") {
-          const payload = await body(req);
-          if (typeof payload.recipientId !== "string" || typeof payload.body !== "string" || !payload.body.trim() || payload.body.length > 4000) return json(res, 400, { error: "INVALID_MESSAGE" });
-          const result = await input.social.client.messaging.sendMessage({ ...auth, recipientId: payload.recipientId, clientMessageId: typeof payload.clientMessageId === "string" && /^[a-z0-9-]{16,64}$/i.test(payload.clientMessageId) ? payload.clientMessageId : randomUUID(), body: payload.body.trim() });
+          const payload = parseMiniAppMessageInput(await body(req));
+          if (!payload) return json(res, 400, { error: "INVALID_MESSAGE" });
+          const result = await input.social.client.messaging.sendMessage({ ...auth, recipientId: payload.recipientId, clientMessageId: payload.clientMessageId ?? randomUUID(), body: payload.body });
           return json(res, result.status === "success" ? 201 : 403, result.status === "success" ? result.value : { error: "MESSAGE_NOT_SENT" });
         }
         if (req.method === "POST" && url.pathname === "/api/friend-requests") {
