@@ -498,6 +498,10 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       })).messages[0]?.messageId,afterClear.messageId);
       await persistence.removeFriendship({appId:appA,userId:alice,friendId:bob,now});
       await assert.rejects(persistence.sendMessage({
+        appId:appA,senderId:alice,recipientId:bob,messageId:`message-replay-after-unfriend-${suffix}`,
+        clientMessageId:`client-1-${suffix}`,body:"hello",now,
+      }), /not permitted|friends|permission/i);
+      await assert.rejects(persistence.sendMessage({
         appId:appA,senderId:alice,recipientId:bob,messageId:`message-after-unfriend-${suffix}`,
         clientMessageId:`client-after-unfriend-${suffix}`,body:"blocked by friendship state",now,
       }));
