@@ -63,6 +63,14 @@ Open the bot in Telegram and send `/start`. Use multiple Telegram accounts to te
 
 Messages are in this bot's private conversation workflow, not Telegram-to-Telegram DMs.
 
+## Deployment topology and replica limits
+
+Run exactly one active instance of this Telegram bot while it uses grammY long polling. Telegram's `getUpdates` polling is not a horizontally scalable consumer group: starting multiple pollers for the same bot token can cause polling conflicts and unreliable update ownership. The in-memory access-token and conversation-alias caches are also local to one process, and the admin authentication limiter is process-local. Do not treat these maps as shared session state or distributed abuse protection.
+
+The Social Core PostgreSQL notification outbox itself is safe for concurrent workers: row claiming uses leases and `SKIP LOCKED`, so separate worker processes do not ordinarily claim the same event at once. That does not make the entire sample multi-replica safe. If the deployment needs horizontal bot scaling, first replace long polling with a webhook ingress and durable update delivery/coordination, move any cross-request state that must survive routing to shared storage, and enforce admin limits at a shared trusted edge. Keep notification handlers idempotent because outbox delivery is at-least-once.
+
+The optional Mini App uses persistent Social Core sessions, PostgreSQL-backed rate limits, and database presence leases, so its request paths are designed to work across HTTP server instances when deployed behind a correctly configured load balancer. This does not remove the single-active-poller restriction for the bot process. The sample starts both together; split their lifecycle and deployment units before scaling the Mini App independently.
+
 ## Current MVP boundary
 
 The bot is a functional integration sample, not a hosted service. It uses long polling and must remain running. It intentionally does not include group chat, feeds, public posts, Google login, or moderation workflows.
