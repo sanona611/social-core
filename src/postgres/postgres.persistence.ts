@@ -397,6 +397,27 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
 
   async rotateRefreshTokenAtomically(input: RotateRefreshTokenInput): Promise<RefreshRotationResult> {
     return inTransaction(this.pool, async (client) => {
+      // All session lifecycle operations lock the session row before refresh-token
+      // rows. This prevents a rotation (refresh -> session) from deadlocking with
+      // revocation (session -> refresh).
+      const owner = await client.query<{ session_id: string; app_id: string }>(
+        `SELECT s.session_id,s.app_id
+         FROM social_refresh_tokens r
+         JOIN social_sessions s ON s.session_id=r.session_id
+         WHERE r.token_hash=$1 AND ($2::text IS NULL OR s.app_id=$2)`,
+        [input.presentedTokenHash,input.appId ?? null],
+      );
+      const sessionId = owner.rows[0]?.session_id;
+      if (!sessionId) return { status: "not_found" };
+
+      const session = await client.query(
+        `SELECT session_id FROM social_sessions
+         WHERE session_id=$1 AND ($2::text IS NULL OR app_id=$2)
+         FOR UPDATE`,
+        [sessionId,input.appId ?? null],
+      );
+      if (!session.rows[0]) return { status: "not_found" };
+
       const found = await client.query<RefreshTokenRow>(
         `SELECT r.token_id AS id,r.session_id,r.family_id,r.expires_at,r.consumed_at,r.revoked_at,
                 s.app_id,s.app_user_id,s.revoked_at AS session_revoked_at,
@@ -408,9 +429,9 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
                 ) AS account_restricted
          FROM social_refresh_tokens r
          JOIN social_sessions s ON s.session_id=r.session_id
-         WHERE r.token_hash=$1 AND ($3::text IS NULL OR s.app_id=$3)
-         FOR UPDATE OF r,s`,
-        [input.presentedTokenHash,input.now,input.appId ?? null],
+         WHERE r.token_hash=$1 AND r.session_id=$3
+         FOR UPDATE OF r`,
+        [input.presentedTokenHash,input.now,sessionId],
       );
       const previous = found.rows[0];
       if (!previous) return { status: "not_found" };
@@ -429,7 +450,6 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       if (previous.expires_at.getTime() <= input.now.getTime()) return { status: "expired" };
 
       const next = input.nextRefreshToken;
-      // Insert the replacement before setting the self-referencing FK on its predecessor.
       await client.query(
         `INSERT INTO social_refresh_tokens
          (token_id,session_id,family_id,token_hash,issued_at,expires_at,consumed_at,replaced_by_token_id,revoked_at)
