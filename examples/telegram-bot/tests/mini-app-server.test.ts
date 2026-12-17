@@ -1,8 +1,23 @@
 import test from "node:test";
+import { createHmac } from "node:crypto";
 import assert from "node:assert/strict";
 import { createServer, type AddressInfo } from "node:net";
 import type { AppId } from "@social-core/core";
 import { startTelegramMiniApp } from "../src/mini-app-server.js";
+
+const botToken = "123456:telegram-test-token";
+function signedInitData(): string {
+  const fields = {
+    auth_date: String(Math.floor(Date.now() / 1000)),
+    query_id: "AAIntegrationTest",
+    user: JSON.stringify({ id: 987654321, first_name: "Test", last_name: "User", username: "test_user" }),
+  };
+  const check = Object.entries(fields).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+    .map(([key, value]) => `${key}=${value}`).join("\\n");
+  const secret = createHmac("sha256", "WebAppData").update(botToken).digest();
+  const hash = createHmac("sha256", secret).update(check).digest("hex");
+  return new URLSearchParams({ ...fields, hash }).toString();
+}
 
 async function availablePort(): Promise<number> {
   const probe = createServer();
@@ -26,7 +41,7 @@ test("Mini App validates message requests and revokes the Social Core session on
   const social = {
     authentication: {
       async authenticateTelegram(input: { initData: string }) {
-        assert.equal(input.initData, "signed-init-data");
+        assert.equal(input.initData, initData);
         return {
           appUserId: "123e4567-e89b-42d3-a456-426614174000",
           session: {
@@ -50,7 +65,7 @@ test("Mini App validates message requests and revokes the Social Core session on
           return { status: "success" };
         },
       },
-      messaging: {
+      profiles: {\n        async get() { return { status: "success", value: null }; },\n        async save(input: Record<string, unknown>) { savedProfiles.push(input); return { status: "success", value: input }; },\n      },\n      messaging: {
         async sendMessage(input: Record<string, unknown>) {
           sent.push(input);
           return { status: "success", value: { messageId: "message-1" } };
@@ -62,7 +77,7 @@ test("Mini App validates message requests and revokes the Social Core session on
   const server = await startTelegramMiniApp({
     social: social as never,
     appId: "mini-app-test" as AppId,
-    botToken: "test-bot-token",
+    botToken,
   });
   assert.ok(server);
 
@@ -72,11 +87,11 @@ test("Mini App validates message requests and revokes the Social Core session on
     const auth = await fetch(`${base}/api/auth/telegram`, {
       method: "POST",
       headers: { Origin: origin, "Content-Type": "application/json" },
-      body: JSON.stringify({ initData: "signed-init-data" }),
+      body: JSON.stringify({ initData }),
     });
     assert.equal(auth.status, 200);
     const cookie = auth.headers.get("set-cookie")?.split(";")[0];
-    assert.ok(cookie);
+    assert.ok(cookie);\n    assert.equal(savedProfiles.length, 1);\n    assert.equal(savedProfiles[0].displayName, "Test User");\n    assert.equal(savedProfiles[0].username, null);
 
     const invalid = await fetch(`${base}/api/messages`, {
       method: "POST",
