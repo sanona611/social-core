@@ -27,22 +27,55 @@ export class InvalidExternalIdentityError extends Error {
   constructor() { super("A verified external identity and valid account reference are required."); this.name = "InvalidExternalIdentityError"; }
 }
 export class ExternalIdentityRegistryService {
-  constructor(private readonly repository: ExternalIdentityRepository, private readonly ids: ExternalIdentityIdGenerator) {}
-  generateIdentityId(): IdentityId { return this.ids.generate(); }
+  constructor(private readonly repository: ExternalIdentityRepository, private readonly ids: ExternalIdentityIdGenerator) {
+    if (!this.repository || typeof this.repository.attachAtomically !== "function" ||
+        typeof this.repository.resolveOrCreateAccountAtomically !== "function" ||
+        typeof this.repository.findByProviderIdentity !== "function" ||
+        typeof this.repository.listForAccount !== "function" ||
+        typeof this.repository.detachAtomically !== "function") {
+      throw new TypeError("External identity repository must implement the complete persistence contract.");
+    }
+    if (!this.ids || typeof this.ids.generate !== "function") {
+      throw new TypeError("External identity ID generator must provide generate().");
+    }
+  }
+
+  private generateValidatedIdentityId(): IdentityId {
+    const id = this.ids.generate();
+    if (typeof id !== "string" || !id.trim() || id.length > 128) {
+      throw new InvalidExternalIdentityError();
+    }
+    return id;
+  }
+
+  private copyVerifiedIdentity(identity: VerifiedExternalIdentity): VerifiedExternalIdentity {
+    return {
+      provider: identity.provider,
+      issuer: identity.issuer,
+      subject: identity.subject,
+      verifiedAt: new Date(identity.verifiedAt.getTime()),
+    };
+  }
+
+  private copyRecord(record: ExternalIdentityRecord): ExternalIdentityRecord {
+    return { ...record, verifiedAt: new Date(record.verifiedAt.getTime()) };
+  }
+
+  generateIdentityId(): IdentityId { return this.generateValidatedIdentityId(); }
   async attach(input: { appId: AppId; appUserId: AppUserId; identity: VerifiedExternalIdentity }): Promise<ExternalIdentityRecord> {
     const v = input.identity;
     if (!input.appId || !input.appUserId || !v || typeof v.provider !== "string" || !v.provider.trim() || v.provider.length > 64 ||
         typeof v.issuer !== "string" || !v.issuer.trim() || v.issuer.length > 512 ||
         typeof v.subject !== "string" || !v.subject.trim() || v.subject.length > 1024 ||
         !(v.verifiedAt instanceof Date) || !Number.isFinite(v.verifiedAt.getTime())) throw new InvalidExternalIdentityError();
-    const record: ExternalIdentityRecord = { id: this.ids.generate(), appId: input.appId, appUserId: input.appUserId,
-      provider: v.provider, issuer: v.issuer, subject: v.subject, verifiedAt: v.verifiedAt };
-    try { await this.repository.attachAtomically(record); }
+    const record: ExternalIdentityRecord = { id: this.generateValidatedIdentityId(), appId: input.appId, appUserId: input.appUserId,
+      provider: v.provider, issuer: v.issuer, subject: v.subject, verifiedAt: new Date(v.verifiedAt.getTime()) };
+    try { await this.repository.attachAtomically(this.copyRecord(record)); }
     catch (error) {
       if (typeof error === "object" && error !== null && "code" in error && (error as {code?:string}).code === "23505") throw new ExternalIdentityConflictError();
       throw error;
     }
-    return record;
+    return this.copyRecord(record);
   }
   async resolveOrCreateAccount(input: { appId: AppId; identity: VerifiedExternalIdentity; appUserId: AppUserId }): Promise<ResolveOrCreateAccountResult> {
     const v=input.identity;
@@ -52,7 +85,7 @@ export class ExternalIdentityRegistryService {
         !(v.verifiedAt instanceof Date) || !Number.isFinite(v.verifiedAt.getTime())) throw new InvalidExternalIdentityError();
     try {
       return await this.repository.resolveOrCreateAccountAtomically({
-        appId:input.appId, appUserId:input.appUserId, identityId:this.ids.generate(), identity:v,
+        appId:input.appId, appUserId:input.appUserId, identityId:this.generateValidatedIdentityId(), identity:this.copyVerifiedIdentity(v),
       });
     } catch (error) {
       if (typeof error==="object" && error!==null && "code" in error &&
