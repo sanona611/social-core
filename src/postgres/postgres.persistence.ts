@@ -672,6 +672,8 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     if (input.senderId === input.recipientId) throw new MessagingPermissionError("A user cannot message themselves.");
     return inTransaction(this.pool, async (client) => {
       await this.lockFriendshipPair(client,input.appId,input.senderId,input.recipientId);
+      // Idempotency must not bypass current friendship, block, or moderation policy.
+      await this.assertMessagingAllowed(client,input.appId,input.senderId,input.recipientId,input.now);
       const replay = await client.query<MessageRow>(
         `SELECT m.* FROM social_messages m
          JOIN social_conversations c ON c.app_id=m.app_id AND c.conversation_id=m.conversation_id
@@ -688,7 +690,6 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         return mapMessage(previous);
       }
 
-      await this.assertMessagingAllowed(client,input.appId,input.senderId,input.recipientId,input.now);
       const conversation = await this.ensureConversation(client,{
         appId:input.appId,first:input.senderId,second:input.recipientId,
         conversationId:input.messageId + "-conversation",now:input.now,
