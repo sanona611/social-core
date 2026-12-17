@@ -177,7 +177,7 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
         }
         if (url.pathname === "/api/read-receipts") {
           const conversationId = url.searchParams.get("conversationId");
-          if (!conversationId) return json(res, 400, { error: "CONVERSATION_REQUIRED" });
+          if (!conversationId || conversationId.length > 128) return json(res, 400, { error: "CONVERSATION_REQUIRED" });
           const result = await input.social.client.notifications.conversationReadState({ ...auth, conversationId });
           return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? { readStates: result.value } : { error: "READ_RECEIPTS_UNAVAILABLE" });
         }
