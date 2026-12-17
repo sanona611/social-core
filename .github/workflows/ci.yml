@@ -57,11 +57,13 @@ jobs:
         run: npm run typecheck
       - name: Unit and runtime tests
         run: npm test
-      - name: PostgreSQL integration tests
+      - name: PostgreSQL integration tests (required real-role database)
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/social_core_test
           SOCIAL_CORE_ADMIN_DATABASE_URL: postgres://postgres:postgres@localhost:5432/social_core_test
-        run: npm run test:postgres
+        run: |
+          test -n "$SOCIAL_CORE_ADMIN_DATABASE_URL"
+          npm run test:postgres
       - name: Build
         run: npm run build
       - name: Build Telegram bot and Mini App
