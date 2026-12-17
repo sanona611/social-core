@@ -53,10 +53,27 @@ test("messaging service validates message input and cursors", async () => {
   await assert.rejects(service.listMessages({
     appId, conversationId: "conversation-1", actorId: alice, beforeSequence: "9223372036854775808",
   }), InvalidMessagingInputError);
+  await assert.rejects(service.listMessages({
+    appId, conversationId: "conversation-1", actorId: alice, beforeSequence: 1 as unknown as string,
+  }), InvalidMessagingInputError);
+  await assert.rejects(service.listMessages({
+    appId, conversationId: 42 as unknown as string, actorId: alice,
+  }), InvalidMessagingInputError);
 });
 
 test("clearing history delegates a per-member clear operation", async () => {
   const { service, wasCleared } = fixture();
   await service.clearHistory({ appId, conversationId: "conversation-1", actorId: alice });
   assert.equal(wasCleared(), true);
+});
+
+test("messaging service rejects invalid configured limits", () => {
+  const { service } = fixture();
+  assert.throws(() => new MessagingService({} as MessagingPort, {
+    capabilities: allowAllCapabilities, maxPageSize: 0,
+  }), TypeError);
+  assert.throws(() => new MessagingService({} as MessagingPort, {
+    capabilities: allowAllCapabilities, maxMessageLength: Number.POSITIVE_INFINITY,
+  }), TypeError);
+  assert.ok(service);
 });
