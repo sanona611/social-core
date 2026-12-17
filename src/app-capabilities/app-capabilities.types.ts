@@ -9,7 +9,11 @@ export type AppCapabilities = Readonly<Record<AppCapabilityKey, boolean>>;
 
 export interface AppCapabilitiesPort {
   getCapabilities(appId: AppId): Promise<AppCapabilities | null>;
-  saveCapabilities(appId: AppId, capabilities: AppCapabilities, updatedAt: Date): Promise<void>;
+  updateCapabilities(
+    appId: AppId,
+    update: (current: AppCapabilities | null) => AppCapabilities,
+    updatedAt: Date,
+  ): Promise<AppCapabilities>;
 }
 export interface AppCapabilityChecker {
   assertEnabled(appId: AppId, capability: AppCapabilityKey): Promise<void>;

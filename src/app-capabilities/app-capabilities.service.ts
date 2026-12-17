@@ -52,24 +52,26 @@ export class AppCapabilitiesService implements AppCapabilityChecker {
         throw new InvalidAppCapabilitiesError(`Unknown capability or non-boolean value: ${key}`);
       }
     }
-    const next = { ...(await this.get(appId)), ...changes } as Record<AppCapabilityKey, boolean>;
-    for (const key of APP_CAPABILITY_KEYS) {
-      if (!next[key]) {
-        for (const dependent of APP_CAPABILITY_KEYS) {
-          if (DEPENDENCIES[dependent]?.includes(key) && next[dependent]) {
-            throw new InvalidAppCapabilitiesError(`Cannot disable '${key}' while dependent capability '${dependent}' is enabled.`);
+
+    const updatedAt = this.currentTime();
+    const persisted = await this.port.updateCapabilities(appId, (stored) => {
+      const next = { ...(stored ?? DEFAULTS), ...changes } as Record<AppCapabilityKey, boolean>;
+      for (const key of APP_CAPABILITY_KEYS) {
+        if (!next[key]) {
+          for (const dependent of APP_CAPABILITY_KEYS) {
+            if (DEPENDENCIES[dependent]?.includes(key) && next[dependent]) {
+              throw new InvalidAppCapabilitiesError(`Cannot disable '${key}' while dependent capability '${dependent}' is enabled.`);
+            }
+          }
+        }
+        if (next[key]) {
+          for (const dependency of DEPENDENCIES[key] ?? []) {
+            if (!next[dependency]) throw new InvalidAppCapabilitiesError(`'${key}' requires '${dependency}'.`);
           }
         }
       }
-      if (next[key]) {
-        for (const dependency of DEPENDENCIES[key] ?? []) {
-          if (!next[dependency]) throw new InvalidAppCapabilitiesError(`'${key}' requires '${dependency}'.`);
-        }
-      }
-    }
-    const updatedAt = this.currentTime();
-    const persisted = Object.freeze({ ...next }) as AppCapabilities;
-    await this.port.saveCapabilities(appId, persisted, updatedAt);
+      return Object.freeze({ ...next }) as AppCapabilities;
+    }, updatedAt);
     return { ...persisted };
   }
 
