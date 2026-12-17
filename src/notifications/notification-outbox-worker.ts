@@ -53,14 +53,13 @@ export class NotificationOutboxWorker {
     this.retryBaseMs = options.retryBaseMs ?? 1_000;
     this.retryMaxMs = options.retryMaxMs ?? 300_000;
     this.maxAttempts = options.maxAttempts ?? 10;
-    const randomProbe = this.random();
     if (!Number.isInteger(this.batchSize) || this.batchSize < 1 || this.batchSize > 1000
       || !Number.isSafeInteger(this.leaseDurationMs) || this.leaseDurationMs < 1000
       || !Number.isSafeInteger(this.pollIntervalMs) || this.pollIntervalMs < 10
       || !Number.isSafeInteger(this.retryBaseMs) || this.retryBaseMs < 1
       || !Number.isSafeInteger(this.retryMaxMs) || this.retryMaxMs < this.retryBaseMs
       || !Number.isInteger(this.maxAttempts) || this.maxAttempts < 1
-      || !Number.isFinite(randomProbe) || randomProbe < 0 || randomProbe >= 1) {
+      || typeof this.random !== "function") {
       throw new TypeError("Invalid notification outbox worker configuration.");
     }
   }
@@ -103,6 +102,9 @@ export class NotificationOutboxWorker {
         const exponent = Math.min(30, Math.max(0, event.attempts - 1));
         const ceiling = Math.min(this.retryMaxMs, this.retryBaseMs * (2 ** exponent));
         const jitter = this.random();
+        if (!Number.isFinite(jitter) || jitter < 0 || jitter >= 1) {
+          throw new TypeError("Notification outbox worker random source must return a value in [0, 1).");
+        }
         const delay = Math.max(1, Math.floor(ceiling * (0.5 + jitter * 0.5)));
         const errorCode = error instanceof Error ? error.name.slice(0, 100) : "DELIVERY_FAILED";
         const accepted = await this.port.failNotificationOutbox({

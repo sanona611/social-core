@@ -156,3 +156,27 @@ test("stop waits for a directly invoked runOnce batch", async () => {
   await Promise.all([batch, stopping]);
   assert.equal(stopped, true);
 });
+
+
+test("outbox worker does not consume injected jitter during construction", async () => {
+  const { port, calls } = portFor([event()]);
+  let randomCalls = 0;
+  const worker = new NotificationOutboxWorker(port, {
+    handler: async () => { throw new Error("delivery failed"); },
+    now: () => new Date(1000), retryBaseMs: 100, random: () => { randomCalls += 1; return 0; },
+  });
+  assert.equal(randomCalls, 0);
+  await worker.runOnce();
+  assert.equal(randomCalls, 1);
+  assert.equal((calls[1]?.input as { availableAt: Date }).availableAt.getTime(), 1050);
+});
+
+test("outbox worker rejects an invalid jitter value without persisting an invalid retry time", async () => {
+  const { port, calls } = portFor([event()]);
+  const worker = new NotificationOutboxWorker(port, {
+    handler: async () => { throw new Error("delivery failed"); },
+    random: () => 1,
+  });
+  await assert.rejects(worker.runOnce(), /random source must return a value/);
+  assert.deepEqual(calls.map(call => call.method), ["claim"]);
+});
