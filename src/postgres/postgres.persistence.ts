@@ -1648,10 +1648,13 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     return inTransaction(this.pool, async (client) => {
       if (input.messageId) {
         const message = await client.query(
-          "SELECT 1 FROM social_messages WHERE app_id=$1 AND message_id=$2",
-          [input.appId,input.messageId],
+          `SELECT 1 FROM social_messages m
+           JOIN social_conversation_members cm
+             ON cm.app_id=m.app_id AND cm.conversation_id=m.conversation_id
+           WHERE m.app_id=$1 AND m.message_id=$2 AND cm.app_user_id=$3`,
+          [input.appId,input.messageId,input.reporterId],
         );
-        if (!message.rowCount) throw new MessagingNotFoundError("Reported message was not found in this application.");
+        if (!message.rowCount) throw new MessagingNotFoundError("Reported message was not found or is not accessible to this account.");
       }
       const result = await client.query(
         `INSERT INTO social_moderation_reports
