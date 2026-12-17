@@ -133,7 +133,7 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
         }
         if (req.method === "POST" && url.pathname.startsWith("/api/requests/") && url.pathname.endsWith("/accept")) {
           const requestId = decodeURIComponent(url.pathname.split("/")[3] || "");
-          if (!requestId) return json(res, 400, { error: "REQUEST_ID_REQUIRED" });
+          if (!requestId || requestId.length > 128) return json(res, 400, { error: "REQUEST_ID_REQUIRED" });
           const result = await input.social.client.friendships.acceptRequest({ ...auth, requestId });
           return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? { accepted: true } : { error: "REQUEST_NOT_ACCEPTED" });
         }
@@ -169,7 +169,7 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
         }
         if (url.pathname === "/api/messages") {
           const conversationId = url.searchParams.get("conversationId");
-          if (!conversationId) return json(res, 400, { error: "CONVERSATION_REQUIRED" });
+          if (!conversationId || conversationId.length > 128) return json(res, 400, { error: "CONVERSATION_REQUIRED" });
           const result = await input.social.client.messaging.listMessages({ ...auth, conversationId, limit: 50 });
           if (result.status !== "success") return json(res, 403, { error: "MESSAGES_UNAVAILABLE" });
           await input.social.client.notifications.markConversationRead({ ...auth, conversationId });
