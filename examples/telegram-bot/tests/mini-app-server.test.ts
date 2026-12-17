@@ -38,6 +38,7 @@ test("Mini App validates message requests and revokes the Social Core session on
 
   const events: string[] = [];
   const rateLimitSubjects: string[] = [];
+  let authAllowed = true;
   const sent: Array<Record<string, unknown>> = [];
   const savedProfiles: Array<Record<string, unknown>> = [];
   const initData = signedInitData();
@@ -59,7 +60,7 @@ test("Mini App validates message requests and revokes the Social Core session on
     rateLimits: {
       async consume(input: { subject: string }) {
         rateLimitSubjects.push(input.subject);
-        return { allowed: true, limit: 15, remaining: 14, retryAfterSeconds: 0, resetAt: new Date(Date.now() + 60_000) };
+        return { allowed: authAllowed, limit: 15, remaining: authAllowed ? 14 : 0, retryAfterSeconds: authAllowed ? 0 : 4, resetAt: new Date(Date.now() + 60_000) };
       },
     },
     client: {
@@ -113,7 +114,7 @@ test("Mini App validates message requests and revokes the Social Core session on
     assert.equal(auth.status, 200);
     const cookie = auth.headers.get("set-cookie")?.split(";")[0];
     assert.ok(cookie);
-    assert.match(cookie, /^sc_mini_session=test-access-token\\.social-session-1$/);
+    assert.match(cookie, /^sc_mini_session=test-access-token\.social-session-1$/);
     assert.equal(rateLimitSubjects.length, 1);
     assert.equal(savedProfiles.length, 1);
     assert.equal(savedProfiles[0].displayName, "Test User");
@@ -122,6 +123,15 @@ test("Mini App validates message requests and revokes the Social Core session on
     const secondBase = `http://127.0.0.1:${secondPort}`;
     const crossInstance = await fetch(`${secondBase}/api/me`, { headers: { Cookie: cookie } });
     assert.equal(crossInstance.status, 200);
+
+    authAllowed = false;
+    const throttled = await fetch(`${base}/api/auth/telegram`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ initData }),
+    });
+    assert.equal(throttled.status, 429);
+    assert.equal(rateLimitSubjects.length, 2);
 
     const invalid = await fetch(`${base}/api/messages`, {
       method: "POST",
