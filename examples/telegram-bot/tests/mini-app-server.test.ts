@@ -77,6 +77,13 @@ test("Mini App validates message requests and revokes the Social Core session on
           return { status: "success" };
         },
       },
+      friendships: {
+        async rejectRequest(input: { requestId: string }) {
+          events.push("friendships.rejectRequest");
+          assert.equal(input.requestId, "request-1");
+          return { status: "success" };
+        },
+      },
       profiles: {
         async get() { return sessionRevoked ? { status: "error" } : { status: "success", value: null }; },
         async save(input: Record<string, unknown>) { savedProfiles.push(input); return { status: "success", value: input }; },
@@ -157,13 +164,21 @@ test("Mini App validates message requests and revokes the Social Core session on
     assert.equal(sent[0].body, "hello");
     assert.equal(sent[0].clientMessageId, "client-message-0001");
 
+    const rejected = await fetch(`${base}/api/requests/request-1/reject`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
+      body: "{}",
+    });
+    assert.equal(rejected.status, 200);
+    assert.deepEqual(await rejected.json(), { rejected: true });
+
     const logout = await fetch(`${base}/api/auth/logout`, {
       method: "POST",
       headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
       body: "{}",
     });
     assert.equal(logout.status, 200);
-    assert.deepEqual(events, ["presence.disconnect", "sessions.revoke"]);
+    assert.deepEqual(events, ["friendships.rejectRequest", "presence.disconnect", "sessions.revoke"]);
     assert.match(logout.headers.get("set-cookie") || "", /Max-Age=0/);
     const revokedOnSecondInstance = await fetch(`${secondBase}/api/me`, { headers: { Cookie: cookie } });
     assert.equal(revokedOnSecondInstance.status, 403);
