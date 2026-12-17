@@ -34,7 +34,7 @@ export class NotificationsService {
     const before = input.before ?? null;
     // The persistence cursor is a PostgreSQL BIGINT. Bound its size before BigInt
     // parsing to prevent oversized attacker-controlled decimal strings.
-    if (before !== null && (typeof before !== "string" || !/^\\d{1,19}$/.test(before) ||
+    if (before !== null && (typeof before !== "string" || !/^\d{1,19}$/.test(before) ||
         BigInt(before) < 1n || BigInt(before) > 9223372036854775807n)) {
       throw new InvalidNotificationInputError("Invalid notification cursor.");
     }
