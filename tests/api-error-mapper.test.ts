@@ -20,6 +20,18 @@ test("rejects duplicate registrations and invalid definitions", () => {
  assert.throws(() => new ApiErrorMapper({ status: 200, code: "OK", category: "internal", message: "bad" }), /Invalid API error/);
 });
 
+test("default SocialCore mapper classifies invalid profile input and username conflicts", () => {
+ const mapper = createSocialCoreApiErrorMapper();
+ assert.deepEqual(mapper.map(new (class extends Error { readonly code = "INVALID_PROFILE_INPUT"; })("private input")), {
+  status: 400,
+  body: { error: { code: "INVALID_REQUEST", category: "validation", message: "The request is invalid." } },
+ });
+ assert.deepEqual(mapper.map(new (class extends Error { readonly code = "PROFILE_USERNAME_CONFLICT"; })("private username")), {
+  status: 500,
+  body: { error: { code: "INTERNAL_ERROR", category: "internal", message: "An unexpected error occurred." } },
+ });
+});
+
 test("default SocialCore mapper classifies invalid rate-limit input as validation", () => {
  const mapped = createSocialCoreApiErrorMapper().map(new InvalidRateLimitInputError("sensitive details"));
  assert.deepEqual(mapped, {
