@@ -34,6 +34,8 @@ test("moderation rejects ambiguous targets and unauthorized review",async()=>{
  const {service}=fixture(false);
  await assert.rejects(service.report({appId,reporterId:reporter,reason:"spam"}),InvalidModerationInputError);
  await assert.rejects(service.queue({appId,reviewerId:moderator}),ModerationPermissionError);
+ await assert.rejects(service.myReports({appId,reporterId:reporter,offset:Number.MAX_SAFE_INTEGER+1}),InvalidModerationInputError);
+ await assert.rejects(service.myReports({appId,reporterId:reporter,offset:1e30}),InvalidModerationInputError);
 });
 
 test("moderation actions require a separate permission and enforce action-specific targets and durations",async()=>{
