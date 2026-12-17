@@ -908,6 +908,18 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.ok(Number((await pool.query("SELECT count(*)::int AS count FROM social_audit_events WHERE app_id=$1",[appB])).rows[0].count) > before.rows[0].count);
     });
 
+    await t.test("direct audit persistence validates events before appending", async () => {
+      const event: AuditEvent = {
+        id:`invalid-direct-audit-${suffix}`, appId:appA,
+        actor:{type:"system",id:"direct-persistence-test"}, action:"direct.persistence.test",
+        resourceType:"test", outcome:"success", correlationId:`direct-corr-${suffix}`,
+        occurredAt:now, metadata:{accessToken:"must-not-be-persisted"},
+      };
+      await assert.rejects(persistence.appendAtomically(event), /Sensitive metadata key is forbidden/);
+      const stored=await pool.query("SELECT id FROM social_audit_events WHERE app_id=$1 AND id=$2",[appA,event.id]);
+      assert.equal(stored.rowCount,0);
+    });
+
     await t.test("audit chain verifier validates the full chain and persisted head", async () => {
       const event: AuditEvent = {
         id:`verify-audit-${suffix}`, appId:appA,

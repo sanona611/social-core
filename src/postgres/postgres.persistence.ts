@@ -7,6 +7,7 @@ import type { IdentityLinkingPort, IdentityLinkAuditEvent } from "../identity-li
 import type { ConsentEnginePort, ConsentAuditEvent } from "../consent/consent-engine.types.js";
 import type { SharingConsent } from "../consent/consent.types.js";
 import type { AuditEvent, AuditLogPort } from "../audit/audit.types.js";
+import { validateAuditEvent } from "../audit/audit.service.js";
 import type { AuditChainVerification, AuditChainVerificationPort } from "../audit/audit-verification.types.js";
 import type { SessionManagementPort, CreateSessionInput, RotateRefreshTokenInput, RefreshRotationResult } from "../authentication/session.types.js";
 import type { AccessTokenAuthenticationPort } from "../authentication/access-token-authenticator.service.js";
@@ -1196,6 +1197,7 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
   }
 
   private async appendAuditEventWithClient(client: PoolClient, event: AuditEvent): Promise<AuditEvent> {
+    event = await validateAuditEvent(event);
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [event.appId]);
     const head = await client.query<ChainHeadRow>(
       "SELECT sequence,last_hash FROM social_audit_chain_heads WHERE app_id=$1 FOR UPDATE", [event.appId],

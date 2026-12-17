@@ -112,3 +112,20 @@ export class AuditService {
     return visit(value, 0) as Readonly<Record<string, AuditValue>>;
   }
 }
+
+
+/** Validate and defensively copy a complete event before any persistence adapter stores it. */
+export async function validateAuditEvent(event: AuditEvent): Promise<AuditEvent> {
+  if (!event || typeof event !== "object" || Array.isArray(event)) {
+    throw new InvalidAuditEventError("An audit event is required.");
+  }
+  let validated: AuditEvent | undefined;
+  const validator = new AuditService(
+    { appendAtomically: async (value) => { validated = value; return value; } },
+    { generate: () => event.id },
+    () => event.occurredAt,
+  );
+  await validator.record(event);
+  if (!validated) throw new InvalidAuditEventError("The audit event could not be validated.");
+  return validated;
+}
