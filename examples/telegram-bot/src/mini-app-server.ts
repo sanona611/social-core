@@ -107,8 +107,11 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
       }
       if (url.pathname.startsWith("/api/")) {
         const cookie = req.headers.cookie || "";
-        const cookieValue = cookie.split(";").map(v => v.trim())
-          .find(v => v.startsWith("sc_mini_session="))?.slice("sc_mini_session=".length);
+        const sessionCookies = cookie.split(";").map(v => v.trim())
+          .filter(v => v.startsWith("sc_mini_session="));
+        const cookieValue = sessionCookies.length === 1
+          ? sessionCookies[0].slice("sc_mini_session=".length)
+          : undefined;
         const separator = cookieValue?.lastIndexOf(".") ?? -1;
         const token = separator > 0 ? cookieValue!.slice(0, separator) : "";
         const socialSessionId = separator > 0 ? cookieValue!.slice(separator + 1) : "";
@@ -156,22 +159,31 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
           const result = await input.social.client.friendships.sendRequest({ ...auth, addresseeId: target.value.appUserId });
           return json(res, result.status === "success" ? 201 : 403, result.status === "success" ? result.value : { error: "REQUEST_NOT_SENT" });
         }
-        if (req.method === "POST" && url.pathname.startsWith("/api/requests/") && url.pathname.endsWith("/reject")) {
-          const requestId = decodePathSegment(url.pathname.split("/")[3] || "") || "";
+        const rejectRequestMatch = req.method === "POST"
+          ? /^\/api\/requests\/([^/]+)\/reject$/.exec(url.pathname)
+          : null;
+        if (rejectRequestMatch) {
+          const requestId = decodePathSegment(rejectRequestMatch[1]) || "";
           if (!requestId || requestId.length > 128) return json(res, 400, { error: "REQUEST_ID_REQUIRED" });
           const result = await input.social.client.friendships.rejectRequest({ ...auth, requestId });
           return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? { rejected: true } : { error: "REQUEST_NOT_REJECTED" });
         }
-        if (req.method === "POST" && url.pathname.startsWith("/api/requests/") && url.pathname.endsWith("/accept")) {
-          const requestId = decodePathSegment(url.pathname.split("/")[3] || "") || "";
+        const acceptRequestMatch = req.method === "POST"
+          ? /^\/api\/requests\/([^/]+)\/accept$/.exec(url.pathname)
+          : null;
+        if (acceptRequestMatch) {
+          const requestId = decodePathSegment(acceptRequestMatch[1]) || "";
           if (!requestId || requestId.length > 128) return json(res, 400, { error: "REQUEST_ID_REQUIRED" });
           const result = await input.social.client.friendships.acceptRequest({ ...auth, requestId });
           return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? { accepted: true } : { error: "REQUEST_NOT_ACCEPTED" });
         }
-        if (req.method === "POST" && url.pathname.startsWith("/api/friends/") && (url.pathname.endsWith("/remove") || url.pathname.endsWith("/block"))) {
-          const parts = url.pathname.split("/"); const friendId = toAppUserId(decodePathSegment(parts[3] || "") || "");
+        const friendActionMatch = req.method === "POST"
+          ? /^\/api\/friends\/([^/]+)\/(remove|block)$/.exec(url.pathname)
+          : null;
+        if (friendActionMatch) {
+          const friendId = toAppUserId(decodePathSegment(friendActionMatch[1]) || "");
           if (!friendId) return json(res, 400, { error: "INVALID_FRIEND_ID" });
-          const blocked = url.pathname.endsWith("/block");
+          const blocked = friendActionMatch[2] === "block";
           const result = blocked ? await input.social.client.friendships.block({ ...auth, blockedId: friendId }) : await input.social.client.friendships.removeFriend({ ...auth, friendId });
           return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? { success: true } : { error: blocked ? "BLOCK_FAILED" : "REMOVE_FAILED" });
         }
