@@ -151,16 +151,16 @@ test("identity linking isolates its result and persistence snapshot from reposit
   const capabilities = { async assertEnabled() {}, async isEnabled() { return true; } };
   const service = new IdentityLinkingService(
     { async verifyAndConsumePair(first, second) {
-      first.token = "mutated";
-      second.appUserId = "mutated" as AppUserId;
+      Reflect.set(first, "token", "mutated");
+      Reflect.set(second, "appUserId", "mutated" as AppUserId);
       return true;
     } },
     { async linkAccountsAtomically(input) {
       persisted = input;
       input.globalIdentity.createdAt.setUTCFullYear(2035);
       input.auditEvent.occurredAt.setUTCFullYear(2036);
-      input.first.appUserId = "changed" as AppUserId;
-      input.auditEvent.accounts[0].appUserId = "changed-audit" as AppUserId;
+      Reflect.set(input.first, "appUserId", "changed" as AppUserId);
+      Reflect.set(input.auditEvent.accounts[0], "appUserId", "changed-audit" as AppUserId);
     } },
     { generate: () => "global" as GlobalUserId },
     () => expected,
