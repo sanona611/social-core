@@ -536,6 +536,31 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal(await presence.getPresence({appId:appA,viewerId:outsider,targetId:friend,now}),null);
     });
 
+    await t.test("out-of-order presence heartbeats cannot shorten leases or regress last-seen", async () => {
+      const user = `presence-monotonic-${suffix}` as AppUserId;
+      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)", [appA, user]);
+      const presence = new PostgresPresencePersistence(pool);
+      const sessionId = `presence-monotonic-session-${suffix}`;
+      const older = new Date(now.getTime() + 10_000);
+      const newer = new Date(now.getTime() + 20_000);
+      const olderExpiry = new Date(now.getTime() + 70_000);
+      const newerExpiry = new Date(now.getTime() + 80_000);
+
+      await presence.heartbeat({ appId: appA, userId: user, sessionId, now: newer, expiresAt: newerExpiry });
+      await presence.heartbeat({ appId: appA, userId: user, sessionId, now: older, expiresAt: olderExpiry });
+
+      const result = await pool.query(
+        `SELECT p.last_seen_at, l.expires_at, l.updated_at
+         FROM social_user_presence p
+         JOIN social_presence_leases l ON l.app_id=p.app_id AND l.user_id=p.user_id
+         WHERE p.app_id=$1 AND p.user_id=$2 AND l.session_id=$3`,
+        [appA, user, sessionId],
+      );
+      assert.equal(new Date(result.rows[0].last_seen_at).getTime(), newer.getTime());
+      assert.equal(new Date(result.rows[0].expires_at).getTime(), newerExpiry.getTime());
+      assert.equal(new Date(result.rows[0].updated_at).getTime(), newer.getTime());
+    });
+
     await t.test("private messaging enforces friendship, idempotency, pagination, and per-user history clearing", async () => {
       const alice = `message-a-${suffix}` as AppUserId;
       const bob = `message-b-${suffix}` as AppUserId;

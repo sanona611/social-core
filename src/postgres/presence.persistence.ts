@@ -20,14 +20,17 @@ export class PostgresPresencePersistence implements PresencePort {
       await client.query(
         `INSERT INTO social_user_presence (app_id,user_id,last_seen_at,visibility,show_last_seen,updated_at)
          VALUES ($1,$2,$3,'friends',false,$3)
-         ON CONFLICT (app_id,user_id) DO UPDATE SET last_seen_at=EXCLUDED.last_seen_at, updated_at=EXCLUDED.updated_at`,
+         ON CONFLICT (app_id,user_id) DO UPDATE
+         SET last_seen_at=GREATEST(COALESCE(social_user_presence.last_seen_at, EXCLUDED.last_seen_at), EXCLUDED.last_seen_at),
+             updated_at=GREATEST(social_user_presence.updated_at, EXCLUDED.updated_at)`,
         [input.appId, input.userId, input.now],
       );
       await client.query(
         `INSERT INTO social_presence_leases (app_id,user_id,session_id,expires_at,updated_at)
          VALUES ($1,$2,$3,$4,$5)
          ON CONFLICT (app_id,user_id,session_id) DO UPDATE
-         SET expires_at=EXCLUDED.expires_at, updated_at=EXCLUDED.updated_at`,
+         SET expires_at=GREATEST(social_presence_leases.expires_at, EXCLUDED.expires_at),
+             updated_at=GREATEST(social_presence_leases.updated_at, EXCLUDED.updated_at)`,
         [input.appId, input.userId, input.sessionId, input.expiresAt, input.now],
       );
       await client.query("COMMIT");
