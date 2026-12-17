@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ApiErrorMapper } from "../src/api-errors/api-error-mapper.js";
 import { createSocialCoreApiErrorMapper } from "../src/api-errors/default-social-core-errors.js";
+import { InvalidProfileInputError, ProfileUsernameConflictError } from "../src/profile/profile.types.js";
 import { InvalidRateLimitInputError } from "../src/rate-limit/rate-limit.types.js";
 class InvalidInputError extends Error {}
 test("maps registered errors to stable safe responses", () => {
@@ -22,13 +23,13 @@ test("rejects duplicate registrations and invalid definitions", () => {
 
 test("default SocialCore mapper classifies invalid profile input and username conflicts", () => {
  const mapper = createSocialCoreApiErrorMapper();
- assert.deepEqual(mapper.map(new (class extends Error { readonly code = "INVALID_PROFILE_INPUT"; })("private input")), {
+ assert.deepEqual(mapper.map(new InvalidProfileInputError("private input")), {
   status: 400,
   body: { error: { code: "INVALID_REQUEST", category: "validation", message: "The request is invalid." } },
  });
- assert.deepEqual(mapper.map(new (class extends Error { readonly code = "PROFILE_USERNAME_CONFLICT"; })("private username")), {
-  status: 500,
-  body: { error: { code: "INTERNAL_ERROR", category: "internal", message: "An unexpected error occurred." } },
+ assert.deepEqual(mapper.map(new ProfileUsernameConflictError()), {
+  status: 409,
+  body: { error: { code: "RESOURCE_CONFLICT", category: "conflict", message: "The request conflicts with the current resource state." } },
  });
 });
 
