@@ -1,11 +1,10 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mapMiniAppRequestError, parseMiniAppMessageInput } from "./mini-app-validation.js";
 import { createSocialCoreFromConnectionString, TelegramMiniAppVerifier, type AppId, type AppUserId, type TelegramInitDataReplayStore } from "@social-core/core";
 
-type Session = { token: string; expiresAt: number; socialSessionId: string };
 const toAppUserId = (value: string): AppUserId | null =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
     ? value as AppUserId
@@ -43,21 +42,6 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("MINI_APP_PORT is invalid.");
   const root = resolve(process.env.MINI_APP_DIR || resolve(process.cwd(), "../../telegram-mini-app"));
   const verifier = new TelegramMiniAppVerifier({ botToken: input.botToken, maxAuthAgeSeconds: 300 });
-  const sessions = new Map<string, Session>();
-  const authAttempts = new Map<string, { count: number; resetAt: number }>();
-  const pruneExpiredSessions = (now = Date.now()): void => {
-    for (const [key, value] of sessions) if (value.expiresAt <= now) sessions.delete(key);
-  };
-  const allowAuthAttempt = (key: string, now = Date.now()): boolean => {
-    const current = authAttempts.get(key);
-    if (!current || current.resetAt <= now) {
-      authAttempts.set(key, { count: 1, resetAt: now + 60_000 });
-      return true;
-    }
-    if (current.count >= 15) return false;
-    current.count += 1;
-    return true;
-  };
   const files: Record<string, { file: string; type: string }> = {
     "/": { file: "index.html", type: "text/html; charset=utf-8" },
     "/index.html": { file: "index.html", type: "text/html; charset=utf-8" },
@@ -74,11 +58,13 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
         }
       }
       if (url.pathname === "/api/auth/telegram" && req.method === "POST") {
-        const now = Date.now();
-        pruneExpiredSessions(now);
-        for (const [key, value] of authAttempts) if (value.resetAt <= now) authAttempts.delete(key);
         const remoteAddress = req.socket.remoteAddress || "unknown";
-        if (!allowAuthAttempt(remoteAddress, now)) return json(res, 429, { error: "AUTH_RATE_LIMITED" });
+        const limit = await input.social.rateLimits.consume({
+          appId: input.appId,
+          policy: { key: "mini-app.telegram-auth", capacity: 15, refillPerSecond: 0.25 },
+          subject: remoteAddress,
+        });
+        if (!limit.allowed) return json(res, 429, { error: "AUTH_RATE_LIMITED", retryAfterSeconds: limit.retryAfterSeconds });
         const payload = await body(req);
         if (typeof payload.initData !== "string") return json(res, 400, { error: "INIT_DATA_REQUIRED" });
         const auth = await input.social.authentication.authenticateTelegram({
@@ -100,30 +86,33 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
           });
           if (saved.status !== "success") throw new Error("MINI_APP_PROFILE_CREATION_FAILED");
         }
-        const sid = randomBytes(32).toString("base64url");
-        sessions.set(sid, { token: auth.session.accessToken, expiresAt: auth.session.accessExpiresAt.getTime(), socialSessionId: auth.session.sessionId });
+        // The signed-by-possession access token is already persisted and revocable in Social Core.
+        // Include its session id so logout can revoke the exact session without a process-local map.
+        const cookieValue = `${auth.session.accessToken}.${auth.session.sessionId}`;
         res.writeHead(200, {
           "Content-Type": "application/json; charset=utf-8",
           "Cache-Control": "no-store",
-          "Set-Cookie": `sc_mini_session=${sid}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${Math.max(0, Math.floor((auth.session.accessExpiresAt.getTime() - Date.now()) / 1000))}`,
+          "Set-Cookie": `sc_mini_session=${cookieValue}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${Math.max(0, Math.floor((auth.session.accessExpiresAt.getTime() - Date.now()) / 1000))}`,
           "X-Content-Type-Options": "nosniff",
         });
         return res.end(JSON.stringify({ authenticated: true }));
       }
       if (url.pathname.startsWith("/api/")) {
-        pruneExpiredSessions();
         const cookie = req.headers.cookie || "";
-        const sid = cookie.split(";").map(v => v.trim()).find(v => v.startsWith("sc_mini_session="))?.slice("sc_mini_session=".length);
-        const session = sid ? sessions.get(sid) : undefined;
-        if (!session || session.expiresAt <= Date.now()) {
-          if (sid) sessions.delete(sid);
+        const cookieValue = cookie.split(";").map(v => v.trim())
+          .find(v => v.startsWith("sc_mini_session="))?.slice("sc_mini_session=".length);
+        const separator = cookieValue?.lastIndexOf(".") ?? -1;
+        const token = separator > 0 ? cookieValue!.slice(0, separator) : "";
+        const socialSessionId = separator > 0 ? cookieValue!.slice(separator + 1) : "";
+        if (!token || !socialSessionId || token.length > 512 || socialSessionId.length > 128 ||
+            !/^[A-Za-z0-9_-]+$/.test(token) || !/^[A-Za-z0-9_-]+$/.test(socialSessionId)) {
           return json(res, 401, { error: "UNAUTHENTICATED" });
         }
+        const session = { token, socialSessionId };
         if (req.method === "POST" && url.pathname === "/api/auth/logout") {
           const authorization = { appId: input.appId, authorizationHeader: `Bearer ${session.token}` };
           await input.social.client.presence.disconnect(authorization).catch(() => false);
           await input.social.client.sessions.revoke({ ...authorization, sessionId: session.socialSessionId }).catch(() => undefined);
-          sessions.delete(sid!);
           res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": "sc_mini_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0", "X-Content-Type-Options": "nosniff" });
           return res.end(JSON.stringify({ authenticated: false }));
         }
