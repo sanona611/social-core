@@ -9,7 +9,9 @@ class MemoryPresence implements PresencePort {
   readonly leases = new Map<string, Date>();
   readonly privacy = new Map<string, PresencePrivacy>();
   readonly records = new Map<string, UserPresence>();
+  readonly observedTimes: Date[] = [];
   async heartbeat(input: { appId: AppId; userId: AppUserId; sessionId: string; now: Date; expiresAt: Date }): Promise<void> {
+    this.observedTimes.push(input.now);
     this.leases.set(`${input.appId}:${input.userId}:${input.sessionId}`, input.expiresAt);
     this.records.set(`${input.appId}:${input.userId}`, {
       appId: input.appId, userId: input.userId, status: "online", lastSeenAt: null,
@@ -18,14 +20,16 @@ class MemoryPresence implements PresencePort {
   async disconnect(input: { appId: AppId; userId: AppUserId; sessionId: string }): Promise<boolean> {
     return this.leases.delete(`${input.appId}:${input.userId}:${input.sessionId}`);
   }
-  async setPrivacy(input: { appId: AppId; userId: AppUserId; privacy: PresencePrivacy }): Promise<PresencePrivacy> {
+  async setPrivacy(input: { appId: AppId; userId: AppUserId; privacy: PresencePrivacy; now: Date }): Promise<PresencePrivacy> {
+    this.observedTimes.push(input.now);
     this.privacy.set(`${input.appId}:${input.userId}`, input.privacy);
     return input.privacy;
   }
-  async getPresence(input: { appId: AppId; viewerId: AppUserId; targetId: AppUserId }): Promise<UserPresence | null> {
+  async getPresence(input: { appId: AppId; viewerId: AppUserId; targetId: AppUserId; now: Date }): Promise<UserPresence | null> {
+    this.observedTimes.push(input.now);
     return this.records.get(`${input.appId}:${input.targetId}`) ?? null;
   }
-  async listFriendsPresence(): Promise<readonly UserPresence[]> { return [...this.records.values()]; }
+  async listFriendsPresence(input: { now: Date }): Promise<readonly UserPresence[]> { this.observedTimes.push(input.now); return [...this.records.values()]; }
 }
 
 const appId = "presence-test" as AppId;
@@ -119,4 +123,27 @@ testCase("presence rejects a non-function clock at construction", () => {
     now: 123 as unknown as () => Date,
     capabilities: allowAllCapabilities,
   }), /clock must be a function/);
+});
+
+
+testCase("all time-dependent presence operations reject invalid clock values before persistence", async () => {
+  const port = new MemoryPresence();
+  const service = new PresenceService(port, { now: () => new Date(Number.NaN), capabilities: allowAllCapabilities });
+  await assert.rejects(service.setPrivacy({ appId, userId, visibility: "friends", showLastSeen: false }), { code: "INVALID_PRESENCE_INPUT" });
+  await assert.rejects(service.get({ appId, viewerId: userId, targetId: "target" as AppUserId }), { code: "INVALID_PRESENCE_INPUT" });
+  await assert.rejects(service.friends({ appId, viewerId: userId }), { code: "INVALID_PRESENCE_INPUT" });
+  assert.equal(port.observedTimes.length, 0);
+});
+
+testCase("presence persistence receives owned clock snapshots", async () => {
+  const port = new MemoryPresence();
+  const source = new Date(fixedNow);
+  const service = new PresenceService(port, { now: () => source, capabilities: allowAllCapabilities });
+  await service.setPrivacy({ appId, userId, visibility: "friends", showLastSeen: false });
+  await service.get({ appId, viewerId: userId, targetId: userId });
+  await service.friends({ appId, viewerId: userId });
+  assert.equal(port.observedTimes.length, 3);
+  assert.ok(port.observedTimes.every((value) => value instanceof Date && value !== source));
+  source.setTime(0);
+  assert.ok(port.observedTimes.every((value) => value.getTime() === fixedNow.getTime()));
 });

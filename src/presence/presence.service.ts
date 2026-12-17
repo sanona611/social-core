@@ -53,7 +53,7 @@ export class PresenceService {
     if (typeof sessionId !== "string" || sessionId.length < 8 || sessionId.length > 128) {
       throw new InvalidPresenceInputError("sessionId must contain between 8 and 128 characters");
     }
-    const now = this.now();
+    const now = this.currentTime();
     const expiresAt = new Date(now.getTime() + this.leaseTtlSeconds * 1000);
     if (!Number.isFinite(expiresAt.getTime()) || expiresAt <= now) {
       throw new InvalidPresenceInputError("Presence lease expiry is outside the valid date range.");
@@ -84,7 +84,7 @@ export class PresenceService {
       appId: input.appId,
       userId: input.userId,
       privacy: { visibility: input.visibility, showLastSeen: input.showLastSeen },
-      now: this.now(),
+      now: this.currentTime(),
     });
   }
 
@@ -92,7 +92,7 @@ export class PresenceService {
     this.validateIdentity(input.appId, input.viewerId);
     this.validateIdentity(input.appId, input.targetId);
     await this.capabilities.assertEnabled(input.appId, "presence");
-    const result = await this.port.getPresence({ ...input, now: this.now() });
+    const result = await this.port.getPresence({ ...input, now: this.currentTime() });
     if (result && !(await this.capabilities.isEnabled(input.appId, "presence.lastSeen"))) {
       return { ...result, lastSeenAt: null };
     }
