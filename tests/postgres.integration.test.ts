@@ -206,6 +206,43 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.ok(state.rows[0].revoked_at);
     });
 
+    await t.test("concurrent revoke-other operations use deterministic session locking", async () => {
+      const user = `concurrent-revoke-user-${suffix}` as AppUserId;
+      await pool.query("INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)", [appA,user]);
+      const create = async (label: string) => {
+        const sessionId = randomUUID();
+        await persistence.createSessionAtomically({
+          session: {
+            id: sessionId, appId: appA, appUserId: user,
+            accessTokenHash: uniqueHash(`concurrent-revoke-access-${label}`),
+            createdAt: now, accessExpiresAt: new Date(now.getTime()+60_000), revokedAt: null,
+          },
+          refreshToken: {
+            id: randomUUID(), sessionId, familyId: randomUUID(),
+            tokenHash: uniqueHash(`concurrent-revoke-refresh-${label}`),
+            issuedAt: now, expiresAt: new Date(now.getTime()+30*86_400_000),
+            consumedAt: null, replacedByTokenId: null, revokedAt: null,
+          },
+        });
+        return sessionId;
+      };
+      const [first, second] = await Promise.all([create("first"),create("second")]);
+      const outcomes = await Promise.allSettled([
+        persistence.revokeOtherSessionsAtomically({
+          appId:appA,appUserId:user,exceptSessionId:first,revokedAt:new Date(now.getTime()+1000),
+        }),
+        persistence.revokeOtherSessionsAtomically({
+          appId:appA,appUserId:user,exceptSessionId:second,revokedAt:new Date(now.getTime()+1001),
+        }),
+      ]);
+      assert.equal(outcomes.filter(item=>item.status==="fulfilled").length,1);
+      const rejected = outcomes.find(item=>item.status==="rejected");
+      assert.ok(rejected && rejected.status==="rejected");
+      assert.match(String(rejected.reason),/CURRENT_SESSION_NOT_OWNED_OR_REVOKED/);
+      const active = await persistence.listActiveSessions({appId:appA,appUserId:user,now:new Date(now.getTime()+2000)});
+      assert.equal(active.length,1);
+    });
+
     await t.test("session listing and revoke-other are account-scoped and revoke refresh credentials atomically", async () => {
       const user = `session-management-user-${suffix}` as AppUserId;
       const otherUser = `session-management-other-${suffix}` as AppUserId;
