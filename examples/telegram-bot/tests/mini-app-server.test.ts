@@ -37,6 +37,7 @@ test("Mini App validates message requests and revokes the Social Core session on
   process.env.MINI_APP_PORT = String(port);
 
   const events: string[] = [];
+  const rateLimitSubjects: string[] = [];
   const sent: Array<Record<string, unknown>> = [];
   const savedProfiles: Array<Record<string, unknown>> = [];
   const initData = signedInitData();
@@ -55,6 +56,12 @@ test("Mini App validates message requests and revokes the Social Core session on
       },
     },
     persistence: {},
+    rateLimits: {
+      async consume(input: { subject: string }) {
+        rateLimitSubjects.push(input.subject);
+        return { allowed: true, limit: 15, remaining: 14, retryAfterSeconds: 0, resetAt: new Date(Date.now() + 60_000) };
+      },
+    },
     client: {
       presence: {
         async heartbeat() { return { status: "success" }; },
@@ -86,6 +93,14 @@ test("Mini App validates message requests and revokes the Social Core session on
     botToken,
   });
   assert.ok(server);
+  const secondPort = await availablePort();
+  process.env.MINI_APP_PORT = String(secondPort);
+  const secondServer = await startTelegramMiniApp({
+    social: social as never,
+    appId: "mini-app-test" as AppId,
+    botToken,
+  });
+  assert.ok(secondServer);
 
   const origin = `https://127.0.0.1:${port}`;
   const base = `http://127.0.0.1:${port}`;
@@ -98,9 +113,15 @@ test("Mini App validates message requests and revokes the Social Core session on
     assert.equal(auth.status, 200);
     const cookie = auth.headers.get("set-cookie")?.split(";")[0];
     assert.ok(cookie);
+    assert.match(cookie, /^sc_mini_session=test-access-token\\.social-session-1$/);
+    assert.equal(rateLimitSubjects.length, 1);
     assert.equal(savedProfiles.length, 1);
     assert.equal(savedProfiles[0].displayName, "Test User");
     assert.equal(savedProfiles[0].username, null);
+
+    const secondBase = `http://127.0.0.1:${secondPort}`;
+    const crossInstance = await fetch(`${secondBase}/api/me`, { headers: { Cookie: cookie } });
+    assert.equal(crossInstance.status, 200);
 
     const invalid = await fetch(`${base}/api/messages`, {
       method: "POST",
@@ -133,7 +154,7 @@ test("Mini App validates message requests and revokes the Social Core session on
     assert.deepEqual(events, ["presence.disconnect", "sessions.revoke"]);
     assert.match(logout.headers.get("set-cookie") || "", /Max-Age=0/);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await Promise.all([server, secondServer].map(instance => new Promise<void>((resolve, reject) => instance!.close(error => error ? reject(error) : resolve()))));
     delete process.env.MINI_APP_ENABLED;
     delete process.env.MINI_APP_HOST;
     delete process.env.MINI_APP_PORT;
