@@ -74,3 +74,39 @@ test("verifyOnce permits only one concurrent submission", async () => {
   assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
   assert.equal(results.filter((r) => r.status === "rejected").length, 1);
 });
+
+
+test("verifyOnce captures one valid clock instant for verification and replay storage", async () => {
+  let clockCalls = 0;
+  let storedNow: Date | undefined;
+  const verifier = new TelegramMiniAppVerifier({ botToken, now: () => {
+    clockCalls += 1;
+    return new Date(now);
+  } });
+  const store = { async consumeOnce(input: { digest: string; expiresAt: Date; now: Date }): Promise<boolean> {
+    storedNow = input.now;
+    assert.equal(input.expiresAt.getTime(), now.getTime() + 270_000);
+    return true;
+  } };
+  await verifier.verifyOnce(signed(fields()), store);
+  assert.equal(clockCalls, 1);
+  assert.ok(storedNow instanceof Date);
+  assert.notEqual(storedNow, now);
+  assert.equal(storedNow.getTime(), now.getTime());
+});
+
+test("verifyOnce rejects an invalid clock before touching the replay store", async () => {
+  let storeCalls = 0;
+  const verifier = new TelegramMiniAppVerifier({ botToken, now: () => new Date(Number.NaN) });
+  const store = { async consumeOnce(): Promise<boolean> {
+    storeCalls += 1;
+    return true;
+  } };
+  await assert.rejects(verifier.verifyOnce(signed(fields()), store), /clock returned an invalid date/);
+  assert.equal(storeCalls, 0);
+});
+
+test("verifyOnce rejects an invalid replay store before verification", async () => {
+  const verifier = new TelegramMiniAppVerifier({ botToken, now: () => now });
+  await assert.rejects(verifier.verifyOnce(signed(fields()), {} as never), /replay verification input/);
+});

@@ -47,24 +47,42 @@ export class TelegramMiniAppVerifier {
       throw new TypeError("Invalid Telegram initData time configuration.");
     }
     this.now = options.now ?? (() => new Date());
+    if (typeof this.now !== "function") throw new TypeError("Telegram verifier clock must be a function.");
     this.secretKey = createHmac("sha256", "WebAppData").update(options.botToken).digest();
   }
 
   async verifyOnce(initData: string, replayStore: TelegramInitDataReplayStore): Promise<VerifiedTelegramMiniAppData> {
-    const verified = this.verify(initData);
-    const now = this.now();
+    if (typeof initData !== "string" || initData.length < 1 || initData.length > 16_384 ||
+        !replayStore || typeof replayStore.consumeOnce !== "function") {
+      throw new TypeError("Invalid Telegram Mini App replay verification input.");
+    }
+    const now = this.currentTime();
+    const verified = this.verifyAt(initData, now);
     const expiresAt = new Date(Math.max(
       verified.authDate.getTime() + this.maxAuthAge * 1000,
       now.getTime() + 1_000,
     ));
-    const hash = new URLSearchParams(initData).get("hash");
-    if (!hash) throw new TypeError("Telegram initData signature is missing.");
+    const hash = new URLSearchParams(initData).get("hash")!;
     const digest = createHash("sha256").update(hash, "utf8").digest("hex");
-    if (!(await replayStore.consumeOnce({ digest, expiresAt, now }))) throw new TelegramInitDataReplayError();
+    if (!(await replayStore.consumeOnce({ digest, expiresAt, now: new Date(now.getTime()) }))) {
+      throw new TelegramInitDataReplayError();
+    }
     return verified;
   }
 
   verify(initData: string): VerifiedTelegramMiniAppData {
+    return this.verifyAt(initData, this.currentTime());
+  }
+
+  private currentTime(): Date {
+    const value = this.now();
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+      throw new TypeError("Telegram verifier clock returned an invalid date.");
+    }
+    return new Date(value.getTime());
+  }
+
+  private verifyAt(initData: string, now: Date): VerifiedTelegramMiniAppData {
     if (typeof initData !== "string" || initData.length < 1 || initData.length > 16_384) {
       throw new TypeError("Invalid Telegram Mini App initData.");
     }
@@ -94,7 +112,7 @@ export class TelegramMiniAppVerifier {
     }
     const authTimestamp = Number(authDateValue);
     if (!Number.isSafeInteger(authTimestamp)) throw new TypeError("Invalid Telegram auth_date.");
-    const nowSeconds = Math.floor(this.now().getTime() / 1000);
+    const nowSeconds = Math.floor(now.getTime() / 1000);
     if (authTimestamp > nowSeconds + this.futureTolerance ||
         authTimestamp < nowSeconds - this.maxAuthAge) {
       throw new TypeError("Telegram initData has expired or is not yet valid.");
