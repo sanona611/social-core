@@ -106,7 +106,7 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
           return json(res, 401, { error: "UNAUTHENTICATED" });
         }
         if (req.method === "POST" && url.pathname === "/api/auth/logout") {
-          await input.social.client.presence.disconnect({ appId: input.appId, userId: session.userId, sessionId: session.sessionId }).catch(() => false);
+          await input.social.client.presence.disconnect({ appId: input.appId, authorizationHeader: `Bearer ${session.token}` }).catch(() => false);
           sessions.delete(session.sessionId);
           res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": "sc_mini_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0", "X-Content-Type-Options": "nosniff" });
           return res.end(JSON.stringify({ authenticated: false }));
