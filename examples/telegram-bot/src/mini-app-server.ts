@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
-import { parseMiniAppMessageInput } from "./mini-app-validation.js";
+import { mapMiniAppRequestError, parseMiniAppMessageInput } from "./mini-app-validation.js";
 import { createSocialCoreFromConnectionString, TelegramMiniAppVerifier, type AppId, type AppUserId, type TelegramInitDataReplayStore } from "@social-core/core";
 
 type Session = { token: string; expiresAt: number; socialSessionId: string };
@@ -211,8 +211,8 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
       });
       res.end(req.method === "HEAD" ? undefined : content);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "";
-      json(res, message === "BODY_TOO_LARGE" ? 413 : 400, { error: "REQUEST_FAILED" });
+      const mapped = mapMiniAppRequestError(error);
+      json(res, mapped.status, { error: mapped.error });
     }
   });
   await new Promise<void>((resolveListen, reject) => {
