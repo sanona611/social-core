@@ -25,8 +25,15 @@ const isTrustedPost = (req: IncomingMessage): boolean => {
   }
 };
 async function body(req: IncomingMessage): Promise<any> {
-  let raw = ""; for await (const chunk of req) { raw += chunk; if (raw.length > 20_000) throw new Error("BODY_TOO_LARGE"); }
-  return JSON.parse(raw || "{}");
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const value = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += value.length;
+    if (size > 20_000) throw new Error("BODY_TOO_LARGE");
+    chunks.push(value);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
 }
 export async function startTelegramMiniApp(input: { social: ReturnType<typeof createSocialCoreFromConnectionString>; appId: AppId; botToken: string }): Promise<Server | null> {
   if (process.env.MINI_APP_ENABLED !== "true") return null;
