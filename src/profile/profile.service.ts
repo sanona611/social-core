@@ -38,6 +38,15 @@ export class ProfileService {
     if (!input.appId || !input.appUserId || typeof input.displayName !== "string") {
       throw new InvalidProfileInputError("appId, appUserId, and displayName are required.");
     }
+    if (input.username != null && typeof input.username !== "string") {
+      throw new InvalidProfileInputError("username must be a string.");
+    }
+    if (input.bio != null && typeof input.bio !== "string") {
+      throw new InvalidProfileInputError("bio must be a string.");
+    }
+    if (input.avatarUrl != null && typeof input.avatarUrl !== "string") {
+      throw new InvalidProfileInputError("avatarUrl must be a string.");
+    }
     const displayName = input.displayName.trim();
     const bio = input.bio == null ? null : input.bio.trim();
     const username = input.username == null || input.username.trim() === ""
