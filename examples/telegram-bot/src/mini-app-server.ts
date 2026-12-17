@@ -28,6 +28,10 @@ const isTrustedPost = (req: IncomingMessage): boolean => {
   }
 };
 async function body(req: IncomingMessage): Promise<any> {
+  const declaredLength = Number(req.headers["content-length"]);
+  if (Number.isFinite(declaredLength) && declaredLength > 20_000) {
+    throw new Error("BODY_TOO_LARGE");
+  }
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
@@ -258,6 +262,10 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
       json(res, mapped.status, { error: mapped.error });
     }
   });
+  server.requestTimeout = 30_000;
+  server.headersTimeout = 10_000;
+  server.keepAliveTimeout = 5_000;
+  server.maxHeadersCount = 100;
   await new Promise<void>((resolveListen, reject) => {
     server.once("error", reject);
     server.listen(port, host, () => { server.off("error", reject); resolveListen(); });

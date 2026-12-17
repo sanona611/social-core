@@ -107,6 +107,10 @@ test("Mini App validates message requests and revokes the Social Core session on
     botToken,
   });
   assert.ok(server);
+  assert.equal(server.requestTimeout, 30_000);
+  assert.equal(server.headersTimeout, 10_000);
+  assert.equal(server.keepAliveTimeout, 5_000);
+  assert.equal(server.maxHeadersCount, 100);
   const secondPort = await availablePort();
   process.env.MINI_APP_PORT = String(secondPort);
   const secondServer = await startTelegramMiniApp({
@@ -115,6 +119,10 @@ test("Mini App validates message requests and revokes the Social Core session on
     botToken,
   });
   assert.ok(secondServer);
+  assert.equal(secondServer.requestTimeout, 30_000);
+  assert.equal(secondServer.headersTimeout, 10_000);
+  assert.equal(secondServer.keepAliveTimeout, 5_000);
+  assert.equal(secondServer.maxHeadersCount, 100);
 
   const origin = `https://127.0.0.1:${port}`;
   const base = `http://127.0.0.1:${port}`;
