@@ -19,6 +19,8 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
   const accountA = `account-a-${suffix}`;
   const accountB = `account-b-${suffix}`;
   const consentId = `consent-${suffix}`;
+  const externalIdentityA = `identity-a-${suffix}`;
+  const externalIdentityB = `identity-b-${suffix}`;
   const auditIdA = `audit-a-${suffix}`;
   const auditIdB = `audit-b-${suffix}`;
   const now = new Date();
@@ -76,7 +78,7 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       await pool.query(`GRANT CONNECT ON DATABASE "${db.rows[0].name}" TO "${role}"`);
       await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}"`);
       await pool.query(
-        `GRANT SELECT ON social_apps,social_app_accounts,social_consents,social_consent_audit,social_audit_events,social_audit_chain_heads TO "${role}"`,
+        `GRANT SELECT ON social_apps,social_app_accounts,social_consents,social_consent_audit,social_audit_events,social_audit_chain_heads,social_external_identities TO "${role}"`,
       );
       await pool.query(`GRANT INSERT,UPDATE ON social_app_accounts TO "${role}"`);
     }
@@ -110,6 +112,11 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       [appA, accountA, appB, accountB],
     );
     await pool.query(
+      "INSERT INTO social_external_identities(identity_id,app_id,app_user_id,provider,issuer,subject,verified_at) " +
+      "VALUES ($1,$2,$3,'telegram','https://telegram.org',$4,$6),($5,$7,$8,'telegram','https://telegram.org',$9,$6)",
+      [externalIdentityA, appA, accountA, `subject-a-${suffix}`, externalIdentityB, now, appB, accountB, `subject-b-${suffix}`],
+    );
+    await pool.query(
       "INSERT INTO social_consents(id,global_user_id,source_app_id,target_app_id,permission,granted_at,policy_version) " +
       "VALUES ($1,$2,$3,$4,'profile.display_name',$5,'tenant-test-v1')",
       [consentId, globalUser, appA, appB, now],
@@ -136,6 +143,7 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
         app: await client.query("SELECT app_id FROM social_apps ORDER BY app_id"),
         accounts: await client.query("SELECT app_id,app_user_id FROM social_app_accounts ORDER BY app_id"),
         events: await client.query("SELECT id,app_id FROM social_audit_events"),
+        externalIdentities: await client.query("SELECT identity_id,app_id FROM social_external_identities"),
         consents: await client.query("SELECT id,source_app_id,target_app_id FROM social_consents"),
         consentAudit: await client.query("SELECT consent_id FROM social_consent_audit"),
         currentApp: await client.query("SELECT social_current_app_id() AS app_id"),
@@ -143,6 +151,7 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       assert.deepEqual(resultA.app.rows.map((r) => r.app_id), [appA]);
       assert.deepEqual(resultA.accounts.rows.map((r) => r.app_user_id), [accountA]);
       assert.deepEqual(resultA.events.rows.map((r) => r.id), [auditIdA]);
+      assert.deepEqual(resultA.externalIdentities.rows.map((r) => r.identity_id), [externalIdentityA]);
       assert.equal(resultA.currentApp.rows[0].app_id, appA);
       // Consent metadata is intentionally visible to both participating apps.
       assert.deepEqual(resultA.consents.rows.map((r) => r.id), [consentId]);
@@ -152,11 +161,13 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
         app: await client.query("SELECT app_id FROM social_apps"),
         accounts: await client.query("SELECT app_id,app_user_id FROM social_app_accounts"),
         events: await client.query("SELECT id,app_id FROM social_audit_events"),
+        externalIdentities: await client.query("SELECT identity_id,app_id FROM social_external_identities"),
         currentApp: await client.query("SELECT social_current_app_id() AS app_id"),
       }));
       assert.deepEqual(resultB.app.rows.map((r) => r.app_id), [appB]);
       assert.deepEqual(resultB.accounts.rows.map((r) => r.app_user_id), [accountB]);
       assert.deepEqual(resultB.events.rows.map((r) => r.id), [auditIdB]);
+      assert.deepEqual(resultB.externalIdentities.rows.map((r) => r.identity_id), [externalIdentityB]);
       assert.equal(resultB.currentApp.rows[0].app_id, appB);
     });
 
