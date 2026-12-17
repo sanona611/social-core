@@ -1,13 +1,16 @@
 import type { AppId, GlobalUserId } from "../identity/identity.types.js";
 
 /** Deliberately excludes messages, conversations, reports, and admin audit data. */
-export type ShareablePermission =
-  | "profile.display_name"
-  | "profile.avatar"
-  | "profile.username"
-  | "profile.friends"
-  | "presence.online"
-  | "game.statistics";
+export const SHAREABLE_PERMISSIONS = [
+  "profile.display_name",
+  "profile.avatar",
+  "profile.username",
+  "profile.friends",
+  "presence.online",
+  "game.statistics",
+] as const;
+
+export type ShareablePermission = (typeof SHAREABLE_PERMISSIONS)[number];
 
 export interface SharingConsent {
   readonly id: string;

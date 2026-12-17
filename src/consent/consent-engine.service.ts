@@ -1,5 +1,5 @@
 import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
-import type { ConsentDecision, SharingConsent } from "./consent.types.js";
+import { SHAREABLE_PERMISSIONS, type ConsentDecision, type SharingConsent } from "./consent.types.js";
 import {
   ConsentNotFoundError,
   InvalidConsentRequestError,
@@ -9,11 +9,6 @@ import {
   type GrantConsentInput,
   type RevokeConsentInput,
 } from "./consent-engine.types.js";
-
-const SHAREABLE_PERMISSIONS = [
-  "profile.display_name", "profile.avatar", "profile.username",
-  "profile.friends", "presence.online", "game.statistics",
-] as const;
 
 export class ConsentEngineService {
   constructor(
