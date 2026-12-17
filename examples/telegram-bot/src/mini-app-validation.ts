@@ -22,3 +22,16 @@ export function parseMiniAppMessageInput(value: unknown): MiniAppMessageInput | 
     ...(typeof payload.clientMessageId === "string" ? { clientMessageId: payload.clientMessageId } : {}),
   };
 }
+
+export interface MiniAppErrorResponse {
+  readonly status: 400 | 413 | 500;
+  readonly error: "INVALID_JSON" | "BODY_TOO_LARGE" | "INTERNAL_ERROR";
+}
+
+export function mapMiniAppRequestError(error: unknown): MiniAppErrorResponse {
+  if (error instanceof Error && error.message === "BODY_TOO_LARGE") {
+    return { status: 413, error: "BODY_TOO_LARGE" };
+  }
+  if (error instanceof SyntaxError) return { status: 400, error: "INVALID_JSON" };
+  return { status: 500, error: "INTERNAL_ERROR" };
+}
