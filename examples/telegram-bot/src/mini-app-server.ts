@@ -141,7 +141,10 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
         }
         if (req.method === "POST" && url.pathname === "/api/friend-requests") {
           const payload = await body(req);
-          const username = typeof payload.username === "string" ? payload.username.trim().replace(/^@/, "") : "";
+          const username = typeof payload === "object" && payload !== null && !Array.isArray(payload) &&
+            typeof (payload as Record<string, unknown>).username === "string"
+            ? ((payload as Record<string, string>).username).trim().replace(/^@/, "")
+            : "";
           if (!/^[a-z0-9_]{3,24}$/i.test(username)) return json(res, 400, { error: "INVALID_USERNAME" });
           const limit = await consumeActionLimit("mini-app.friend-request", session.socialSessionId, 10, 1 / 360);
           if (!limit.allowed) return json(res, 429, { error: "FRIEND_REQUEST_RATE_LIMITED", retryAfterSeconds: limit.retryAfterSeconds });
