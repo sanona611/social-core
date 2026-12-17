@@ -14,6 +14,7 @@ export { CredentialVerificationError } from "./credential-verification.types.js"
 export type {
   AuthenticatedCredential, CreateSessionInput, RefreshRotationResult, RefreshTokenRecord,
   RotateRefreshTokenInput, SessionManagementPort, SessionManagerOptions, SessionRecord, SessionTokenPair,
+  SessionListItem, ProvisionAccountAndSessionInput,
 } from "./session.types.js";
 export type {
   CredentialNonceStore, CredentialProviderRegistration, CredentialVerificationOptions, CredentialVerificationPort,
