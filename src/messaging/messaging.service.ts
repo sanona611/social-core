@@ -24,6 +24,10 @@ export class MessagingService {
     this.idGenerator = options.idGenerator ?? randomUUID;
     this.maxPageSize = options.maxPageSize ?? 100;
     this.maxMessageLength = options.maxMessageLength ?? 10000;
+    if (!Number.isSafeInteger(this.maxPageSize) || this.maxPageSize < 1 ||
+        !Number.isSafeInteger(this.maxMessageLength) || this.maxMessageLength < 1) {
+      throw new TypeError("MessagingService pagination and message limits must be positive safe integers.");
+    }
     if (!options.capabilities) throw new TypeError("MessagingService requires an AppCapabilityChecker.");
     this.capabilities = options.capabilities;
   }
