@@ -71,7 +71,10 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
         });
         if (!limit.allowed) return json(res, 429, { error: "AUTH_RATE_LIMITED", retryAfterSeconds: limit.retryAfterSeconds });
         const payload = await body(req);
-        if (typeof payload.initData !== "string") return json(res, 400, { error: "INIT_DATA_REQUIRED" });
+        if (typeof payload !== "object" || payload === null || Array.isArray(payload) ||
+            typeof (payload as Record<string, unknown>).initData !== "string") {
+          return json(res, 400, { error: "INIT_DATA_REQUIRED" });
+        }
         const auth = await input.social.authentication.authenticateTelegram({
           appId: input.appId,
           initData: payload.initData,
