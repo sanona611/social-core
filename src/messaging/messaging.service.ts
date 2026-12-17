@@ -74,7 +74,11 @@ export class MessagingService {
     appId: AppId; conversationId: string; actorId: AppUserId; beforeSequence?: string | null; limit?: number;
   }): Promise<MessagePage> {
     await this.capabilities.assertEnabled(input.appId, "messaging");
-    if (!input.appId || !input.conversationId?.trim() || !input.actorId) throw new InvalidMessagingInputError("appId, conversationId, and actorId are required.");
+    if (typeof input.appId !== "string" || !input.appId ||
+        typeof input.conversationId !== "string" || !input.conversationId.trim() ||
+        typeof input.actorId !== "string" || !input.actorId) {
+      throw new InvalidMessagingInputError("appId, conversationId, and actorId are required.");
+    }
     const limit = input.limit ?? 50;
     if (!Number.isInteger(limit) || limit < 1 || limit > this.maxPageSize) throw new InvalidMessagingInputError("Invalid message page size.");
     const cursor = input.beforeSequence ?? null;
