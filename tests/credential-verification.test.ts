@@ -182,3 +182,33 @@ test("credential verification captures the clock once and returns a defensive da
   assert.notEqual(result.verifiedAt, clockValue);
   assert.equal(result.verifiedAt.getTime(), clockValue.getTime());
 });
+
+test("provider registration and nonce-store boundaries are validated at construction", () => {
+  const valid = registration();
+  const invalidRegistrations = [
+    null,
+    { ...valid, audiences: null },
+    { ...valid, audiences: [" "] },
+    { ...valid, verifier: {} },
+    { ...valid, issuer: " " },
+    { ...valid, appId: " " },
+  ];
+  for (const invalid of invalidRegistrations) {
+    assert.throws(
+      () => service([invalid as unknown as CredentialProviderRegistration]),
+      CredentialVerificationError,
+    );
+  }
+  assert.throws(
+    () => new CredentialVerificationService([valid], {} as never),
+    CredentialVerificationError,
+  );
+});
+
+test("provider registration audience configuration is defensively copied", async () => {
+  const audiences = ["social-core-client"];
+  const configured = { ...registration(), audiences };
+  const verifier = service([configured]);
+  audiences[0] = "attacker-client";
+  await verifier.verify(input);
+});

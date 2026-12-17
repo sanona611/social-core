@@ -30,21 +30,31 @@ export class CredentialVerificationService {
         !Number.isSafeInteger(this.maxTokenAge) || this.maxTokenAge < 1) {
       throw new CredentialVerificationError("Invalid credential verification time configuration.");
     }
+    if (!Array.isArray(registrations) ||
+        !this.nonces || typeof this.nonces.consume !== "function") {
+      throw new CredentialVerificationError("Provider registrations and a nonce store are required.");
+    }
 
     for (const registration of registrations) {
-      if (!registration.appId || !registration.provider || !registration.issuer.trim() ||
-          registration.audiences.length === 0 ||
-          registration.audiences.some((audience) => !audience.trim())) {
+      if (!registration || typeof registration !== "object" ||
+          typeof registration.appId !== "string" || !registration.appId.trim() || registration.appId.length > 128 ||
+          typeof registration.provider !== "string" || !registration.provider.trim() || registration.provider.length > 64 ||
+          typeof registration.issuer !== "string" || !registration.issuer.trim() || registration.issuer.length > 2048 ||
+          !Array.isArray(registration.audiences) || registration.audiences.length === 0 ||
+          registration.audiences.length > 32 ||
+          registration.audiences.some((audience) => typeof audience !== "string" ||
+            !audience.trim() || audience.length > 2048) ||
+          !registration.verifier || typeof registration.verifier.verify !== "function") {
         throw new CredentialVerificationError("Provider registration is incomplete.");
       }
       const key = this.registrationKey(registration.appId, registration.provider);
       if (this.providers.has(key)) {
         throw new CredentialVerificationError("Duplicate provider registration for application.");
       }
-      this.providers.set(key, {
+      this.providers.set(key, Object.freeze({
         ...registration,
-        audiences: [...registration.audiences],
-      });
+        audiences: Object.freeze([...registration.audiences]),
+      }));
     }
   }
 
