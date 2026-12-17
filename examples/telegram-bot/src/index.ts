@@ -7,6 +7,7 @@ import type { AppId, AppUserId } from "@social-core/core";
 import { Bot, type Context } from "grammy";
 import { SocksProxyAgent } from "socks-proxy-agent";
 import { TelegramBotCredentialVerifier, signTelegramBotAssertion } from "./telegram-bot-credential-verifier.js";
+import { createSingleFlight } from "./single-flight.js";
 
 const required = (name: string): string => {
   const value = process.env[name]?.trim();
@@ -119,11 +120,7 @@ async function bootstrap(): Promise<void> {
   });
 }
 
-async function authFor(telegramUserId: number): Promise<string> {
-  const cached = sessions.get(telegramUserId);
-  const now = Math.floor(Date.now() / 1000);
-  if (cached && cached.expiresAt > now + 60) return cached.accessToken;
-
+const authenticateUser = createSingleFlight(async (telegramUserId: number): Promise<string> => {
   const issued = await social.createCredentialNonce(appId);
   const assertion = signTelegramBotAssertion({
     telegramUserId,
@@ -142,6 +139,13 @@ async function authFor(telegramUserId: number): Promise<string> {
     expiresAt: Math.floor(result.session.accessExpiresAt.getTime() / 1000),
   });
   return result.session.accessToken;
+});
+
+async function authFor(telegramUserId: number): Promise<string> {
+  const cached = sessions.get(telegramUserId);
+  const now = Math.floor(Date.now() / 1000);
+  if (cached && cached.expiresAt > now + 60) return cached.accessToken;
+  return authenticateUser(telegramUserId);
 }
 
 async function saveTelegramProfile(ctx: Context): Promise<void> {
