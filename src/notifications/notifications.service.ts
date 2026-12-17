@@ -32,7 +32,12 @@ export class NotificationsService {
     const limit = input.limit ?? 50;
     if (!Number.isInteger(limit) || limit < 1 || limit > this.maxPageSize) throw new InvalidNotificationInputError("Invalid notification page size.");
     const before = input.before ?? null;
-    if (before !== null && (!/^\d+$/.test(before) || BigInt(before) < 1n)) throw new InvalidNotificationInputError("Invalid notification cursor.");
+    // The persistence cursor is a PostgreSQL BIGINT. Bound its size before BigInt
+    // parsing to prevent oversized attacker-controlled decimal strings.
+    if (before !== null && (typeof before !== "string" || !/^\\d{1,19}$/.test(before) ||
+        BigInt(before) < 1n || BigInt(before) > 9223372036854775807n)) {
+      throw new InvalidNotificationInputError("Invalid notification cursor.");
+    }
 
     return this.port.listNotifications({ appId: input.appId, userId: input.userId, before, limit });
   }
