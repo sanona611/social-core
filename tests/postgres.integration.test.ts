@@ -213,18 +213,18 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3),($4,$2)",
         [appA,user,otherUser,appB],
       );
-      const create = async (appId: AppId, appUserId: AppUserId, label: string, expiresInMs = 60_000) => {
+      const create = async (appId: AppId, appUserId: AppUserId, label: string, accessExpiresInMs = 60_000, refreshExpiresInMs = 60_000) => {
         const sessionId = randomUUID();
         const familyId = randomUUID();
         const tokenId = randomUUID();
         await persistence.createSessionAtomically({
           session: {
             id: sessionId, appId, appUserId, accessTokenHash: uniqueHash(`session-access-${label}`),
-            createdAt: now, accessExpiresAt: new Date(now.getTime() + expiresInMs), revokedAt: null,
+            createdAt: now, accessExpiresAt: new Date(now.getTime() + accessExpiresInMs), revokedAt: null,
           },
           refreshToken: {
             id: tokenId, sessionId, familyId, tokenHash: uniqueHash(`session-refresh-${label}`),
-            issuedAt: now, expiresAt: new Date(now.getTime() + expiresInMs),
+            issuedAt: now, expiresAt: new Date(now.getTime() + refreshExpiresInMs),
             consumedAt: null, replacedByTokenId: null, revokedAt: null,
           },
         });
@@ -234,6 +234,7 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       const oldOne = await create(appA,user,"old-one");
       const oldTwo = await create(appA,user,"old-two");
       const consumedOnly = await create(appA,user,"consumed-only");
+      const accessExpired = await create(appA,user,"access-expired",-1,60_000);
       await pool.query(
         "UPDATE social_refresh_tokens SET consumed_at=$2 WHERE token_id=$1",
         [consumedOnly.tokenId,now],
@@ -242,13 +243,13 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       await create(appB,user,"other-app");
 
       const listed = await persistence.listActiveSessions({appId:appA,appUserId:user,now});
-      assert.deepEqual(new Set(listed.map(item=>item.sessionId)),new Set([current.sessionId,oldOne.sessionId,oldTwo.sessionId]));
+      assert.deepEqual(new Set(listed.map(item=>item.sessionId)),new Set([current.sessionId,oldOne.sessionId,oldTwo.sessionId,accessExpired.sessionId]));
       assert.equal(listed.length,3);
       assert.ok(!listed.some(item=>item.sessionId===consumedOnly.sessionId));
 
       assert.equal(await persistence.revokeOtherSessionsAtomically({
         appId:appA,appUserId:user,exceptSessionId:current.sessionId,revokedAt:new Date(now.getTime()+1000),
-      }),2);
+      }),3);
       const remaining = await persistence.listActiveSessions({appId:appA,appUserId:user,now:new Date(now.getTime()+2000)});
       assert.deepEqual(remaining.map(item=>item.sessionId),[current.sessionId]);
 
@@ -263,12 +264,13 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
 
       const tokenRows = await pool.query(
         "SELECT token_id,revoked_at FROM social_refresh_tokens WHERE token_id = ANY($1::uuid[])",
-        [[current.tokenId,oldOne.tokenId,oldTwo.tokenId]],
+        [[current.tokenId,oldOne.tokenId,oldTwo.tokenId,accessExpired.tokenId]],
       );
       const tokenById = new Map(tokenRows.rows.map(row=>[row.token_id,row.revoked_at]));
       assert.equal(tokenById.get(current.tokenId),null);
       assert.ok(tokenById.get(oldOne.tokenId));
       assert.ok(tokenById.get(oldTwo.tokenId));
+      assert.ok(tokenById.get(accessExpired.tokenId));
 
       await persistence.revokeSessionAtomically({
         appId:appA,appUserId:user,sessionId:current.sessionId,revokedAt:new Date(now.getTime()+2600),
