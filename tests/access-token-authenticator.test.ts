@@ -66,3 +66,20 @@ test("access token authentication blocks suspended apps before persistence looku
  await assert.rejects(() => authenticator.authenticate({ appId, accessToken: token }), { code: "APP_SUSPENDED" });
  assert.equal(queried, false);
 });
+
+
+test("access token authentication rejects an invalid clock before persistence lookup", async () => {
+  let queried = false;
+  const authenticator = new AccessTokenAuthenticator({
+    async findActiveSessionByAccessTokenHash() { queried = true; return null; },
+  }, { now: () => new Date(Number.NaN) }, allowCapabilities, { async assertActive() {} });
+  await assert.rejects(() => authenticator.authenticate({ appId, accessToken: token }), /clock must return a valid Date/);
+  assert.equal(queried, false);
+});
+
+test("access token authentication rejects malformed persisted expiry values", async () => {
+  const malformed = new AccessTokenAuthenticator(repository({
+    sessionId: "session-1", appId, appUserId, accessExpiresAt: new Date(Number.NaN),
+  }), { now: () => new Date("2029-01-01T00:00:00.000Z") }, allowCapabilities, { async assertActive() {} });
+  assert.equal(await malformed.authenticate({ appId, accessToken: token }), null);
+});
