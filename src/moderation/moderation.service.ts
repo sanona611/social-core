@@ -14,6 +14,7 @@ export class ModerationService {
   constructor(private readonly port: ModerationPort, private readonly authorization: AuthorizationService,
     options: ModerationServiceOptions) {
     this.now = options.now ?? (() => new Date()); this.maxPageSize = options.maxPageSize ?? 100;
+    if (!Number.isSafeInteger(this.maxPageSize) || this.maxPageSize < 1) throw new TypeError("ModerationService maxPageSize must be a positive safe integer.");
     if (!options.capabilities) throw new TypeError("ModerationService requires an AppCapabilityChecker.");
     this.capabilities = options.capabilities;
   }
