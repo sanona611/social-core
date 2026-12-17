@@ -76,6 +76,6 @@ export class FriendshipService {
   }
   private validatePage(appId: AppId, userId: AppUserId, limit?: number, offset?: number): void {
     if (!appId || !userId || (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > this.maxPageSize)) ||
-        (offset !== undefined && (!Number.isInteger(offset) || offset < 0))) throw new InvalidFriendshipInputError("Invalid pagination input.");
+        (offset !== undefined && (!Number.isSafeInteger(offset) || offset < 0))) throw new InvalidFriendshipInputError("Invalid pagination input.");
   }
 }
