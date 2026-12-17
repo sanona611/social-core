@@ -17,7 +17,7 @@ A small, button-based Telegram bot for exercising Social Core with real Telegram
 
 Telegram Bot API updates are received over the authenticated bot polling connection. The backend never accepts a Telegram ID from a user-supplied command as proof of identity. Instead, it takes the sender ID from the trusted update, creates a Social Core one-time credential nonce, signs a 120-second assertion with `BOT_ASSERTION_SECRET`, and passes it through Social Core's configured provider verifier. Social Core validates the signed claims and atomically consumes the nonce before provisioning the account.
 
-The assertion secret, bot token, database credentials, and access tokens must remain server-side. Do not log them or commit `.env`. The current sample caches access tokens in process memory; a restart causes users to authenticate again on their next interaction. This is intentional for the first real-user test; durable refresh-token storage can be added after the end-to-end flow is validated.
+The assertion secret, bot token, database credentials, and access tokens must remain server-side. Do not log them or commit `.env`. The sample caches access tokens in process memory; a restart causes users to authenticate again on their next interaction. Concurrent updates for the same Telegram account share one in-flight authentication operation, preventing redundant nonce creation and session issuance. Failed authentication attempts are not cached, so a later update can retry. Durable refresh-token storage can be added after the end-to-end flow is validated.
 
 ## Requirements
 
