@@ -102,8 +102,11 @@ Then open `http://127.0.0.1:8787` locally. Disable the console by setting
 The optional Mini App server is disabled by default. It authenticates the original
 `Telegram.WebApp.initData` string, verifies Telegram's HMAC, enforces a five-minute
 authentication window, and atomically rejects replay through Social Core's PostgreSQL
-replay store. Browser sessions use an HttpOnly, Secure, SameSite=Strict cookie; Social
-Core access tokens are never returned to JavaScript. All POST requests require an HTTPS
+replay store. Browser sessions use an HttpOnly, Secure, SameSite=Strict cookie containing the opaque
+Social Core access token and session ID; the token is never returned to JavaScript.
+Every protected operation validates the token against Social Core's persistent session
+records, so expiry and revocation apply across server instances. Login throttling uses
+the shared PostgreSQL-backed rate limiter. All POST requests require an HTTPS
 same-origin Origin header and an `application/json` content type. API responses are
 non-cacheable and include cross-origin/resource isolation headers. Request bodies are capped at 20 KB; message payloads validate the recipient UUID, message length, and any supplied idempotency key. Malformed JSON and oversized bodies receive distinct 400/413 responses, while unexpected server failures return a generic 500 response without exposing internal error details.
 
@@ -118,6 +121,9 @@ the bot's Main Mini App URL with @BotFather. The app is available at `/` on that
 Do not test the Secure cookie over plain HTTP; use a local TLS reverse proxy or a trusted
 HTTPS tunnel.
 
-Sessions are held in process memory and are lost on restart; this is suitable for the
-single-process integration sample, not multi-instance deployment. Use a shared session
-store and a durable session lifecycle before horizontal scaling.
+The Mini App keeps no server-side session map: its cookie resolves directly to the
+persistent Social Core session. This supports multiple server instances and restarts,
+provided they share the same Social Core PostgreSQL database and HTTPS origin. Logout
+revokes the underlying session, invalidating the cookie on every instance. When using a
+reverse proxy, preserve the public HTTPS Host and same-origin request headers; do not
+trust arbitrary forwarded client IP headers.
