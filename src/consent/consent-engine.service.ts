@@ -74,7 +74,17 @@ export class ConsentEngineService {
       occurredAt: new Date(grantedAt.getTime()),
     };
 
-    return this.cloneConsent(await this.repository.grantAtomically({ consent, auditEvent }));
+    await this.repository.grantAtomically({
+      consent: {
+        ...consent,
+        grantedAt: new Date(consent.grantedAt.getTime()),
+      },
+      auditEvent: {
+        ...auditEvent,
+        occurredAt: new Date(auditEvent.occurredAt.getTime()),
+      },
+    });
+    return this.cloneConsent(consent);
   }
 
   async revoke(input: RevokeConsentInput): Promise<SharingConsent> {
