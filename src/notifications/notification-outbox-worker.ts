@@ -78,7 +78,7 @@ export class NotificationOutboxWorker {
   }
 
   private readNow(): Date {
-    const value = this.readNow();
+    const value = this.now();
     if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
       throw new TypeError("Notification outbox worker clock must return a valid Date.");
     }
