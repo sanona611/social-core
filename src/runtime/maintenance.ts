@@ -21,10 +21,22 @@ export class SocialCoreMaintenance {
     private readonly securityArtifacts: Pick<PostgresPersistence, "pruneExpiredSecurityArtifacts">,
     private readonly now: () => Date = () => new Date(),
     private readonly trackOperation?: <T>(operation: () => Promise<T>) => Promise<T> | null,
-  ) {}
+  ) {
+    if (typeof this.now !== "function") {
+      throw new TypeError("Maintenance clock must be a function.");
+    }
+  }
+
+  private currentTime(): Date {
+    const value = this.now();
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+      throw new TypeError("Maintenance clock must return a valid Date.");
+    }
+    return new Date(value.getTime());
+  }
 
   async prunePresence(options: MaintenanceBatchOptions = {}): Promise<number> {
-    const operation = () => this.presence.pruneExpiredLeases({ now: this.now(), ...(options.limit !== undefined ? { limit: options.limit } : {}) });
+    const operation = () => this.presence.pruneExpiredLeases({ now: this.currentTime(), ...(options.limit !== undefined ? { limit: options.limit } : {}) });
     const result = this.trackOperation ? await this.trackOperation(operation) : await operation();
     if (result === null) throw new Error("SocialCore runtime is shutting down.");
     return result;
@@ -41,7 +53,7 @@ export class SocialCoreMaintenance {
   }
 
   async pruneSecurityArtifacts(options: MaintenanceBatchOptions = {}): Promise<{ readonly credentialNoncesDeleted: number; readonly telegramReplaysDeleted: number }> {
-    const operation = () => this.securityArtifacts.pruneExpiredSecurityArtifacts({ now: this.now(), ...(options.limit !== undefined ? { limit: options.limit } : {}) });
+    const operation = () => this.securityArtifacts.pruneExpiredSecurityArtifacts({ now: this.currentTime(), ...(options.limit !== undefined ? { limit: options.limit } : {}) });
     const result = this.trackOperation ? await this.trackOperation(operation) : await operation();
     if (result === null) throw new Error("SocialCore runtime is shutting down.");
     return result;
@@ -55,12 +67,12 @@ export class SocialCoreMaintenance {
       throw new TypeError("Maintenance batch limit must be an integer between 1 and 5000.");
     }
     const presenceOperation = () => this.presence.pruneExpiredLeases({
-      now: this.now(), ...(input.limit !== undefined ? { limit: input.limit } : {}),
+      now: this.currentTime(), ...(input.limit !== undefined ? { limit: input.limit } : {}),
     });
     const rateLimitOperation = () => this.rateLimits.prune({
       olderThan: input.rateLimitOlderThan, ...(input.limit !== undefined ? { limit: input.limit } : {}),
     });
-    const securityOperation = () => this.securityArtifacts.pruneExpiredSecurityArtifacts({ now: this.now(), ...(input.limit !== undefined ? { limit: input.limit } : {}) });
+    const securityOperation = () => this.securityArtifacts.pruneExpiredSecurityArtifacts({ now: this.currentTime(), ...(input.limit !== undefined ? { limit: input.limit } : {}) });
     const operation = async () => {
       const [presenceLeasesDeleted, rateLimitBucketsDeleted, security] = await Promise.all([
         presenceOperation(), rateLimitOperation(), securityOperation(),
