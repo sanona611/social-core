@@ -8,7 +8,7 @@ function err(m=""){$("error").hidden=!m;$("error").textContent=m}
 function status(ok,t){$("status-dot").classList.toggle("muted",!ok);$("status-text").textContent=t;$("metric-status").textContent=ok?"متصل":"قطع"}
 async function api(path,p=new URLSearchParams()){const r=await fetch(path+(p.size?"?"+p:""),{credentials:"same-origin"}),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||"HTTP "+r.status);return j.data}
 const base=()=>'/admin/apps/'+encodeURIComponent(S.appId);
-async function users(){const a=await api(base()+'/users'),s=$("user-filter"),v=s.value;S.users=a;s.innerHTML='<option value="">همه کاربران</option>'+a.map(x=>'<option value="'+esc(x.appUserId)+'">'+esc(x.displayName)+(x.telegramUsername?' (@'+esc(x.telegramUsername)+')':'')+'</option>').join("");if(a.some(x=>x.appUserId===v))s.value=v}
+async function users(){const page=await api(base()+'/users?limit=100&offset=0'),a=page.items,s=$("user-filter"),v=s.value;S.users=a;s.innerHTML='<option value="">همه کاربران</option>'+a.map(x=>'<option value="'+esc(x.appUserId)+'">'+esc(x.displayName)+(x.telegramUsername?' (@'+esc(x.telegramUsername)+')':'')+'</option>').join("");if(a.some(x=>x.appUserId===v))s.value=v}
 function render(a){
  const m=S.view==="messages",c=S.view==="conversations",u=S.view==="users";
  $("table-head").innerHTML=m?"<tr><th>فرستنده</th><th>شناسه تلگرام</th><th>یوزرنیم تلگرام</th><th>نام کاربری اجتماعی</th><th>متن پیام</th><th>گفت‌وگو</th><th>زمان</th></tr>":c?"<tr><th>شرکت‌کننده اول</th><th>شناسه تلگرام</th><th>یوزرنیم تلگرام</th><th>شرکت‌کننده دوم</th><th>شناسه تلگرام</th><th>یوزرنیم تلگرام</th><th>آخرین پیام</th><th>تعداد</th><th>آخرین فعالیت</th></tr>":"<tr><th>نام نمایشی</th><th>یوزرنیم تلگرام</th><th>شناسه تلگرام</th><th>نام کاربری اجتماعی</th><th>شناسه داخلی</th><th>آخرین بروزرسانی</th><th>جزئیات</th></tr>";
@@ -23,7 +23,7 @@ async function load(){
   if(s&&!sf)return err("ابتدا ستون موردنظر برای جست‌وجو را انتخاب کنید.");
   if(s)p.set("search",s);if(s)p.set("searchField",sf);if(u&&S.view!=="users")p.set("userId",u);
   if(S.view==="messages"){if($("from-date").value)p.set("from",new Date($("from-date").value+"T00:00:00").toISOString());if($("to-date").value)p.set("to",new Date($("to-date").value+"T23:59:59.999").toISOString())}
-  const data=await api(base()+'/'+S.view,p);render(S.view==="users"?data:data.items);status(true,"اتصال برقرار است");
+  const data=await api(base()+'/'+S.view,p);render(data.items);status(true,"اتصال برقرار است");
  }catch(e){status(false,"خطا در اتصال");err(e.message)}
 }
 function setView(view){

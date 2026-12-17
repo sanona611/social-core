@@ -88,7 +88,11 @@ Start the bot normally, then expose `http://127.0.0.1:8787` only through a TLS r
 proxy or an SSH tunnel. The browser uses HTTP Basic authentication; do not expose this
 port directly to the public internet or use it without HTTPS. The server authenticates
 every request, grants access only to this sample's app ID, and writes monitoring reads
-to the audit log. The console is read-only and has no PostgreSQL connection. Apply migration 021 before starting this version. Telegram usernames are synchronized when users next use /start. The console's Users view opens a read-only user dossier with profile identifiers, friend list, activity totals, and the latest 100 messages across that user's conversations.
+to the audit log. Failed credentials are rate-limited per remote IP in process (10
+attempts per five-minute window, with bounded state). This is defense in depth, not a
+distributed limiter: keep the console behind a trusted TLS reverse proxy and configure
+shared edge-level rate limiting when running multiple replicas. Do not trust
+client-supplied forwarded-IP headers for the limiter key. The console is read-only and has no PostgreSQL connection. Apply migration 021 before starting this version. Telegram usernames are synchronized when users next use /start. The console's Users view opens a read-only user dossier with profile identifiers, friend list, activity totals, and the latest 100 messages across that user's conversations.
 
 For an SSH tunnel from your workstation:
 

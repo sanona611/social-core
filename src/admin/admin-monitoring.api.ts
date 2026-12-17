@@ -22,7 +22,7 @@ export class AdminMonitoringApi {
     try{
       let data:unknown;
       if(userId){data=await this.monitoring.getUserDetails({appId,userId});if(!data)return{status:404,body:{error:"USER_NOT_FOUND"}}}
-      else if(ep==="users"){if(q.searchField==="messageText")return{status:400,body:{error:"INVALID_SEARCH_FIELD"}};data=await this.monitoring.listUsers({appId,...(q.search?{search:q.search}:{}),...(q.searchField?{searchField:q.searchField}:{})});}
+      else if(ep==="users"){if(q.searchField==="messageText")return{status:400,body:{error:"INVALID_SEARCH_FIELD"}};data=await this.monitoring.listUsers({appId,limit,offset,...(q.search?{search:q.search}:{}),...(q.searchField?{searchField:q.searchField}:{})});}
       else if(ep==="messages"){
         const from=q.from?new Date(q.from):undefined,to=q.to?new Date(q.to):undefined;
         if((from&&!Number.isFinite(from.getTime()))||(to&&!Number.isFinite(to.getTime()))||(from&&to&&from>to))return{status:400,body:{error:"INVALID_DATE_RANGE"}};

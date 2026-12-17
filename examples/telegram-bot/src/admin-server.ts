@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { AdminMonitoringApi, type AppId } from "@social-core/core";
+import { createAdminAuthRateLimiter } from "./admin-auth-rate-limiter.js";
 
 type SocialRuntime = {
   admin: { monitoring: ConstructorParameters<typeof AdminMonitoringApi>[0] };
@@ -79,10 +80,18 @@ export async function startAdminConsole(input: {
     "/styles.css": { file: "styles.css", type: "text/css; charset=utf-8" },
   };
 
+  const authLimiter = createAdminAuthRateLimiter();
   const server = createServer(async (request: IncomingMessage, response: ServerResponse) => {
+    const clientKey = request.socket.remoteAddress || "unknown";
+    if (authLimiter.isBlocked(clientKey)) {
+      response.writeHead(429, { "Retry-After": "300", "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify({ error: "TOO_MANY_AUTH_ATTEMPTS" }));
+      return;
+    }
     const url = new URL(request.url || "/", "http://localhost");
     const authHeader = request.headers.authorization;
     if (!authHeader?.startsWith("Basic ")) {
+      authLimiter.recordFailure(clientKey);
       unauthorized(response);
       return;
     }
@@ -90,13 +99,16 @@ export async function startAdminConsole(input: {
     // Let the same credential verifier protect both static assets and API routes.
     let credentials = "";
     try { credentials = Buffer.from(authHeader.slice(6), "base64").toString("utf8"); }
-    catch { unauthorized(response); return; }
+    catch { authLimiter.recordFailure(clientKey); unauthorized(response); return; }
     const split = credentials.indexOf(":");
     if (split < 1 || !equalSecret(credentials.slice(0, split), username) ||
         !equalSecret(credentials.slice(split + 1), password)) {
+      authLimiter.recordFailure(clientKey);
       unauthorized(response);
       return;
     }
+
+    authLimiter.reset(clientKey);
 
     if (url.pathname.startsWith("/admin/apps/")) {
       const query: Record<string, string> = {};

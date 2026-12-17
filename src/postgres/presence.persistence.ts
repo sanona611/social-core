@@ -104,19 +104,36 @@ export class PostgresPresencePersistence implements PresencePort {
   async listFriendsPresence(input: {
     appId: AppId; viewerId: AppUserId; limit: number; now: Date;
   }): Promise<readonly UserPresence[]> {
-    const result = await this.pool.query<{ friend_id: string } & QueryResultRow>(
-      `SELECT CASE WHEN f.requester_id=$2 THEN f.addressee_id ELSE f.requester_id END AS friend_id
+    const result = await this.pool.query<PresenceRow>(
+      `SELECT p.user_id,
+              EXISTS (
+                SELECT 1 FROM social_presence_leases l
+                WHERE l.app_id=p.app_id AND l.user_id=p.user_id AND l.expires_at > $4
+              ) AS is_online,
+              CASE WHEN p.show_last_seen THEN p.last_seen_at ELSE NULL END AS last_seen_at
        FROM social_friendships f
+       JOIN social_user_presence p
+         ON p.app_id=f.app_id
+        AND p.user_id=CASE WHEN f.requester_id=$2 THEN f.addressee_id ELSE f.requester_id END
        WHERE f.app_id=$1 AND f.status='accepted'
          AND (f.requester_id=$2 OR f.addressee_id=$2)
+         AND (p.visibility='everyone' OR p.visibility='friends')
+         AND NOT EXISTS (
+           SELECT 1 FROM social_user_blocks b
+           WHERE b.app_id=p.app_id
+             AND ((b.blocker_id=$2 AND b.blocked_id=p.user_id)
+               OR (b.blocker_id=p.user_id AND b.blocked_id=$2))
+         )
        ORDER BY f.updated_at DESC
        LIMIT $3`,
-      [input.appId, input.viewerId, input.limit],
+      [input.appId, input.viewerId, input.limit, input.now],
     );
-    const presences = await Promise.all(result.rows.map(row => this.getPresence({
-      appId: input.appId, viewerId: input.viewerId, targetId: row.friend_id as AppUserId, now: input.now,
-    })));
-    return presences.filter((value): value is UserPresence => value !== null);
+    return result.rows.map(row => ({
+      appId: input.appId,
+      userId: row.user_id as AppUserId,
+      status: row.is_online ? "online" : "offline",
+      lastSeenAt: row.is_online ? null : row.last_seen_at,
+    }));
   }
 
   async pruneExpiredLeases(input: { now?: Date; limit?: number } = {}): Promise<number> {
