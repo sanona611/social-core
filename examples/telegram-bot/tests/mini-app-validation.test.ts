@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseMiniAppMessageInput } from "../src/mini-app-validation.js";
+import { mapMiniAppRequestError, parseMiniAppMessageInput } from "../src/mini-app-validation.js";
 
 const recipientId = "123e4567-e89b-42d3-a456-426614174000";
 
@@ -30,4 +30,10 @@ test("rejects empty and oversized message bodies", () => {
 test("rejects malformed supplied idempotency keys instead of replacing them", () => {
   assert.equal(parseMiniAppMessageInput({ recipientId, body: "hello", clientMessageId: "bad" }), null);
   assert.equal(parseMiniAppMessageInput({ recipientId, body: "hello", clientMessageId: 123 }), null);
+});
+
+test("maps malformed JSON, oversized bodies, and internal failures to distinct statuses", () => {
+  assert.deepEqual(mapMiniAppRequestError(new SyntaxError("invalid JSON")), { status: 400, error: "INVALID_JSON" });
+  assert.deepEqual(mapMiniAppRequestError(new Error("BODY_TOO_LARGE")), { status: 413, error: "BODY_TOO_LARGE" });
+  assert.deepEqual(mapMiniAppRequestError(new Error("database unavailable")), { status: 500, error: "INTERNAL_ERROR" });
 });
