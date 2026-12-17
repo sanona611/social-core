@@ -68,3 +68,10 @@ test("appeal decisions and withdrawal are delegated with server timestamps",asyn
  assert.equal(await service.withdrawAppeal({appId,appealId:"ap2",appellantId:reporter}),true);
  assert.deepEqual(calls,["decideAppeal","withdrawAppeal"]);
 });
+
+
+test("moderation service rejects invalid maximum page sizes", async () => {
+  for (const maxPageSize of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => new ModerationService({} as ModerationPort, {} as AuthorizationService, { capabilities: allowAllCapabilities, maxPageSize }), TypeError);
+  }
+});
