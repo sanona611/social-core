@@ -25,7 +25,7 @@ The assertion secret, bot token, database credentials, and access tokens must re
 
 - Node.js 20+
 - PostgreSQL 14+
-- Social Core migrations 001–021 applied to the target database.
+- Social Core migrations 001–022 applied to the target database.
 - A bot token created with Telegram's official @BotFather.
 - A working local SOCKS5 proxy if Telegram is not directly reachable.
 
@@ -92,7 +92,7 @@ to the audit log. Failed credentials are rate-limited per remote IP in process (
 attempts per five-minute window, with bounded state). This is defense in depth, not a
 distributed limiter: keep the console behind a trusted TLS reverse proxy and configure
 shared edge-level rate limiting when running multiple replicas. Do not trust
-client-supplied forwarded-IP headers for the limiter key. The console is read-only and has no PostgreSQL connection. Apply migration 021 before starting this version. Telegram usernames are synchronized when users next use /start. The console's Users view opens a read-only user dossier with profile identifiers, friend list, activity totals, and the latest 100 messages across that user's conversations.
+client-supplied forwarded-IP headers for the limiter key. The console is read-only and has no PostgreSQL connection. Apply migrations 021 and 022 before starting this version. Telegram usernames are synchronized when users next use /start. The console's Users view opens a read-only user dossier with profile identifiers, friend list, activity totals, and the latest 100 messages across that user's conversations.
 
 For an SSH tunnel from your workstation:
 
