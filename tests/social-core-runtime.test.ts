@@ -479,3 +479,18 @@ test("runtime health times out while waiting for a pool client and releases late
   assert.equal(released, 1, "late pool client must be released instead of leaked");
   await runtime.close();
 });
+
+
+test("runtime health validates its injected clock and fails closed on an invalid timestamp", async () => {
+  const pool = {
+    ...fakePool(async () => {}),
+    connect: async () => { throw new Error("database must not be queried"); },
+  } as unknown as Pool;
+  assert.throws(() => createSocialCore({ pool, now: 42 as unknown as () => Date }), /clock must be a function/);
+  const runtime = createSocialCore({ pool, now: () => new Date(Number.NaN) });
+  const result = await runtime.health.check();
+  assert.equal(result.status, "not_ready");
+  assert.equal(result.database, "unknown");
+  assert.ok(Number.isFinite(Date.parse(result.checkedAt)));
+  await runtime.close();
+});

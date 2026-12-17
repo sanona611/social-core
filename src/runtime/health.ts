@@ -19,9 +19,20 @@ export class SocialCoreHealth {
     private readonly trackOperation?: <T>(operation: () => Promise<T>) => Promise<T> | null,
     private readonly timeoutMs = 3_000,
   ) {
+    if (typeof this.now !== "function") {
+      throw new TypeError("Health check clock must be a function.");
+    }
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 30_000) {
       throw new TypeError("Health check timeout must be between 100 and 30000 milliseconds.");
     }
+  }
+
+  private checkedAt(): string {
+    const value = this.now();
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+      throw new TypeError("Health check clock must return a valid Date.");
+    }
+    return new Date(value.getTime()).toISOString();
   }
 
   private acquireClient(deadline: number): Promise<PoolClient> {
@@ -121,7 +132,12 @@ export class SocialCoreHealth {
   }
 
   async check(): Promise<SocialCoreHealthResult> {
-    const checkedAt = this.now().toISOString();
+    let checkedAt: string;
+    try {
+      checkedAt = this.checkedAt();
+    } catch {
+      return { status: "not_ready", database: "unknown", checkedAt: new Date().toISOString() };
+    }
     if (this.isClosed()) return { status: "not_ready", database: "unknown", checkedAt };
     try {
       const operation = () => this.probe();
