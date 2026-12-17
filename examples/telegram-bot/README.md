@@ -12,6 +12,7 @@ A small, button-based Telegram bot for exercising Social Core with real Telegram
 - Private messaging and conversation listing.
 - Telegram update IDs are used as message idempotency keys, so redelivery of the same Telegram update cannot create a duplicate message. A distinct Telegram update remains a distinct send.
 - Reply keyboard and inline action buttons.
+- Generic user-facing error responses for failed updates; internal exception details are not sent to users or written to logs.
 
 ## Security model
 
