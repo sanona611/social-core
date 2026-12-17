@@ -13,7 +13,7 @@ function signedInitData(): string {
     user: JSON.stringify({ id: 987654321, first_name: "Test", last_name: "User", username: "test_user" }),
   };
   const check = Object.entries(fields).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
-    .map(([key, value]) => `${key}=${value}`).join("\\n");
+    .map(([key, value]) => `${key}=${value}`).join("\n");
   const secret = createHmac("sha256", "WebAppData").update(botToken).digest();
   const hash = createHmac("sha256", secret).update(check).digest("hex");
   return new URLSearchParams({ ...fields, hash }).toString();
