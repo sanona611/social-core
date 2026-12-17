@@ -68,3 +68,30 @@ testCase("presence rejects unsafe lease and pagination configuration", async () 
   const service = new PresenceService(port, { maxFriendsPageSize: 10, capabilities: allowAllCapabilities });
   await assert.rejects(() => service.friends({ appId, viewerId: userId, limit: 11 }), { code: "INVALID_PRESENCE_INPUT" });
 });
+
+
+testCase("presence hides last-seen data when the capability is disabled", async () => {
+  const port = new MemoryPresence();
+  port.records.set(`${appId}:target-user`, {
+    appId, userId: "target-user" as AppUserId, status: "offline",
+    lastSeenAt: new Date("2026-12-15T11:00:00.000Z"),
+  });
+  const capabilities = {
+    async assertEnabled(_appId: AppId, capability: string) {
+      if (capability === "presence.lastSeen") throw new Error("CAPABILITY_DISABLED");
+    },
+    async isEnabled(_appId: AppId, capability: string) {
+      return capability !== "presence.lastSeen";
+    },
+  };
+  const service = new PresenceService(port, { now: () => fixedNow, capabilities });
+  const presence = await service.get({
+    appId, viewerId: userId, targetId: "target-user" as AppUserId,
+  });
+  assert.equal(presence?.status, "offline");
+  assert.equal(presence?.lastSeenAt, null);
+  await assert.rejects(
+    service.setPrivacy({ appId, userId, visibility: "friends", showLastSeen: true }),
+    /CAPABILITY_DISABLED/,
+  );
+});
