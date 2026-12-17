@@ -128,6 +128,46 @@ test("Mini App validates message requests and revokes the Social Core session on
     const cookie = auth.headers.get("set-cookie")?.split(";")[0];
     assert.ok(cookie);
     assert.match(cookie, /^sc_mini_session=test-access-token-0123456789abcdef\.social-session-1$/);
+
+    const missingOrigin = await fetch(`${base}/api/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: "{}",
+    });
+    assert.equal(missingOrigin.status, 403);
+    assert.deepEqual(await missingOrigin.json(), { error: "ORIGIN_REJECTED" });
+
+    const foreignOrigin = await fetch(`${base}/api/messages`, {
+      method: "POST",
+      headers: { Origin: "https://attacker.example", "Content-Type": "application/json", Cookie: cookie },
+      body: "{}",
+    });
+    assert.equal(foreignOrigin.status, 403);
+    assert.deepEqual(await foreignOrigin.json(), { error: "ORIGIN_REJECTED" });
+
+    const wrongContentType = await fetch(`${base}/api/messages`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "text/plain", Cookie: cookie },
+      body: "{}",
+    });
+    assert.equal(wrongContentType.status, 415);
+    assert.deepEqual(await wrongContentType.json(), { error: "JSON_REQUIRED" });
+
+    const malformedJson = await fetch(`${base}/api/messages`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
+      body: "{",
+    });
+    assert.equal(malformedJson.status, 400);
+    assert.deepEqual(await malformedJson.json(), { error: "INVALID_JSON" });
+
+    const oversizedBody = await fetch(`${base}/api/messages`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ body: "x".repeat(20_001) }),
+    });
+    assert.equal(oversizedBody.status, 413);
+    assert.deepEqual(await oversizedBody.json(), { error: "BODY_TOO_LARGE" });
     assert.equal(rateLimitSubjects.length, 1);
     assert.equal(savedProfiles.length, 1);
     assert.equal(savedProfiles[0].displayName, "Test User");
