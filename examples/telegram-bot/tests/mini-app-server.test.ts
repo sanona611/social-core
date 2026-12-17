@@ -95,7 +95,10 @@ test("Mini App validates message requests and revokes the Social Core session on
     });
     assert.equal(auth.status, 200);
     const cookie = auth.headers.get("set-cookie")?.split(";")[0];
-    assert.ok(cookie);\n    assert.equal(savedProfiles.length, 1);\n    assert.equal(savedProfiles[0].displayName, "Test User");\n    assert.equal(savedProfiles[0].username, null);
+    assert.ok(cookie);
+    assert.equal(savedProfiles.length, 1);
+    assert.equal(savedProfiles[0].displayName, "Test User");
+    assert.equal(savedProfiles[0].username, null);
 
     const invalid = await fetch(`${base}/api/messages`, {
       method: "POST",
