@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { randomUUID } from "node:crypto";
 import { createSocialCoreFromConnectionString } from "@social-core/core";
 import { Pool } from "pg";
 import { startAdminConsole } from "./admin-server.js";
@@ -388,7 +389,7 @@ bot.command("inbox", async (ctx) => {
     const lastMessage = conversation.lastMessage
       ? "\nآخرین پیام: " + conversation.lastMessage.body.slice(0, 180)
       : "\nهنوز پیامی ثبت نشده است.";
-    const alias = String(index + 1);
+    const alias = randomUUID();
     conversationAliases.set(aliasPrefix + alias, conversation.conversationId);
     await ctx.reply(
       "گفت‌وگو با " + otherUser + lastMessage,
