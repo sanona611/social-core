@@ -19,29 +19,58 @@ const hashToken = (token: string): string => createHash("sha256").update(token, 
 export class SessionManagerService {
   private readonly accessTtl: number;
   private readonly refreshTtl: number;
-  private readonly now: () => Date;
-  private readonly id: () => string;
-  private readonly token: () => string;
+  private readonly clock: () => Date;
+  private readonly idGenerator: () => string;
+  private readonly tokenGenerator: () => string;
 
   constructor(private readonly persistence: SessionManagementPort, options: SessionManagerOptions = {}) {
     this.accessTtl = options.accessTokenTtlSeconds ?? DEFAULT_ACCESS_TTL;
     this.refreshTtl = options.refreshTokenTtlSeconds ?? DEFAULT_REFRESH_TTL;
-    this.now = options.now ?? (() => new Date());
-    this.id = options.generateId ?? randomUUID;
-    this.token = options.generateToken ?? (() => randomBytes(32).toString("base64url"));
+    if ((options.now !== undefined && typeof options.now !== "function") ||
+        (options.generateId !== undefined && typeof options.generateId !== "function") ||
+        (options.generateToken !== undefined && typeof options.generateToken !== "function")) {
+      throw new InvalidSessionRequestError("Invalid session generator configuration.");
+    }
+    this.clock = options.now ?? (() => new Date());
+    this.idGenerator = options.generateId ?? randomUUID;
+    this.tokenGenerator = options.generateToken ?? (() => randomBytes(32).toString("base64url"));
     if (!Number.isSafeInteger(this.accessTtl) || this.accessTtl < 60 ||
         !Number.isSafeInteger(this.refreshTtl) || this.refreshTtl < this.accessTtl) {
       throw new InvalidSessionRequestError("Invalid session token lifetime configuration.");
     }
   }
 
+  private currentTime(): Date {
+    const value = this.clock();
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+      throw new InvalidSessionRequestError("The session clock must return a valid Date.");
+    }
+    return new Date(value.getTime());
+  }
+
+  private generateIdentifier(): string {
+    const value = this.idGenerator();
+    if (typeof value !== "string" || !value.trim() || value.length > 128) {
+      throw new InvalidSessionRequestError("The session ID generator returned an invalid ID.");
+    }
+    return value;
+  }
+
+  private generateOpaqueToken(): string {
+    const value = this.tokenGenerator();
+    if (typeof value !== "string" || value.length < 32 || value.length > 512) {
+      throw new InvalidSessionRequestError("The session token generator must return 32 to 512 characters.");
+    }
+    return value;
+  }
+
   async createSession(input: { readonly appId: AppId; readonly appUserId: AppUserId }): Promise<SessionTokenPair> {
     if (!input.appId || !input.appUserId) throw new InvalidSessionRequestError("appId and appUserId are required.");
-    const now = this.now();
-    const sessionId = this.id();
-    const familyId = this.id();
-    const accessToken = this.token();
-    const refreshToken = this.token();
+    const now = this.currentTime();
+    const sessionId = this.generateIdentifier();
+    const familyId = this.generateIdentifier();
+    const accessToken = this.generateOpaqueToken();
+    const refreshToken = this.generateOpaqueToken();
     const accessExpiresAt = new Date(now.getTime() + this.accessTtl * 1000);
     const refreshExpiresAt = new Date(now.getTime() + this.refreshTtl * 1000);
     const session: SessionRecord = {
@@ -49,7 +78,7 @@ export class SessionManagerService {
       accessTokenHash: hashToken(accessToken), createdAt: now, accessExpiresAt, revokedAt: null,
     };
     const refresh: RefreshTokenRecord = {
-      id: this.id(), sessionId, familyId, tokenHash: hashToken(refreshToken),
+      id: this.generateIdentifier(), sessionId, familyId, tokenHash: hashToken(refreshToken),
       issuedAt: now, expiresAt: refreshExpiresAt, consumedAt: null,
       replacedByTokenId: null, revokedAt: null,
     };
@@ -62,10 +91,10 @@ export class SessionManagerService {
     if (!input.appId || !input.proposedAppUserId || !input.identityId) throw new InvalidSessionRequestError("appId, proposedAppUserId, and identityId are required.");
     const provision = this.persistence.provisionAccountAndSessionAtomically;
     if (!provision) throw new Error("ATOMIC_AUTHENTICATION_PROVISIONING_NOT_SUPPORTED");
-    const now = this.now(), sessionId = this.id(), familyId = this.id(), accessToken = this.token(), refreshToken = this.token();
+    const now = this.currentTime(), sessionId = this.generateIdentifier(), familyId = this.generateIdentifier(), accessToken = this.generateOpaqueToken(), refreshToken = this.generateOpaqueToken();
     const accessExpiresAt = new Date(now.getTime() + this.accessTtl * 1000), refreshExpiresAt = new Date(now.getTime() + this.refreshTtl * 1000);
     const session: SessionRecord = { id: sessionId, appId: input.appId, appUserId: input.proposedAppUserId, accessTokenHash: hashToken(accessToken), createdAt: now, accessExpiresAt, revokedAt: null };
-    const refresh: RefreshTokenRecord = { id: this.id(), sessionId, familyId, tokenHash: hashToken(refreshToken), issuedAt: now, expiresAt: refreshExpiresAt, consumedAt: null, replacedByTokenId: null, revokedAt: null };
+    const refresh: RefreshTokenRecord = { id: this.generateIdentifier(), sessionId, familyId, tokenHash: hashToken(refreshToken), issuedAt: now, expiresAt: refreshExpiresAt, consumedAt: null, replacedByTokenId: null, revokedAt: null };
     const resolved = await provision.call(this.persistence, { appId: input.appId, proposedAppUserId: input.proposedAppUserId, identityId: input.identityId, identity: input.identity, session: { session, refreshToken: refresh } });
     return { appUserId: resolved.appUserId, accountCreated: resolved.created, session: { sessionId, accessToken, refreshToken, accessExpiresAt, refreshExpiresAt } };
   }
@@ -74,12 +103,12 @@ export class SessionManagerService {
     if (!input.appId || typeof input.presentedToken !== "string" || input.presentedToken.length < 32 || input.presentedToken.length > 512) {
       throw new InvalidRefreshTokenError();
     }
-    const now = this.now();
-    const accessToken = this.token();
-    const refreshToken = this.token();
+    const now = this.currentTime();
+    const accessToken = this.generateOpaqueToken();
+    const refreshToken = this.generateOpaqueToken();
     const nextRefreshExpiresAt = new Date(now.getTime() + this.refreshTtl * 1000);
     const nextRefresh: Omit<RefreshTokenRecord, "sessionId" | "familyId"> = {
-      id: this.id(), tokenHash: hashToken(refreshToken),
+      id: this.generateIdentifier(), tokenHash: hashToken(refreshToken),
       issuedAt: now, expiresAt: nextRefreshExpiresAt, consumedAt: null,
       replacedByTokenId: null, revokedAt: null,
     };
@@ -100,7 +129,7 @@ export class SessionManagerService {
 
   async listSessions(input: { readonly appId: AppId; readonly appUserId: AppUserId; readonly currentSessionId?: string }): Promise<readonly (import("./session.types.js").SessionListItem & { readonly current: boolean })[]> {
     if (!input.appId || !input.appUserId) throw new InvalidSessionRequestError("appId and appUserId are required.");
-    const sessions = await this.persistence.listActiveSessions({ appId: input.appId, appUserId: input.appUserId, now: this.now() });
+    const sessions = await this.persistence.listActiveSessions({ appId: input.appId, appUserId: input.appUserId, now: this.currentTime() });
     return sessions.map((session) => ({ ...session, current: session.sessionId === input.currentSessionId }));
   }
 
@@ -111,7 +140,7 @@ export class SessionManagerService {
     }
     return this.persistence.revokeOtherSessionsAtomically({
       appId: input.appId, appUserId: input.appUserId,
-      exceptSessionId: input.currentSessionId, revokedAt: this.now(),
+      exceptSessionId: input.currentSessionId, revokedAt: this.currentTime(),
     });
   }
 
@@ -119,6 +148,6 @@ export class SessionManagerService {
     if (!input.appId || !input.appUserId || !input.sessionId) {
       throw new InvalidSessionRequestError("appId, appUserId, and sessionId are required.");
     }
-    await this.persistence.revokeSessionAtomically({ ...input, revokedAt: this.now() });
+    await this.persistence.revokeSessionAtomically({ ...input, revokedAt: this.currentTime() });
   }
 }

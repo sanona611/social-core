@@ -136,3 +136,32 @@ test("session lifecycle methods reject incomplete account or session identifiers
   assert.equal(persistence.revoked, null);
   assert.equal(persistence.revokedOthers, null);
 });
+
+
+test("session creation rejects invalid generated credentials before persistence", async () => {
+  const persistence = new MemorySessions();
+  const shortToken = new SessionManagerService(persistence, { generateToken: () => "short" });
+  await assert.rejects(shortToken.createSession({ appId, appUserId }), InvalidSessionRequestError);
+  assert.equal(persistence.created, null);
+
+  const invalidId = new SessionManagerService(persistence, { generateId: () => "  " });
+  await assert.rejects(invalidId.createSession({ appId, appUserId }), InvalidSessionRequestError);
+  assert.equal(persistence.created, null);
+});
+
+test("session creation rejects an invalid clock before persistence", async () => {
+  const persistence = new MemorySessions();
+  const service = new SessionManagerService(persistence, { now: () => new Date(Number.NaN) });
+  await assert.rejects(service.createSession({ appId, appUserId }), InvalidSessionRequestError);
+  assert.equal(persistence.created, null);
+});
+
+test("refresh rotation rejects invalid generated credentials before persistence", async () => {
+  const persistence = new MemorySessions();
+  const service = new SessionManagerService(persistence, { generateToken: () => "short" });
+  await assert.rejects(
+    service.rotateRefreshToken({ appId, presentedToken: "R".repeat(48) }),
+    InvalidSessionRequestError,
+  );
+  assert.equal(persistence.rotationInput, null);
+});
