@@ -141,6 +141,12 @@ export async function startTelegramMiniApp(input: { social: ReturnType<typeof cr
           const result = await input.social.client.friendships.sendRequest({ ...auth, addresseeId: target.value.appUserId });
           return json(res, result.status === "success" ? 201 : 403, result.status === "success" ? result.value : { error: "REQUEST_NOT_SENT" });
         }
+        if (req.method === "POST" && url.pathname.startsWith("/api/requests/") && url.pathname.endsWith("/reject")) {
+          const requestId = decodeURIComponent(url.pathname.split("/")[3] || "");
+          if (!requestId || requestId.length > 128) return json(res, 400, { error: "REQUEST_ID_REQUIRED" });
+          const result = await input.social.client.friendships.rejectRequest({ ...auth, requestId });
+          return json(res, result.status === "success" ? 200 : 403, result.status === "success" ? { rejected: true } : { error: "REQUEST_NOT_REJECTED" });
+        }
         if (req.method === "POST" && url.pathname.startsWith("/api/requests/") && url.pathname.endsWith("/accept")) {
           const requestId = decodeURIComponent(url.pathname.split("/")[3] || "");
           if (!requestId || requestId.length > 128) return json(res, 400, { error: "REQUEST_ID_REQUIRED" });
