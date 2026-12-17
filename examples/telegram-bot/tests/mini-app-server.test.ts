@@ -152,7 +152,7 @@ test("Mini App validates message requests and revokes the Social Core session on
       body: JSON.stringify({ initData }),
     });
     assert.equal(throttled.status, 429);
-    assert.equal(rateLimitSubjects.length, 2);
+    assert.equal(rateLimitSubjects.length, 3);
 
     for (const invalidPayload of ["null", "[]", "42", "\"text\""]) {
       const invalidFriendRequest = await fetch(`${base}/api/friend-requests`, {
