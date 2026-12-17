@@ -486,16 +486,40 @@ await bot.api.setMyCommands([
   { command: "inbox", description: "گفت‌وگوها" },
 ]);
 
-const shutdown = async () => {
-  bot.stop();
-  if (adminServer) await new Promise<void>((resolve, reject) => adminServer.close(error => error ? reject(error) : resolve()));
-  if (miniAppServer) await new Promise<void>((resolve, reject) => miniAppServer.close(error => error ? reject(error) : resolve()));
-  await social.notificationOutboxWorker?.stop();
-  await telegramProfilePool.end();
-  await social.close();
-  process.exit(0);
+let shutdownPromise: Promise<void> | null = null;
+
+function closeHttpServer(server: typeof adminServer | typeof miniAppServer): Promise<void> {
+  if (!server) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+  });
+}
+
+const shutdown = (): Promise<void> => {
+  if (shutdownPromise) return shutdownPromise;
+
+  shutdownPromise = (async () => {
+    bot.stop();
+    const results = await Promise.allSettled([
+      closeHttpServer(adminServer),
+      closeHttpServer(miniAppServer),
+      social.notificationOutboxWorker?.stop() ?? Promise.resolve(),
+      telegramProfilePool.end(),
+      social.close(),
+    ]);
+    const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+    if (failures.length > 0) {
+      for (const failure of failures) {
+        console.error("Shutdown task failed:", failure.reason);
+      }
+      process.exitCode = 1;
+    }
+  })();
+
+  return shutdownPromise;
 };
-process.once("SIGINT", shutdown);
-process.once("SIGTERM", shutdown);
+
+process.once("SIGINT", () => { void shutdown(); });
+process.once("SIGTERM", () => { void shutdown(); });
 
 await bot.start();
