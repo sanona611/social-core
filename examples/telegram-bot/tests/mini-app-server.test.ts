@@ -196,6 +196,14 @@ test("Mini App validates message requests and revokes the Social Core session on
     assert.equal(malformedPath.status, 400);
     assert.deepEqual(await malformedPath.json(), { error: "REQUEST_ID_REQUIRED" });
 
+    const malformedAcceptPath = await fetch(`${base}/api/requests/%E0%A4%A/accept`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
+      body: "{}",
+    });
+    assert.equal(malformedAcceptPath.status, 400);
+    assert.deepEqual(await malformedAcceptPath.json(), { error: "REQUEST_ID_REQUIRED" });
+
     const rejected = await fetch(`${base}/api/requests/request-1/reject`, {
       method: "POST",
       headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
