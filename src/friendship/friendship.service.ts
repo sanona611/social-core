@@ -12,6 +12,7 @@ export class FriendshipService {
   constructor(private readonly port: FriendshipPort, options: FriendshipServiceOptions) {
     this.now = options.now ?? (() => new Date());
     this.maxPageSize = options.maxPageSize ?? 100;
+    if (!Number.isSafeInteger(this.maxPageSize) || this.maxPageSize < 1) throw new TypeError("FriendshipService maxPageSize must be a positive safe integer.");
     if (!options.capabilities) throw new TypeError("FriendshipService requires an AppCapabilityChecker.");
     this.capabilities = options.capabilities;
   }
