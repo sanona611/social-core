@@ -11,7 +11,19 @@ export class AuditService {
     private readonly log: AuditLogPort,
     private readonly ids: AuditEventIdGenerator,
     private readonly now: () => Date = () => new Date(),
-  ) {}
+  ) {
+    if (!log || typeof log.appendAtomically !== "function") throw new TypeError("Audit log must implement appendAtomically.");
+    if (!ids || typeof ids.generate !== "function") throw new TypeError("Audit ID generator must implement generate.");
+    if (typeof now !== "function") throw new TypeError("Audit clock must be a function.");
+  }
+
+  private currentTime(): Date {
+    const value = this.now();
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+      throw new InvalidAuditEventError("The audit clock must return a valid Date.");
+    }
+    return new Date(value.getTime());
+  }
 
   async record(input: AppendAuditEventInput): Promise<AuditEvent> {
     if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -43,10 +55,7 @@ export class AuditService {
     }
 
     const metadata = this.validateMetadata(input.metadata ?? {});
-    const occurredAt = this.now();
-    if (!(occurredAt instanceof Date) || !Number.isFinite(occurredAt.getTime())) {
-      throw new InvalidAuditEventError("The audit clock must return a valid Date.");
-    }
+    const occurredAt = this.currentTime();
     const id = this.ids.generate();
     if (typeof id !== "string" || !id.trim() || id.length > 128) {
       throw new InvalidAuditEventError("The audit event ID generator returned an invalid ID.");
@@ -54,7 +63,7 @@ export class AuditService {
     const event: AuditEvent = {
       ...input,
       id,
-      occurredAt,
+      occurredAt: new Date(occurredAt.getTime()),
       metadata,
     };
     return this.log.appendAtomically(event);

@@ -86,3 +86,17 @@ test("audit service rejects non-plain metadata objects", async () => {
   );
   assert.equal(events.length, 0);
 });
+
+
+test("audit service validates dependencies and isolates injected clock Date", async () => {
+  assert.throws(() => new AuditService({ appendAtomically: async event => event }, { generate: () => "audit-event-1" }, null as never), /clock must be a function/);
+  assert.throws(() => new AuditService(null as never, { generate: () => "audit-event-1" }), /appendAtomically/);
+  assert.throws(() => new AuditService({ appendAtomically: async event => event }, null as never), /generate/);
+  const shared = new Date("2031-02-03T04:05:06.000Z");
+  let persisted: AuditEvent | undefined;
+  const service = new AuditService({ appendAtomically: async event => { persisted = event; event.occurredAt.setUTCFullYear(2040); return event; } }, { generate: () => "audit-event-1" }, () => shared);
+  const result = await service.record(validInput);
+  assert.equal(shared.toISOString(), "2031-02-03T04:05:06.000Z");
+  assert.equal(persisted?.occurredAt.toISOString(), "2040-02-03T04:05:06.000Z");
+  assert.equal(result.occurredAt.toISOString(), "2040-02-03T04:05:06.000Z");
+});

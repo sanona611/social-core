@@ -876,7 +876,9 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
 
   private async lockFriendshipPair(client: PoolClient, appId: AppId, first: AppUserId, second: AppUserId): Promise<void> {
     const pair = [first, second].sort();
-    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`${appId}:${pair[0]}:${pair[1]}`]);
+    // JSON tuple encoding avoids collisions when identifiers contain delimiters.
+    const lockKey = JSON.stringify([appId, pair[0], pair[1]]);
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [lockKey]);
   }
 
   async sendFriendRequest(input: { appId: AppId; requesterId: AppUserId; addresseeId: AppUserId; now: Date }): Promise<FriendshipRecord> {
