@@ -179,8 +179,9 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     readonly auditEvent: IdentityLinkAuditEvent;
   }): Promise<void> {
     await inTransaction(this.pool, async (client) => {
-      const accounts = [input.first, input.second].sort((a,b) =>
-        `${a.appId}:${a.appUserId}`.localeCompare(`${b.appId}:${b.appUserId}`));
+      // Compare tuple fields independently; identifiers may contain the delimiter.
+      const accounts = [input.first, input.second].sort((a, b) =>
+        a.appId.localeCompare(b.appId) || a.appUserId.localeCompare(b.appUserId));
       for (const account of accounts) {
         const row = await client.query(
           "SELECT global_user_id FROM social_app_accounts WHERE app_id=$1 AND app_user_id=$2 FOR UPDATE",
