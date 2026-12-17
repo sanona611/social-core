@@ -13,6 +13,7 @@ import { InvalidModerationInputError, ModerationPermissionError } from "../moder
 import { InvalidPresenceInputError } from "../presence/presence.types.js";
 import { InvalidProfileInputError, ProfileUsernameConflictError } from "../profile/profile.types.js";
 import { InvalidAuditEventError } from "../audit/audit.types.js";
+import { InvalidRateLimitInputError } from "../rate-limit/rate-limit.types.js";
 import { ApiErrorMapper, type ApiErrorDefinition } from "./api-error-mapper.js";
 
 const definitions = {
@@ -31,7 +32,8 @@ export function createSocialCoreApiErrorMapper(): ApiErrorMapper {
   };
   add([InvalidAppRegistrationError, InvalidAppCapabilitiesError, InvalidSessionRequestError, InvalidAuthorizationInputError,
     InvalidConsentRequestError, InvalidAccountLinkRequestError, InvalidFriendshipInputError, InvalidMessagingInputError,
-    InvalidNotificationInputError, InvalidModerationInputError, InvalidPresenceInputError, InvalidProfileInputError, InvalidAuditEventError],
+    InvalidNotificationInputError, InvalidModerationInputError, InvalidPresenceInputError, InvalidProfileInputError,
+    InvalidAuditEventError, InvalidRateLimitInputError],
     definitions.validation.status, definitions.validation.category, "INVALID_REQUEST", definitions.validation.message);
   add([InvalidRefreshTokenError, RefreshTokenReuseError, CredentialVerificationError, AccountOwnershipProofError, TelegramInitDataReplayError],
     definitions.unauthenticated.status, definitions.unauthenticated.category, "AUTHENTICATION_FAILED", definitions.unauthenticated.message);
