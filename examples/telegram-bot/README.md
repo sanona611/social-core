@@ -105,7 +105,7 @@ authentication window, and atomically rejects replay through Social Core's Postg
 replay store. Browser sessions use an HttpOnly, Secure, SameSite=Strict cookie; Social
 Core access tokens are never returned to JavaScript. All POST requests require an HTTPS
 same-origin Origin header and an `application/json` content type. API responses are
-non-cacheable and include cross-origin/resource isolation headers.
+non-cacheable and include cross-origin/resource isolation headers. Request bodies are capped at 20 KB; message payloads validate the recipient UUID, message length, and any supplied idempotency key. Malformed JSON and oversized bodies receive distinct 400/413 responses, while unexpected server failures return a generic 500 response without exposing internal error details.
 
 The Mini App currently supports profile and notification views, friend lists, sending and
 accepting friend requests, removing and blocking friends, conversation lists, private
