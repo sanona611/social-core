@@ -48,6 +48,12 @@ export class SocialCoreMaintenance {
   }
 
   async runBatch(input: MaintenanceBatchOptions & { readonly rateLimitOlderThan: Date }): Promise<MaintenanceBatchResult> {
+    if (!(input.rateLimitOlderThan instanceof Date) || !Number.isFinite(input.rateLimitOlderThan.getTime())) {
+      throw new TypeError("A valid rate-limit retention cutoff is required.");
+    }
+    if (input.limit !== undefined && (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 5000)) {
+      throw new TypeError("Maintenance batch limit must be an integer between 1 and 5000.");
+    }
     const presenceOperation = () => this.presence.pruneExpiredLeases({
       now: this.now(), ...(input.limit !== undefined ? { limit: input.limit } : {}),
     });

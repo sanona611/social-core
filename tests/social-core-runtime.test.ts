@@ -287,6 +287,32 @@ test("runtime shutdown rejects new maintenance work", async () => {
   await assert.rejects(() => runtime.maintenance.prunePresence(), /shutting down/);
 });
 
+test("maintenance batch validates retention cutoff and batch size before starting cleanup", async () => {
+  const runtime = createSocialCore({ pool: fakePool(async () => {}) });
+  let calls = 0;
+  runtime.presence.pruneExpiredLeases = async () => { calls += 1; return 0; };
+  runtime.rateLimitPersistence.prune = async () => { calls += 1; return 0; };
+  runtime.persistence.pruneExpiredSecurityArtifacts = async () => {
+    calls += 1;
+    return { credentialNoncesDeleted: 0, telegramReplaysDeleted: 0 };
+  };
+
+  await assert.rejects(
+    () => runtime.maintenance.runBatch({ rateLimitOlderThan: new Date(Number.NaN) }),
+    /retention cutoff/,
+  );
+  await assert.rejects(
+    () => runtime.maintenance.runBatch({ rateLimitOlderThan: new Date("2030-01-01T00:00:00.000Z"), limit: 5001 }),
+    /batch limit/,
+  );
+  await assert.rejects(
+    () => runtime.maintenance.runBatch({ rateLimitOlderThan: new Date("2030-01-01T00:00:00.000Z"), limit: 0 }),
+    /batch limit/,
+  );
+  assert.equal(calls, 0, "invalid maintenance input must not invoke any cleanup operation");
+  await runtime.close();
+});
+
 
 test("runtime shutdown stops the notification worker and drains its active delivery", async () => {
   let endCalls = 0;
