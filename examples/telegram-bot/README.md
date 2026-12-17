@@ -97,19 +97,27 @@ Then open `http://127.0.0.1:8787` locally. Disable the console by setting
 `ADMIN_CONSOLE_ENABLED=false` or removing the setting.
 
 
-## Telegram Mini App (initial foundation)
+## Telegram Mini App
 
-The optional Mini App server is disabled by default. It serves the initial profile, friends,
-and conversation views and authenticates using the original `Telegram.WebApp.initData`
-string. The server verifies the Telegram HMAC, enforces a five-minute auth window, and
-atomically rejects replay through Social Core's PostgreSQL replay store. Browser sessions
-use an HttpOnly, Secure, SameSite=Strict cookie; Social Core access tokens are never
-returned to JavaScript. The in-memory session map is intended for this single-process sample;
-use a shared session store before running multiple server instances.
+The optional Mini App server is disabled by default. It authenticates the original
+`Telegram.WebApp.initData` string, verifies Telegram's HMAC, enforces a five-minute
+authentication window, and atomically rejects replay through Social Core's PostgreSQL
+replay store. Browser sessions use an HttpOnly, Secure, SameSite=Strict cookie; Social
+Core access tokens are never returned to JavaScript. All POST requests require an HTTPS
+same-origin Origin header and an `application/json` content type. API responses are
+non-cacheable and include cross-origin/resource isolation headers.
 
-Apply `MINI_APP_ENABLED=true`, then configure `MINI_APP_HOST` and `MINI_APP_PORT`.
+The Mini App currently supports profile and notification views, friend lists, sending and
+accepting friend requests, removing and blocking friends, conversation lists, private
+message sending/history, and presence heartbeats. Message history is refreshed while a
+conversation is open and is marked read by the server when fetched.
+
+Set `MINI_APP_ENABLED=true`, then configure `MINI_APP_HOST` and `MINI_APP_PORT`.
 The server defaults to loopback port 8790. Publish it only behind HTTPS, then configure
 the bot's Main Mini App URL with @BotFather. The app is available at `/` on that host.
 Do not test the Secure cookie over plain HTTP; use a local TLS reverse proxy or a trusted
-HTTPS tunnel. The initial UI is read-only; message sending and live updates are the next
-implementation stage.
+HTTPS tunnel.
+
+Sessions are held in process memory and are lost on restart; this is suitable for the
+single-process integration sample, not multi-instance deployment. Use a shared session
+store and a durable session lifecycle before horizontal scaling.
