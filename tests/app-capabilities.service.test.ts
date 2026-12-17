@@ -44,3 +44,41 @@ testCase("last-seen can be enabled independently while presence remains enabled"
   const value = await service.update(appId, { "presence.lastSeen": true });
   assert.equal(value["presence.lastSeen"], true);
 });
+
+
+testCase("capability reads and update results do not expose persistence-owned objects", async () => {
+  const port = new MemoryCapabilities();
+  const service = new AppCapabilitiesService(port);
+  const initial = await service.get(appId) as Record<string, boolean>;
+  initial.messaging = false;
+  assert.equal((await service.get(appId)).messaging, true);
+
+  const updated = await service.update(appId, { presence: false }) as Record<string, boolean>;
+  updated.presence = true;
+  assert.equal((await service.get(appId)).presence, false);
+  assert.equal(port.value?.presence, false);
+});
+
+testCase("capability service validates its injected clock before persistence", async () => {
+  const port = new MemoryCapabilities();
+  assert.throws(() => new AppCapabilitiesService(port, null as never), /clock must be a function/);
+  const service = new AppCapabilitiesService(port, () => new Date(Number.NaN));
+  await assert.rejects(() => service.update(appId, { presence: false }), /clock must return a valid Date/);
+  assert.equal(port.value, null);
+});
+
+testCase("capability service passes an isolated timestamp to persistence", async () => {
+  const source = new Date("2026-01-01T00:00:00.000Z");
+  let persistedAt: Date | undefined;
+  const port: AppCapabilitiesPort = {
+    async getCapabilities() { return null; },
+    async saveCapabilities(_id, _value, updatedAt) {
+      persistedAt = updatedAt;
+      updatedAt.setUTCFullYear(2030);
+    },
+  };
+  const service = new AppCapabilitiesService(port, () => source);
+  await service.update(appId, { presence: false });
+  assert.equal(source.toISOString(), "2026-01-01T00:00:00.000Z");
+  assert.equal(persistedAt?.toISOString(), "2030-01-01T00:00:00.000Z");
+});

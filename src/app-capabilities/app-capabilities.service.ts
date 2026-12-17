@@ -24,11 +24,22 @@ export class AppCapabilitiesService implements AppCapabilityChecker {
   constructor(
     private readonly port: AppCapabilitiesPort,
     private readonly now: () => Date = () => new Date(),
-  ) {}
+  ) {
+    if (typeof this.now !== "function") throw new TypeError("App capabilities clock must be a function.");
+  }
+
+  private currentTime(): Date {
+    const value = this.now();
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+      throw new TypeError("App capabilities clock must return a valid Date.");
+    }
+    return new Date(value.getTime());
+  }
 
   async get(appId: AppId): Promise<AppCapabilities> {
     this.validateAppId(appId);
-    return (await this.port.getCapabilities(appId)) ?? DEFAULTS;
+    const stored = await this.port.getCapabilities(appId);
+    return { ...(stored ?? DEFAULTS) };
   }
 
   async update(appId: AppId, changes: Partial<Record<AppCapabilityKey, boolean>>): Promise<AppCapabilities> {
@@ -56,8 +67,10 @@ export class AppCapabilitiesService implements AppCapabilityChecker {
         }
       }
     }
-    await this.port.saveCapabilities(appId, next, this.now());
-    return next;
+    const updatedAt = this.currentTime();
+    const persisted = Object.freeze({ ...next }) as AppCapabilities;
+    await this.port.saveCapabilities(appId, persisted, updatedAt);
+    return { ...persisted };
   }
 
   async isEnabled(appId: AppId, capability: AppCapabilityKey): Promise<boolean> {
