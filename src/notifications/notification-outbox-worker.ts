@@ -82,7 +82,7 @@ export class NotificationOutboxWorker {
     if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
       throw new TypeError("Notification outbox worker clock must return a valid Date.");
     }
-    return value;
+    return new Date(value.getTime());
   }
 
   private emptyResult(): NotificationOutboxBatchResult {

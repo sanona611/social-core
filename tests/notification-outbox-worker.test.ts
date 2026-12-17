@@ -247,3 +247,34 @@ test("outbox worker rejects an invalid clock value before claiming events", asyn
   await assert.rejects(worker.runOnce(), /clock must return a valid Date/);
   assert.deepEqual(calls, []);
 });
+
+
+test("outbox worker clones clock dates before passing them to persistence", async () => {
+  const clockValue = new Date(1000);
+  let claimedAt: Date | undefined;
+  let completedAt: Date | undefined;
+  const port = {
+    async claimNotificationOutbox(input: { now: Date }) {
+      claimedAt = input.now;
+      input.now.setTime(99_000);
+      return [event()];
+    },
+    async completeNotificationOutbox(input: { now: Date }) {
+      completedAt = input.now;
+      return true;
+    },
+    async failNotificationOutbox() { return true; },
+  } as unknown as NotificationPort;
+  const worker = new NotificationOutboxWorker(port, {
+    handler: async () => {},
+    now: () => clockValue,
+  });
+
+  await worker.runOnce();
+  assert.ok(claimedAt instanceof Date);
+  assert.ok(completedAt instanceof Date);
+  assert.notEqual(claimedAt, clockValue);
+  assert.notEqual(completedAt, clockValue);
+  assert.equal(clockValue.getTime(), 1000);
+  assert.equal(completedAt.getTime(), 1000);
+});
