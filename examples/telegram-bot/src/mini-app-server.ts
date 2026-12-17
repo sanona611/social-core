@@ -2,19 +2,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
-import { TelegramMiniAppVerifier, type AppId, type TelegramInitDataReplayStore } from "@social-core/core";
+import { createSocialCoreFromConnectionString, TelegramMiniAppVerifier, type AppId, type TelegramInitDataReplayStore } from "@social-core/core";
 
-type MiniSocial = {
-  authentication: { authenticateTelegram(input: { appId: AppId; initData: string; verifier: TelegramMiniAppVerifier; replayStore: TelegramInitDataReplayStore }): Promise<{ appUserId: string; session: { accessToken: string; accessExpiresAt: Date } }> };
-  persistence: TelegramInitDataReplayStore;
-  client: {
-    profiles: { get(input: { appId: AppId; authorizationHeader: string }): Promise<any>; getById(input: { appId: AppId; authorizationHeader: string; appUserId: string }): Promise<any>; getByUsername(input: { appId: AppId; authorizationHeader: string; username: string }): Promise<any> };
-    friendships: { listFriends(input: { appId: AppId; authorizationHeader: string; limit?: number }): Promise<any>; listRequests(input: { appId: AppId; authorizationHeader: string; direction: "incoming"; limit?: number }): Promise<any>; sendRequest(input: { appId: AppId; authorizationHeader: string; addresseeId: string }): Promise<any>; acceptRequest(input: { appId: AppId; authorizationHeader: string; requestId: string }): Promise<any>; removeFriend(input: { appId: AppId; authorizationHeader: string; friendId: string }): Promise<any>; block(input: { appId: AppId; authorizationHeader: string; blockedId: string }): Promise<any> };
-    messaging: { listConversations(input: { appId: AppId; authorizationHeader: string; limit?: number }): Promise<any>; listMessages(input: { appId: AppId; authorizationHeader: string; conversationId: string; limit?: number }): Promise<any>; sendMessage(input: { appId: AppId; authorizationHeader: string; recipientId: string; clientMessageId: string; body: string }): Promise<any> };
-    presence: { heartbeat(input: { appId: AppId; authorizationHeader: string }): Promise<any>; friends(input: { appId: AppId; authorizationHeader: string; limit?: number }): Promise<any> };
-    notifications: { unreadCount(input: { appId: AppId; authorizationHeader: string }): Promise<any>; list(input: { appId: AppId; authorizationHeader: string; limit?: number }): Promise<any>; markConversationRead(input: { appId: AppId; authorizationHeader: string; conversationId: string }): Promise<any> };
-  };
-};
 type Session = { token: string; expiresAt: number; userId: string; sessionId: string };
 const json = (res: ServerResponse, status: number, data: unknown) => {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" });
@@ -24,7 +13,7 @@ async function body(req: IncomingMessage): Promise<any> {
   let raw = ""; for await (const chunk of req) { raw += chunk; if (raw.length > 20_000) throw new Error("BODY_TOO_LARGE"); }
   return JSON.parse(raw || "{}");
 }
-export async function startTelegramMiniApp(input: { social: MiniSocial; appId: AppId; botToken: string }): Promise<Server | null> {
+export async function startTelegramMiniApp(input: { social: ReturnType<typeof createSocialCoreFromConnectionString>; appId: AppId; botToken: string }): Promise<Server | null> {
   if (process.env.MINI_APP_ENABLED !== "true") return null;
   const host = process.env.MINI_APP_HOST?.trim() || "127.0.0.1";
   const port = Number(process.env.MINI_APP_PORT || "8790");
