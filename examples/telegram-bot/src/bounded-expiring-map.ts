@@ -49,7 +49,9 @@ export function createBoundedExpiringMap<K, V>(options: BoundedExpiringMapOption
     },
 
     set(key: K, value: V): void {
-      const timestamp = now();
+      const timestamp = readNow();
+      const expiresAt = timestamp + options.ttlMs;
+      if (!Number.isFinite(expiresAt)) throw new RangeError("entry expiration must be finite");
       pruneExpired(timestamp);
       entries.delete(key);
       while (entries.size >= options.maxEntries) {
