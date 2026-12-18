@@ -33,9 +33,13 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
     const friendshipsMigrationFile = readFileSync(new URL("../../migrations/003_friendships_and_blocks.sql", import.meta.url), "utf8");
     equal(friendshipsMigration.sql.trim(), friendshipsMigrationFile.trim());
 
+    const notificationsMigration = INITIAL_POSTGRES_MIGRATIONS[3]!;
+    const notificationsMigrationFile = readFileSync(new URL("../../migrations/004_notifications.sql", import.meta.url), "utf8");
+    equal(notificationsMigration.sql.trim(), notificationsMigrationFile.trim());
+
     const applied = await manager.migrate(INITIAL_POSTGRES_MIGRATIONS);
-    deepEqual(applied, { applied: [1, 2, 3], pending: [] });
-    deepEqual(await manager.status(INITIAL_POSTGRES_MIGRATIONS), { applied: [1, 2, 3], pending: [] });
+    deepEqual(applied, { applied: [1, 2, 3, 4], pending: [] });
+    deepEqual(await manager.status(INITIAL_POSTGRES_MIGRATIONS), { applied: [1, 2, 3, 4], pending: [] });
 
     await adminPool.query(`
       DO $$
@@ -51,6 +55,7 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
     await adminPool.query("GRANT SELECT, INSERT ON public.social_profiles TO socialcore_app");
     await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_friendships TO socialcore_app");
     await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_user_blocks TO socialcore_app");
+    await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_notifications TO socialcore_app");
 
     await database.transaction("app-alpha", async (tx) => {
       await tx.query({
@@ -91,17 +96,21 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
         text: "INSERT INTO public.social_user_blocks(app_id,blocker_id,blocked_id) VALUES($1,$2,$3)",
         values: [tx.appId, "alice", "mallory"],
       });
+      await tx.query({
+        text: "INSERT INTO public.social_notifications(app_id,notification_id,recipient_user_id,actor_user_id,type,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb)",
+        values: [tx.appId, "alpha-notification", "bob", "alice", "friend.request", "{}"],
+      });
     });
 
     await database.transaction("app-beta", async (tx) => {
       const friendships = await tx.query<{ app_id: string }>({
         text: "SELECT app_id FROM public.social_friendships",
       });
-      const blocks = await tx.query<{ app_id: string }>({
-        text: "SELECT app_id FROM public.social_user_blocks",
-      });
+      const blocks = await tx.query<{ app_id: string }>({ text: "SELECT app_id FROM public.social_user_blocks" });
+      const notifications = await tx.query<{ app_id: string }>({ text: "SELECT app_id FROM public.social_notifications" });
       deepEqual(friendships.rows, []);
       deepEqual(blocks.rows, []);
+      deepEqual(notifications.rows, []);
     }, { readOnly: true });
 
     await rejects(
@@ -115,6 +124,13 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
       database.transaction("app-beta", (tx) => tx.query({
         text: "INSERT INTO public.social_user_blocks(app_id,blocker_id,blocked_id) VALUES($1,$2,$3)",
         values: ["app-alpha", "mallory", "eve"],
+      })),
+      (error: unknown) => error instanceof Error && /row-level security policy/i.test(error.message),
+    );
+    await rejects(
+      database.transaction("app-beta", (tx) => tx.query({
+        text: "INSERT INTO public.social_notifications(app_id,notification_id,recipient_user_id,type,payload) VALUES($1,$2,$3,$4,$5::jsonb)",
+        values: ["app-alpha", "injected-notification", "eve", "system.notice", "{}"],
       })),
       (error: unknown) => error instanceof Error && /row-level security policy/i.test(error.message),
     );
