@@ -159,6 +159,10 @@ test("runtime shutdown drains in-flight API requests and rejects new ones", asyn
     context,
     value: await operation(context),
   });
+  runtime.rateLimits.consume = async () => ({
+    allowed: true, limit: 120, remaining: 119, retryAfterSeconds: 0,
+    resetAt: new Date("2030-01-01T00:01:00.000Z"),
+  });
 
   let operationFinished = false;
   const inFlight = runtime.executeApiRequest({
@@ -496,3 +500,56 @@ test("runtime health validates its injected clock and fails closed on an invalid
   await runtime.close();
 });
 
+
+
+test("runtime applies a secure default API rate limit and supports explicit opt-out", async () => {
+  const appId = "rate-limit-default-app" as import("../src/identity/identity.types.js").AppId;
+  const appUserId = "rate-limit-default-user" as import("../src/identity/identity.types.js").AppUserId;
+  const context = Object.freeze({
+    principal: Object.freeze({ appId, appUserId, sessionId: "rate-limit-session" }),
+    authenticatedAt: "2030-01-01T00:00:00.000Z",
+    accessExpiresAt: "2035-01-01T00:00:00.000Z",
+  });
+  const runtime = createSocialCore({ pool: fakePool(async () => {}) });
+  runtime.requestGuard.runAuthorized = async (_input, operation) => ({
+    status: "success", context, value: await operation(context),
+  });
+  const consumed: Array<{ appId: string; subject: string; policy: unknown }> = [];
+  runtime.rateLimits.consume = async input => {
+    consumed.push({ appId: input.appId, subject: input.subject, policy: input.policy });
+    return { allowed: true, limit: input.policy.capacity, remaining: input.policy.capacity - 1, retryAfterSeconds: 0, resetAt: new Date("2030-01-01T00:01:00.000Z") };
+  };
+  const defaultResult = await runtime.executeApiRequest({ appId, authorizationHeader: "Bearer token", permission: "test.default" }, () => "ok");
+  assert.equal(defaultResult.status, "success");
+  assert.deepEqual(consumed[0], {
+    appId, subject: `user:${appUserId}`,
+    policy: { key: "api.default", capacity: 120, refillPerSecond: 2 },
+  });
+  const optedOut = await runtime.executeApiRequest({ appId, authorizationHeader: "Bearer token", permission: "test.explicit-opt-out", rateLimit: false }, () => "ok");
+  assert.equal(optedOut.status, "success");
+  assert.equal(consumed.length, 1, "only an explicit false bypasses the default rate limit");
+  await runtime.close();
+});
+
+test("runtime can disable default API rate limiting only through explicit configuration", async () => {
+  const appId = "rate-limit-disabled-app" as import("../src/identity/identity.types.js").AppId;
+  const appUserId = "rate-limit-disabled-user" as import("../src/identity/identity.types.js").AppUserId;
+  const context = Object.freeze({
+    principal: Object.freeze({ appId, appUserId, sessionId: "rate-limit-session" }),
+    authenticatedAt: "2030-01-01T00:00:00.000Z",
+    accessExpiresAt: "2035-01-01T00:00:00.000Z",
+  });
+  const runtime = createSocialCore({ pool: fakePool(async () => {}), defaultApiRateLimit: false });
+  runtime.requestGuard.runAuthorized = async (_input, operation) => ({
+    status: "success", context, value: await operation(context),
+  });
+  let calls = 0;
+  runtime.rateLimits.consume = async () => {
+    calls += 1;
+    return { allowed: true, limit: 1, remaining: 0, retryAfterSeconds: 0, resetAt: new Date() };
+  };
+  const result = await runtime.executeApiRequest({ appId, authorizationHeader: "Bearer token", permission: "test.explicit-config" }, () => "ok");
+  assert.equal(result.status, "success");
+  assert.equal(calls, 0);
+  await runtime.close();
+});

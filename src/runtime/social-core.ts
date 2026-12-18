@@ -40,6 +40,12 @@ import { SocialCoreHealth } from "./health.js";
 import { SocialCoreClient, SocialCoreAdmin } from "./facades.js";
 import { SocialCoreAdminMonitoring } from "../admin/admin-monitoring.service.js";
 
+const DEFAULT_API_RATE_LIMIT: TokenBucketPolicy = Object.freeze({
+  key: "api.default",
+  capacity: 120,
+  refillPerSecond: 2,
+});
+
 export interface SocialCoreOptions {
   /** A shared pg Pool. The runtime does not close it unless ownsPool is true. */
   readonly pool: PgPool;
@@ -60,6 +66,8 @@ export interface SocialCoreOptions {
   readonly notificationOutboxWorkerOptions?: Omit<import("../notifications/notification-outbox-worker.js").NotificationOutboxWorkerOptions, "handler" | "now">;
   /** Client-side timeout for readiness probes; defaults to 3000ms. */
   readonly healthCheckTimeoutMs?: number;
+  /** Default per-account API token bucket. Set false only for an explicitly trusted deployment. */
+  readonly defaultApiRateLimit?: TokenBucketPolicy | false;
 }
 
 export interface SocialCoreConnectionOptions {
@@ -76,6 +84,7 @@ export interface SocialCoreConnectionOptions {
   readonly notificationDeliveryHandler?: NotificationDeliveryHandler;
   readonly notificationOutboxWorkerOptions?: Omit<import("../notifications/notification-outbox-worker.js").NotificationOutboxWorkerOptions, "handler" | "now">;
   readonly healthCheckTimeoutMs?: number;
+  readonly defaultApiRateLimit?: TokenBucketPolicy | false;
 }
 
 /** Fully wired PostgreSQL-backed service graph. Construct through createSocialCore(). */
@@ -237,7 +246,7 @@ export class SocialCoreRuntime {
    * to the runtime's stable, redacted API error envelope.
    */
   executeApiRequest<T>(
-    input: RequestAuthenticationInput & { readonly permission: string; readonly rateLimit?: { readonly policy: TokenBucketPolicy; readonly cost?: number } },
+    input: RequestAuthenticationInput & { readonly permission: string; readonly rateLimit?: { readonly policy: TokenBucketPolicy; readonly cost?: number } | false },
     operation: (context: SocialCoreRequestContext) => Promise<T> | T,
   ): Promise<SocialCoreApiExecution<T>> {
     if (!this.enterOperation()) {
@@ -254,9 +263,15 @@ export class SocialCoreRuntime {
       });
     }
     const { rateLimit, ...request } = input;
+    const configuredDefault = this.options.defaultApiRateLimit === undefined
+      ? DEFAULT_API_RATE_LIMIT
+      : this.options.defaultApiRateLimit;
+    const effectiveRateLimit = rateLimit === false
+      ? undefined
+      : rateLimit ?? (configuredDefault === false ? undefined : { policy: configuredDefault });
     const execution = executeSocialCoreApiRequest(
       this.requestGuard, request, operation, this.apiErrors,
-      rateLimit ? { service: this.rateLimits, ...rateLimit } : undefined,
+      effectiveRateLimit ? { service: this.rateLimits, ...effectiveRateLimit } : undefined,
     );
     return execution.finally(() => this.leaveOperation());
   }
@@ -368,6 +383,7 @@ export function createSocialCoreFromConnectionString(options: SocialCoreConnecti
       ...(options.notificationDeliveryHandler ? { notificationDeliveryHandler: options.notificationDeliveryHandler } : {}),
       ...(options.notificationOutboxWorkerOptions ? { notificationOutboxWorkerOptions: options.notificationOutboxWorkerOptions } : {}),
       ...(options.healthCheckTimeoutMs !== undefined ? { healthCheckTimeoutMs: options.healthCheckTimeoutMs } : {}),
+      ...(options.defaultApiRateLimit !== undefined ? { defaultApiRateLimit: options.defaultApiRateLimit } : {}),
     });
   } catch (error) {
     void pool.end();
