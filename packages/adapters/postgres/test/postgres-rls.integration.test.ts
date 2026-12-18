@@ -29,9 +29,13 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
     const avatarMigrationFile = readFileSync(new URL("../../migrations/002_profile_avatar_key.sql", import.meta.url), "utf8");
     equal(avatarMigration.sql.trim(), avatarMigrationFile.trim());
 
+    const friendshipsMigration = INITIAL_POSTGRES_MIGRATIONS[2]!;
+    const friendshipsMigrationFile = readFileSync(new URL("../../migrations/003_friendships_and_blocks.sql", import.meta.url), "utf8");
+    equal(friendshipsMigration.sql.trim(), friendshipsMigrationFile.trim());
+
     const applied = await manager.migrate(INITIAL_POSTGRES_MIGRATIONS);
-    deepEqual(applied, { applied: [1, 2], pending: [] });
-    deepEqual(await manager.status(INITIAL_POSTGRES_MIGRATIONS), { applied: [1, 2], pending: [] });
+    deepEqual(applied, { applied: [1, 2, 3], pending: [] });
+    deepEqual(await manager.status(INITIAL_POSTGRES_MIGRATIONS), { applied: [1, 2, 3], pending: [] });
 
     await adminPool.query(`
       DO $$
@@ -45,6 +49,8 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
     await adminPool.query("GRANT socialcore_app TO CURRENT_USER");
     await adminPool.query("GRANT USAGE ON SCHEMA public TO socialcore_app");
     await adminPool.query("GRANT SELECT, INSERT ON public.social_profiles TO socialcore_app");
+    await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_friendships TO socialcore_app");
+    await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_user_blocks TO socialcore_app");
 
     await database.transaction("app-alpha", async (tx) => {
       await tx.query({
@@ -73,6 +79,42 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
           match(error instanceof Error ? error.message : String(error), /row-level security policy/i);
           return true;
         },
+      );
+    });
+
+    await database.transaction("app-alpha", async (tx) => {
+      await tx.query({
+        text: "INSERT INTO public.social_friendships(app_id,request_id,requester_id,addressee_id,status) VALUES($1,$2,$3,$4,'pending')",
+        values: [tx.appId, "alpha-request", "alice", "bob"],
+      });
+      await tx.query({
+        text: "INSERT INTO public.social_user_blocks(app_id,blocker_id,blocked_id) VALUES($1,$2,$3)",
+        values: [tx.appId, "alice", "mallory"],
+      });
+    });
+
+    await database.transaction("app-beta", async (tx) => {
+      const friendships = await tx.query<{ app_id: string }>({
+        text: "SELECT app_id FROM public.social_friendships",
+      });
+      const blocks = await tx.query<{ app_id: string }>({
+        text: "SELECT app_id FROM public.social_user_blocks",
+      });
+      deepEqual(friendships.rows, []);
+      deepEqual(blocks.rows, []);
+      await rejects(
+        tx.query({
+          text: "INSERT INTO public.social_friendships(app_id,request_id,requester_id,addressee_id,status) VALUES($1,$2,$3,$4,'pending')",
+          values: ["app-alpha", "injected-request", "mallory", "eve"],
+        }),
+        /row-level security policy/i,
+      );
+      await rejects(
+        tx.query({
+          text: "INSERT INTO public.social_user_blocks(app_id,blocker_id,blocked_id) VALUES($1,$2,$3)",
+          values: ["app-alpha", "mallory", "eve"],
+        }),
+        /row-level security policy/i,
       );
     });
 
