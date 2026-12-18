@@ -17,10 +17,11 @@ function positiveInt(name, fallback, maximum) {
   return value;
 }
 const users = positiveInt("BENCH_USERS", 10000, 1000000);
-const cohortSize = 250;
 const degreeCohorts = [10, 50, 100, 200];
-const requiredUsers = cohortSize * degreeCohorts.length;
-if (users < requiredUsers) throw new Error("BENCH_USERS must be at least " + requiredUsers + " for four exact-degree cohorts.");
+if (users < 1000 || users % degreeCohorts.length !== 0) {
+  throw new Error("BENCH_USERS must be at least 1000 and divisible by 4 for four equal exact-degree cohorts.");
+}
+const cohortSize = users / degreeCohorts.length;
 const concurrency = positiveInt("BENCH_CONCURRENCY", 100, 2000);
 const durationSeconds = positiveInt("BENCH_DURATION_SECONDS", 60, 3600);
 const warmupSeconds = positiveInt("BENCH_WARMUP_SECONDS", 10, 600);
@@ -80,18 +81,19 @@ try {
     [appId, users],
   );
   await pool.query(
-    `WITH cohorts(start_user, degree) AS (
-       VALUES (1,10), (251,50), (501,100), (751,200)
+    `WITH cohorts(cohort_index, degree) AS (
+       VALUES (0,10), (1,50), (2,100), (3,200)
      )
      INSERT INTO social_friendships(app_id,requester_id,addressee_id,status,created_at,updated_at)
      SELECT $1,
-       'bench-user-' || lpad((c.start_user + n.user_offset)::text, 8, '0'),
-       'bench-user-' || lpad((c.start_user + ((n.user_offset + edge.edge_offset) % 250))::text, 8, '0'),
+       'bench-user-' || lpad((c.cohort_index * $2::integer + 1 + n.user_offset)::text, 8, '0'),
+       'bench-user-' || lpad((c.cohort_index * $2::integer + 1
+         + ((n.user_offset + edge.edge_offset) % $2::integer))::text, 8, '0'),
        'accepted', now(), now()
      FROM cohorts c
-     CROSS JOIN generate_series(0,249) AS n(user_offset)
+     CROSS JOIN generate_series(0,$2::integer-1) AS n(user_offset)
      CROSS JOIN LATERAL generate_series(1,c.degree / 2) AS edge(edge_offset)`,
-    [appId],
+    [appId, cohortSize],
   );
   await pool.query(
     `INSERT INTO social_user_blocks(app_id,blocker_id,blocked_id,created_at)
