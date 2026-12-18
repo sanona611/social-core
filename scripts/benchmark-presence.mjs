@@ -34,6 +34,9 @@ const persistence = new PostgresPresencePersistence(pool);
 const samples = { heartbeat: [], friends: [] };
 const counts = { heartbeat: 0, friends: 0 };
 const errors = { heartbeat: 0, friends: 0 };
+const errorLogCounts = { heartbeat: 0, friends: 0 };
+const poolSamples = { count: 0, total: 0, idle: 0, waiting: 0, maxTotal: 0, maxIdle: 0, maxWaiting: 0 };
+let operationSequence = 0;
 const startedAt = new Date();
 const percentile = (values, p) => {
   if (!values.length) return null;
@@ -80,36 +83,56 @@ try {
 
   const runPhase = async (seconds, collect) => {
     const deadline = Date.now() + seconds * 1000;
-    await Promise.all(Array.from({ length: concurrency }, async (_, worker) => {
-      const kind = worker % 2 === 0 ? "heartbeat" : "friends";
-      const userNumber = (worker % users) + 1;
-      const userId = "bench-user-" + String(userNumber).padStart(8, "0");
-      const sessionId = "bench-session-" + randomUUID();
-      while (Date.now() < deadline) {
-        const begin = performance.now();
-        try {
-          if (kind === "heartbeat") {
-            const now = new Date();
-            await persistence.heartbeat({
-              appId, userId, sessionId, now,
-              expiresAt: new Date(now.getTime() + 90000),
-            });
-          } else {
-            await persistence.listFriendsPresence({
-              appId, viewerId: userId, limit: 50, now: new Date(),
-            });
+    const poolSampler = collect ? setInterval(() => {
+      const total = pool.totalCount;
+      const idle = pool.idleCount;
+      const waiting = pool.waitingCount;
+      poolSamples.count += 1;
+      poolSamples.total += total;
+      poolSamples.idle += idle;
+      poolSamples.waiting += waiting;
+      poolSamples.maxTotal = Math.max(poolSamples.maxTotal, total);
+      poolSamples.maxIdle = Math.max(poolSamples.maxIdle, idle);
+      poolSamples.maxWaiting = Math.max(poolSamples.maxWaiting, waiting);
+    }, 100) : null;
+    try {
+      await Promise.all(Array.from({ length: concurrency }, async (_, worker) => {
+        const kind = worker % 2 === 0 ? "heartbeat" : "friends";
+        const sessionId = "bench-session-" + randomUUID();
+        while (Date.now() < deadline) {
+          // Rotate every operation across the complete seeded user population.
+          const userNumber = (operationSequence++ % users) + 1;
+          const userId = "bench-user-" + String(userNumber).padStart(8, "0");
+          const begin = performance.now();
+          try {
+            if (kind === "heartbeat") {
+              const now = new Date();
+              await persistence.heartbeat({
+                appId, userId, sessionId, now,
+                expiresAt: new Date(now.getTime() + 90000),
+              });
+            } else {
+              await persistence.listFriendsPresence({
+                appId, viewerId: userId, limit: 50, now: new Date(),
+              });
+            }
+            if (collect) {
+              samples[kind].push(performance.now() - begin);
+              counts[kind] += 1;
+            }
+          } catch (error) {
+            if (collect) errors[kind] += 1;
+            errorLogCounts[kind] += 1;
+            if (errorLogCounts[kind] <= 3) {
+              process.stderr.write(kind + " error: " + (error instanceof Error ? error.message : "unknown") + "\n");
+            }
+            await new Promise(resolve => setTimeout(resolve, 100));
           }
-          if (collect) {
-            samples[kind].push(performance.now() - begin);
-            counts[kind] += 1;
-          }
-        } catch (error) {
-          if (collect) errors[kind] += 1;
-          process.stderr.write(kind + " error: " + (error instanceof Error ? error.message : "unknown") + "\n");
-          await new Promise(resolve => setTimeout(resolve, 100));
         }
-      }
-    }));
+      }));
+    } finally {
+      if (poolSampler) clearInterval(poolSampler);
+    }
   };
 
   process.stdout.write("Warm-up: " + warmupSeconds + "s; users=" + users + "; concurrency=" + concurrency + "; poolMax=" + poolMax + "\n");
@@ -143,8 +166,31 @@ try {
       heap_used_after: memoryAfter.heapUsed,
       rss_after: memoryAfter.rss,
     },
-    pool: poolStats,
-    note: "Application-side benchmark only; collect PostgreSQL host metrics and EXPLAIN (ANALYZE, BUFFERS) separately. No capacity claim is implied.",
+    pool: {
+      end: poolStats,
+      samples: poolSamples.count,
+      average: poolSamples.count ? {
+        total: Number((poolSamples.total / poolSamples.count).toFixed(2)),
+        idle: Number((poolSamples.idle / poolSamples.count).toFixed(2)),
+        waiting: Number((poolSamples.waiting / poolSamples.count).toFixed(2)),
+      } : null,
+      max: {
+        total: poolSamples.maxTotal,
+        idle: poolSamples.maxIdle,
+        waiting: poolSamples.maxWaiting,
+      },
+    },
+    error_logging: {
+      emitted_per_kind: {
+        heartbeat: Math.min(errorLogCounts.heartbeat, 3),
+        friends: Math.min(errorLogCounts.friends, 3),
+      },
+      suppressed_per_kind: {
+        heartbeat: Math.max(0, errorLogCounts.heartbeat - 3),
+        friends: Math.max(0, errorLogCounts.friends - 3),
+      },
+    },
+    note: "Application-side benchmark only. User identities rotate across the full seeded population. Pool metrics are sampled every 100ms during measurement; collect PostgreSQL host metrics and EXPLAIN (ANALYZE, BUFFERS) separately. No capacity claim is implied.",
   };
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
 } finally {
