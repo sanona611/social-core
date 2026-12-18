@@ -209,4 +209,14 @@ CREATE POLICY social_activity_events_app_isolation ON public.social_activity_eve
   USING (current_setting('social.app_id', true) IS NOT NULL AND app_id = current_setting('social.app_id', true))
   WITH CHECK (current_setting('social.app_id', true) IS NOT NULL AND app_id = current_setting('social.app_id', true));`,
   },
-]);
+  {
+    version: 7,
+    name: "profile_discoverability",
+    sql: `-- User-controlled directory visibility; existing profiles remain discoverable by default.
+ALTER TABLE public.social_profiles
+  ADD COLUMN discoverable boolean NOT NULL DEFAULT true;
+CREATE INDEX social_profiles_discoverable_name_idx
+  ON public.social_profiles (app_id, lower(display_name), user_id)
+  WHERE discoverable = true;`,
+  },
+]);\n
