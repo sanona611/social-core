@@ -2,8 +2,8 @@ import type {
   ActorContext,
   DatabaseAdapter,
   SocialModule,
-  TenantTransaction,
 } from "@social-core/core-foundation";
+import { ProfileRepository, type ProfileRecord } from "./profile-repository.js";
 
 export interface Profile {
   readonly appId: string;
@@ -33,23 +33,14 @@ export class ProfileValidationError extends Error {
   }
 }
 
-interface ProfileRow {
-  app_id: string;
-  user_id: string;
-  display_name: string;
-  bio: string;
-  created_at: Date | string;
-  updated_at: Date | string;
-}
-
-function mapProfile(row: ProfileRow): Profile {
+function mapProfile(row: ProfileRecord): Profile {
   return Object.freeze({
     appId: row.app_id,
     userId: row.user_id,
     displayName: row.display_name,
     bio: row.bio,
-    createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
-    updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at),
+    createdAt: row.created_at instanceof Date ? new Date(row.created_at) : new Date(row.created_at),
+    updatedAt: row.updated_at instanceof Date ? new Date(row.updated_at) : new Date(row.updated_at),
   });
 }
 
@@ -86,32 +77,17 @@ export function createProfilesModule(options: {
       return {
         async getMyProfile(actor) {
           assertActor(actor);
-          return options.database.transaction(appId, async (tx: TenantTransaction) => {
-            const result = await tx.query<ProfileRow>({
-              text: `SELECT app_id, user_id, display_name, bio, created_at, updated_at
-                     FROM public.social_profiles WHERE app_id = $1 AND user_id = $2`,
-              values: [tx.appId, actor.userId],
-            });
-            return result.rows[0] ? mapProfile(result.rows[0]) : null;
+          return options.database.transaction(appId, async (tx) => {
+            const row = await new ProfileRepository(tx).findByUserId(actor.userId);
+            return row ? mapProfile(row) : null;
           }, { readOnly: true });
         },
 
         async updateMyProfile(actor, input) {
           assertActor(actor);
           const normalized = validateInput(input);
-          return options.database.transaction(appId, async (tx: TenantTransaction) => {
-            const result = await tx.query<ProfileRow>({
-              text: `INSERT INTO public.social_profiles(app_id, user_id, display_name, bio)
-                     VALUES ($1, $2, $3, $4)
-                     ON CONFLICT (app_id, user_id) DO UPDATE
-                     SET display_name = EXCLUDED.display_name,
-                         bio = EXCLUDED.bio,
-                         updated_at = now()
-                     RETURNING app_id, user_id, display_name, bio, created_at, updated_at`,
-              values: [tx.appId, actor.userId, normalized.displayName, normalized.bio],
-            });
-            const row = result.rows[0];
-            if (!row) throw new Error("Profile upsert returned no row.");
+          return options.database.transaction(appId, async (tx) => {
+            const row = await new ProfileRepository(tx).upsert(actor.userId, normalized);
             return mapProfile(row);
           });
         },
