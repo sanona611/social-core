@@ -97,22 +97,25 @@ Compare runs only when workload, dataset, topology, and environment are material
 
 Until these measurements are retained, SocialCore makes no 20K-online-user capacity claim.
 
-
 ## PostgreSQL presence benchmark harness
 
-The repository includes an opt-in benchmark for the real `PostgresPresencePersistence` implementation. It seeds a uniquely named temporary app, accounts, an accepted-friendship chain, and presence rows; runs concurrent heartbeat and friend-presence reads; emits machine-readable JSON latency/throughput and process metrics; and removes only the generated tenant data afterward.
+The opt-in benchmark command runs the real PostgresPresencePersistence implementation against a dedicated disposable/staging database. It seeds a unique temporary app and removes only rows belonging to that app in a finally cleanup. The explicit SOCIAL_CORE_BENCHMARK_CONFIRM=1 guard and DATABASE_URL requirement remain mandatory.
 
-Run only against a disposable or dedicated staging database after applying all migrations:
+The current harness is version 2. BENCH_USERS must be at least 1,000 and divisible by four. It creates four equal, disjoint ring cohorts with exact undirected friend degrees of 10, 50, 100, and 200. Each cohort contains one quarter of the configured users. At 1,000 users this produces 45,000 accepted friendship rows; at 10,000 users it produces 450,000. It adds one-way blocks to 10% of friendship edges, enables last-seen visibility for synthetic friend reads, and seeds two active presence leases per account. The report includes dataset cardinalities and friend-read throughput/latency (p50/p95/p99/max) separately for each degree cohort.
 
-```sh
+Odd-numbered workers execute friend-presence reads and are distributed across the four cohorts; even-numbered workers execute heartbeats while rotating through the seeded account population. BENCH_CONCURRENCY is the number of active benchmark workers, not the number of online sessions. Pool total/idle/waiting is sampled every 100 ms; it is sampled telemetry, not exact event-level pool-wait measurement. The harness reports application-side timings only. Correlate timestamps with PostgreSQL CPU, memory, I/O, active connections, lock waits, and query plans from the staging database; it does not collect host metrics automatically.
+
+Example:
+
+~~~sh
 SOCIAL_CORE_BENCHMARK_CONFIRM=1 \
 DATABASE_URL='postgres://…' \
-BENCH_USERS=10000 \
-BENCH_CONCURRENCY=100 \
+BENCH_USERS=1000 \
+BENCH_CONCURRENCY=25 \
 BENCH_WARMUP_SECONDS=10 \
 BENCH_DURATION_SECONDS=60 \
-BENCH_POOL_MAX=100 \
+BENCH_POOL_MAX=35 \
 npm run benchmark:presence
-```
+~~~
 
-The confirmation flag is an explicit guard against accidental execution. Defaults are 10,000 users, 100 concurrent workers, 10 seconds warm-up, and 60 seconds measured duration. The measured phase rotates operation identities across the full seeded user population, rather than pinning each worker to one account. It samples application pool total/idle/waiting counts every 100 ms and reports average and maximum observed values; this is sampled telemetry, not exact event-level pool-wait measurement. Error output is capped at three messages per operation type, with suppressed counts included in the report. The benchmark reports application-side timings only. Correlate its timestamps with PostgreSQL CPU, memory, I/O, active connections, lock waits, and query plans from the staging database; it does not automatically collect host-level database metrics. `BENCH_CONCURRENCY` controls concurrent workers, not the number of online sessions or simultaneously active users. It does not simulate idle online sessions, messaging, outbox delivery, or realistic friendship-degree distributions (the seeded graph is a chain). It does not create 20K online sessions merely by setting `BENCH_USERS=20000`, and its result is not a production capacity guarantee.
+The graph is synthetic and uses disjoint degree cohorts, not a production friendship distribution. It does not simulate idle online sockets, messaging, outbox delivery, multiple application replicas, or production capacity. Use the same dataset profile and topology when comparing runs; do not infer a 20K-online-user capacity guarantee from this harness.
