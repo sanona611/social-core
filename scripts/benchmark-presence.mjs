@@ -116,10 +116,10 @@ try {
     `INSERT INTO social_presence_leases(app_id,user_id,session_id,expires_at,updated_at)
      SELECT $1, 'bench-user-' || lpad(n::text, 8, '0'),
        'bench-seed-session-' || session_number::text,
-       now() + interval '90 seconds', now()
+       now() + ($3::integer * interval '1 second'), now()
      FROM generate_series(1,$2::integer) AS n
      CROSS JOIN generate_series(1,2) AS session_number`,
-    [appId, users],
+    [appId, users, warmupSeconds + durationSeconds + 60],
   );
   await pool.query("ANALYZE social_friendships");
   await pool.query("ANALYZE social_user_presence");
