@@ -214,25 +214,32 @@ The engine must also define configurable, bounded limits for document size, key 
 
 ## 10. Proposed API shape
 
-The following is the initial implemented API surface for Stage 19.2; advanced methods remain conceptual and are not implemented:
+The following is the implemented Stage 19.2 facade surface. Both methods require the protected request fields; `update` receives its data under `patch`. They return the runtime's `SocialCoreApiExecution` envelope.
 
 ```ts
-// Simple path
-social.gameData.player.get()
-social.gameData.player.update({ tutorialCompleted: true, stage: 4 })
+const request = { appId, authorizationHeader: incomingAuthorizationHeader };
 
-// Optional structure
-social.gameData.collections.get("quests", { id: "..." })
-social.gameData.collections.upsert("quests", { id: "...", status: "done" })
-
-// Dedicated domain services
-social.gameData.catalog.list()
-social.gameData.inventory.list()
-social.gameData.inventory.equip({ slot: "avatar", itemId: "avatar-03" })
-social.gameData.wallet.getBalance()
+const readResult = await runtime.client.gameData.player.get(request);
+const updateResult = await runtime.client.gameData.player.update({
+  ...request,
+  patch: { tutorialCompleted: true, stage: 4 },
+});
 ```
 
-Final method names, payload types, return envelopes, permissions, and module activation rules must be established against the existing runtime and test conventions before implementation. In particular, wallet mutation APIs must not be exposed as generic player-data writes.
+The persistence adapter applies a shallow top-level JSONB merge: keys present in `patch` replace the corresponding top-level values, while other top-level keys remain unchanged. Nested objects are replaced as values; they are not recursively merged.
+
+Future extensions (not implemented in Stage 19.2):
+
+```ts
+runtime.client.gameData.collections.get("quests", { id: "..." })
+runtime.client.gameData.collections.upsert("quests", { id: "...", status: "done" })
+runtime.client.gameData.catalog.list()
+runtime.client.gameData.inventory.list()
+runtime.client.gameData.inventory.equip({ slot: "avatar", itemId: "avatar-03" })
+runtime.client.gameData.wallet.getBalance()
+```
+
+Wallet mutation APIs must not be exposed as generic player-data writes.
 
 ## 11. Integration with the current repository
 
