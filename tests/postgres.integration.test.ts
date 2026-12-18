@@ -41,6 +41,66 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
     });
 
 
+    await t.test("session and friendship security mutations write audit events atomically", async () => {
+      const first = `audit-user-a-${suffix}` as AppUserId;
+      const second = `audit-user-b-${suffix}` as AppUserId;
+      await pool.query(
+        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($1,$3)",
+        [appA,first,second],
+      );
+
+      const sessionId = randomUUID();
+      await persistence.createSessionAtomically({
+        session: {
+          id: sessionId, appId: appA, appUserId: first,
+          accessTokenHash: uniqueHash("audit-session-access"), createdAt: now,
+          accessExpiresAt: new Date(now.getTime() + 60_000), revokedAt: null,
+        },
+        refreshToken: {
+          id: randomUUID(), sessionId, familyId: randomUUID(),
+          tokenHash: uniqueHash("audit-session-refresh"), issuedAt: now,
+          expiresAt: new Date(now.getTime() + 86_400_000), consumedAt: null,
+          replacedByTokenId: null, revokedAt: null,
+        },
+      });
+      await persistence.revokeSessionAtomically({
+        appId: appA, appUserId: first, sessionId, revokedAt: now,
+      });
+      const sessionAudit = await pool.query(
+        "SELECT actor_id FROM social_audit_events WHERE app_id=$1 AND action='authentication.session_revoked' AND resource_id=$2",
+        [appA,sessionId],
+      );
+      assert.equal(sessionAudit.rowCount,1);
+      assert.equal(sessionAudit.rows[0].actor_id,first);
+
+      const request = await persistence.sendFriendRequest({
+        appId: appA, requesterId: first, addresseeId: second, now,
+      });
+      await persistence.respondToFriendRequest({
+        appId: appA, requestId: request.requestId, actorId: second, accept: true, now,
+      });
+      assert.equal(await persistence.removeFriendship({
+        appId: appA, userId: first, friendId: second, now,
+      }),true);
+      await persistence.blockUser({appId:appA,blockerId:first,blockedId:second,now});
+      assert.equal(await persistence.unblockUser({
+        appId:appA,blockerId:first,blockedId:second,
+      }),true);
+
+      const friendshipAudit = await pool.query(
+        `SELECT action FROM social_audit_events
+         WHERE app_id=$1 AND resource_type IN ('friendship','user_block')
+           AND action IN ('friendship.request_sent','friendship.request_accepted',
+             'friendship.removed','friendship.user_blocked','friendship.user_unblocked')
+         ORDER BY sequence`,
+        [appA],
+      );
+      assert.deepEqual(friendshipAudit.rows.map((row) => row.action), [
+        "friendship.request_sent","friendship.request_accepted","friendship.removed",
+        "friendship.user_blocked","friendship.user_unblocked",
+      ]);
+    });
+
     await t.test("OIDC credential nonces are app-scoped and consumed exactly once", async () => {
       const nonce = `oidc-nonce-${suffix}-${randomUUID()}`;
       const expiresAt = new Date(now.getTime() + 5 * 60_000);
