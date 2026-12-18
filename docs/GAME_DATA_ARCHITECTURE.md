@@ -45,24 +45,32 @@ These are ergonomic stages, not separate products, databases, or mandatory confi
 
 A small game should be able to save a few values without defining collections, registering schemas, or designing database tables.
 
-Illustrative API:
+Illustrative runtime-facade API (the host supplies the trusted app ID and the incoming Bearer header):
 
 ```ts
-await social.gameData.player.update({
-  tutorialCompleted: true,
-  bestLevel: 4,
-  selectedAvatar: "avatar-03",
+const request = {
+  appId, // selected by trusted host routing/configuration
+  authorizationHeader: incomingAuthorizationHeader,
+};
+
+const updated = await runtime.client.gameData.player.update({
+  ...request,
+  patch: {
+    tutorialCompleted: true,
+    bestLevel: 4,
+    selectedAvatar: "avatar-03",
+  },
 });
 
-const save = await social.gameData.player.get();
+const save = await runtime.client.gameData.player.get(request);
 ```
 
-The runtime derives the player and app scope from the verified request context. The caller does not provide an arbitrary `appId` or `userId` in the tenant-facing player API.
+The runtime derives the player identity from the verified request context. The caller supplies the app scope and authentication header required by the existing protected facade, but cannot supply an arbitrary `appUserId` for the self-service player API.
 
 The simple API should support:
 - Read the current player's data.
 - Patch selected fields without replacing unrelated fields.
-- Delete or reset data only through explicit, guarded operations.
+- Explicitly guarded deletion/reset operations are a future extension; Stage 19.2 currently implements read and patch-update only.
 - A predictable result and stable error contract.
 - Safe size and key limits, with documented defaults.
 
