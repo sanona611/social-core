@@ -356,9 +356,7 @@ ALTER TABLE public.social_messages ADD COLUMN moderation_action_id text NULL;
 CREATE TABLE public.social_audit_chain_heads (
   app_id text PRIMARY KEY CHECK (length(btrim(app_id)) > 0),
   sequence bigint NOT NULL CHECK (sequence >= 0),
-  last_hash char(64) NOT NULL CHECK (last_hash ~ '^[0-9a-f]{64}
-]);
-),
+  last_hash char(64) NOT NULL CHECK (last_hash ~ '^[0-9a-f]{64}$'),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE public.social_audit_events (
@@ -375,23 +373,19 @@ CREATE TABLE public.social_audit_events (
   correlation_id text NOT NULL,
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(metadata)='object'),
   occurred_at timestamptz NOT NULL,
-  previous_hash char(64) NOT NULL CHECK (previous_hash ~ '^[0-9a-f]{64}
-]);
-),
-  event_hash char(64) NOT NULL CHECK (event_hash ~ '^[0-9a-f]{64}
-]);
-),
+  previous_hash char(64) NOT NULL CHECK (previous_hash ~ '^[0-9a-f]{64}$'),
+  event_hash char(64) NOT NULL CHECK (event_hash ~ '^[0-9a-f]{64}$'),
   PRIMARY KEY (app_id, sequence),
   UNIQUE (app_id, event_id)
 );
 CREATE INDEX social_audit_events_time_idx ON public.social_audit_events(app_id, occurred_at DESC, sequence DESC);
-CREATE FUNCTION public.social_audit_events_immutable() RETURNS trigger LANGUAGE plpgsql AS $
-BEGIN RAISE EXCEPTION 'audit events are append-only'; END; $;
+CREATE FUNCTION public.social_audit_events_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'audit events are append-only'; END; $$;
 CREATE TRIGGER social_audit_events_no_mutation
   BEFORE UPDATE OR DELETE ON public.social_audit_events
   FOR EACH ROW EXECUTE FUNCTION public.social_audit_events_immutable();
-CREATE FUNCTION public.social_audit_heads_no_delete() RETURNS trigger LANGUAGE plpgsql AS $
-BEGIN RAISE EXCEPTION 'audit chain heads cannot be deleted'; END; $;
+CREATE FUNCTION public.social_audit_heads_no_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'audit chain heads cannot be deleted'; END; $$;
 CREATE TRIGGER social_audit_heads_no_delete
   BEFORE DELETE ON public.social_audit_chain_heads
   FOR EACH ROW EXECUTE FUNCTION public.social_audit_heads_no_delete();
