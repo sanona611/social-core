@@ -334,6 +334,7 @@ test("runtime shutdown stops the notification worker and drains its active deliv
     eventKey: "worker-event", recipientId: "worker-user" as import("../src/identity/identity.types.js").AppUserId,
     eventType: "test", payload: {}, createdAt: now, attempts: 1, leaseToken: "lease",
   }];
+  runtime.persistence.renewNotificationOutboxLease = async () => true;
   runtime.persistence.completeNotificationOutbox = async () => true;
   const running = runtime.notificationOutboxWorker.start();
   await started;
@@ -495,7 +496,3 @@ test("runtime health validates its injected clock and fails closed on an invalid
   await runtime.close();
 });
 
-
-test("diagnostic: report active runtime resources after runtime suite", () => {
-  console.log("SOCIAL_CORE_ACTIVE_RESOURCES", process.getActiveResourcesInfo());
-});
