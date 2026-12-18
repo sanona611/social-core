@@ -47,7 +47,7 @@ export class SocialCore {
     this.#context = Object.freeze({
       app: this.app,
       appId: this.appId,
-      assertActor: (actor) => this.assertActor(actor),
+      assertActor: (actor: ActorContext) => this.assertActor(actor),
       logger: options.logger ?? noopLogger,
     });
     for (const module of options.modules ?? []) this.modules.register(module);
