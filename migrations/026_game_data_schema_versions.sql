@@ -3,7 +3,7 @@ BEGIN;
 -- Immutable, application-scoped schema definitions. A new schema version is
 -- inserted rather than replacing an existing version.
 CREATE TABLE IF NOT EXISTS social_game_data_schema_versions (
-  app_id varchar(128) NOT NULL REFERENCES social_apps(app_id) ON DELETE CASCADE,
+  app_id varchar(128) NOT NULL REFERENCES social_apps(app_id) ON DELETE RESTRICT,
   collection_name varchar(64) NOT NULL
     CHECK (collection_name ~ '^[a-z][a-z0-9_-]{0,63}$'),
   schema_version integer NOT NULL CHECK (schema_version > 0),
