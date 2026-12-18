@@ -607,3 +607,7 @@ The current session is derived from the verified access token context. The calle
 
 
 Friendship tenant facade operations include `cancelRequest`, `removeFriend`, and `listRequests` in addition to request/response, blocking, and friend listing. They derive the acting account from the verified request principal.
+
+## Release and rollback
+
+See [release management, versioning, and rollback](docs/RELEASE_MANAGEMENT.md) for immutable release identification, staging-to-production promotion, migration compatibility, and rollback procedures. This repository does not currently publish a public npm package or deploy a production host.
