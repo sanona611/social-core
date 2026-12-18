@@ -66,3 +66,8 @@ export type { AdminMonitoringPrincipal, AdminMonitoringRequest, AdminMonitoringR
 export { GameDataService, InvalidGameDataInputError } from "./game-data/index.js";
 export type { GameDataServiceOptions, PlayerGameData, PlayerGameDataDocument, PlayerGameDataRepository, GameDataValue } from "./game-data/index.js";
 export { PostgresGameDataPersistence } from "./postgres/index.js";
+
+export { GameDataSchemaService, InvalidGameDataSchemaError, GameDataSchemaValidationError } from "./game-data/index.js";
+export type { GameDataSchemaServiceOptions, GameDataSchema, GameDataSchemaType, GameDataSchemaVersion, GameDataSchemaRepository } from "./game-data/index.js";
+export { validateGameDataSchema, assertGameDataSchemaValue } from "./game-data/index.js";
+export { PostgresGameDataSchemaPersistence } from "./postgres/index.js";
