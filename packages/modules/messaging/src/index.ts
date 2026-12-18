@@ -148,7 +148,7 @@ export function createMessagingModule(config: { readonly database: DatabaseAdapt
           return config.database.transaction(appId, async tx => {
             await idempotencyLock(tx, appId, actor.userId, key);
             const prior = await tx.query<MessageRow>({
-              text: "SELECT message_id,conversation_id,sender_id,recipient_id,body,created_at FROM public.social_messages WHERE app_id=$1 AND sender_id=$2 AND idempotency_key=$3",
+              text: "SELECT message_id,conversation_id,sender_id,recipient_id,CASE WHEN moderation_removed_at IS NULL THEN body ELSE '[message removed]' END AS body,created_at FROM public.social_messages WHERE app_id=$1 AND sender_id=$2 AND idempotency_key=$3",
               values: [tx.appId, actor.userId, key],
             });
             if (prior.rows[0]) {
@@ -190,7 +190,10 @@ export function createMessagingModule(config: { readonly database: DatabaseAdapt
           const cursor = options.before === undefined ? null : decodeCursor(options.before);
           return config.database.transaction(appId, async tx => {
             const result = await tx.query<ConversationRow>({
-              text: `SELECT c.conversation_id,c.participant_low,c.participant_high,c.last_message_at,c.last_message_preview
+              text: `SELECT c.conversation_id,c.participant_low,c.participant_high,c.last_message_at,
+                  CASE WHEN EXISTS (SELECT 1 FROM public.social_messages m WHERE m.app_id=c.app_id
+                    AND m.conversation_id=c.conversation_id AND m.created_at=c.last_message_at
+                    AND m.moderation_removed_at IS NOT NULL) THEN '[message removed]' ELSE c.last_message_preview END AS last_message_preview
                 FROM public.social_conversations c
                 WHERE c.app_id=$1 AND (c.participant_low=$2 OR c.participant_high=$2)
                   AND EXISTS (
@@ -213,7 +216,9 @@ export function createMessagingModule(config: { readonly database: DatabaseAdapt
           return config.database.transaction(appId, async tx => {
             const conversation = await loadConversation(tx, actor.userId, conversationId.trim());
             const result = await tx.query<MessageRow>({
-              text: `SELECT message_id,conversation_id,sender_id,recipient_id,body,created_at FROM public.social_messages
+              text: `SELECT message_id,conversation_id,sender_id,recipient_id,
+                CASE WHEN moderation_removed_at IS NULL THEN body ELSE '[message removed]' END AS body,created_at
+                FROM public.social_messages
                 WHERE app_id=$1 AND conversation_id=$2 AND (sender_id=$3 OR recipient_id=$3)
                   AND ($4::timestamptz IS NULL OR (created_at,message_id)<($4,$5))
                 ORDER BY created_at DESC,message_id DESC LIMIT $6`,
