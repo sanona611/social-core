@@ -88,16 +88,12 @@ export function createAvatarsModule(options: AvatarsModuleOptions): SocialModule
           let oldKey: string | null = null;
           try {
             await options.database.transaction(appId, async (tx) => {
-              const result = await tx.query<{ avatar_key: string | null }>({
-                text: "INSERT INTO public.social_profiles(app_id,user_id,display_name,bio,avatar_key) VALUES($1,$2,$3,'',$4) ON CONFLICT(app_id,user_id) DO UPDATE SET avatar_key=EXCLUDED.avatar_key, updated_at=now() RETURNING avatar_key",
+              const result = await tx.query<{ previous_avatar_key: string | null }>({
+                text: "WITH previous AS (SELECT avatar_key FROM public.social_profiles WHERE app_id=$1 AND user_id=$2 FOR UPDATE), upserted AS (INSERT INTO public.social_profiles(app_id,user_id,display_name,bio,avatar_key) VALUES($1,$2,$3,'',$4) ON CONFLICT(app_id,user_id) DO UPDATE SET avatar_key=EXCLUDED.avatar_key, updated_at=now() RETURNING user_id) SELECT (SELECT avatar_key FROM previous) AS previous_avatar_key FROM upserted",
                 values: [tx.appId, actor.userId, actor.userId, stored.key],
               });
               if (!result.rows[0]) throw new Error("Avatar reference persistence failed.");
-              const previous = await tx.query<{ avatar_key: string | null }>({
-                text: "SELECT avatar_key FROM public.social_profiles WHERE app_id=$1 AND user_id=$2",
-                values: [tx.appId, actor.userId],
-              });
-              oldKey = previous.rows[0]?.avatar_key ?? null;
+              oldKey = result.rows[0].previous_avatar_key;
             });
           } catch (error) {
             await options.storage.delete({ appId, key: stored.key }).catch(() => undefined);
@@ -122,7 +118,7 @@ export function createAvatarsModule(options: AvatarsModuleOptions): SocialModule
           assertActor(actor);
           const key = await options.database.transaction(appId, async (tx) => {
             const result = await tx.query<{ avatar_key: string | null }>({
-              text: "UPDATE public.social_profiles SET avatar_key=NULL, updated_at=now() WHERE app_id=$1 AND user_id=$2 RETURNING avatar_key",
+              text: "UPDATE public.social_profiles SET avatar_key=NULL, updated_at=now() WHERE app_id=$1 AND user_id=$2 AND avatar_key IS NOT NULL RETURNING avatar_key",
               values: [tx.appId, actor.userId],
             });
             return result.rows[0]?.avatar_key ?? null;
