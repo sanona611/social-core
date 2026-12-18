@@ -39,7 +39,7 @@ export class AppCapabilitiesService implements AppCapabilityChecker {
   async get(appId: AppId): Promise<AppCapabilities> {
     this.validateAppId(appId);
     const stored = await this.port.getCapabilities(appId);
-    return { ...(stored ?? DEFAULTS) };
+    return { ...DEFAULTS, ...(stored ?? {}) };
   }
 
   async update(appId: AppId, changes: Partial<Record<AppCapabilityKey, boolean>>): Promise<AppCapabilities> {
