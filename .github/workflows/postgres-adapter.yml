@@ -26,6 +26,7 @@ on:
       - "packages/modules/friendships/**"
       - "packages/modules/notifications/**"
       - "packages/modules/messaging/**"
+      - "packages/modules/search-discovery/**"
       - ".github/workflows/postgres-adapter.yml"
 
 jobs:
