@@ -44,7 +44,7 @@ const map = (r: Row): AuditEvent => Object.freeze({
   resourceId:r.resource_id == null ? null : String(r.resource_id),
   outcome:r.outcome as AuditOutcome,reasonCode:r.reason_code == null ? null : String(r.reason_code),
   correlationId:String(r.correlation_id),metadata:Object.freeze((r.metadata ?? {}) as Record<string,string|number|boolean|null>),
-  occurredAt:new Date(String(r.occurred_at)),previousHash:String(r.previous_hash).trim(),eventHash:String(r.event_hash).trim()
+  occurredAt:r.occurred_at instanceof Date ? new Date(r.occurred_at) : new Date(String(r.occurred_at)),previousHash:String(r.previous_hash).trim(),eventHash:String(r.event_hash).trim()
 });
 function validate(input: AuditInput) {
   if (!input || !/^[a-z][a-z0-9_.-]{1,127}$/.test(input.action) ||
