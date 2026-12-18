@@ -20,11 +20,11 @@ import { NotificationNotFoundError } from "../notifications/notifications.types.
 import { MessagingConflictError, MessagingNotFoundError, MessagingPermissionError } from "../messaging/messaging.types.js";
 import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence, ModerationAction, ModerationActionType } from "../moderation/moderation.types.js";
 import { ModerationPermissionError } from "../moderation/moderation.types.js";
-import { PostgresPersistenceBase } from "./postgres.persistence.messaging.js";
+import { PostgresMessagingPersistence } from "./postgres.persistence.messaging.js";
 import { inTransaction, mapConversation, mapMessage, mapFriendship, mapProfile, mapNotification, mapNotificationPreference, stableJson } from "./postgres.persistence.base.js";
 import type { ChainHeadRow, RefreshTokenRow, FriendshipRow, ConversationRow, MessageRow, ProfileRow, NotificationRow, NotificationPreferenceRow } from "./postgres.persistence.base.js";
 
-export class PostgresNotificationsPersistence extends PostgresPersistenceBase {
+export class PostgresNotificationsPersistence extends PostgresMessagingPersistence {
   async listNotifications(input: { appId: AppId; userId: AppUserId; before: string | null; limit: number }): Promise<NotificationPage> {
     const result = await this.pool.query<NotificationRow>(
       `SELECT * FROM social_notifications WHERE app_id=$1 AND recipient_id=$2

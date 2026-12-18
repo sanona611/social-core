@@ -20,11 +20,11 @@ import { NotificationNotFoundError } from "../notifications/notifications.types.
 import { MessagingConflictError, MessagingNotFoundError, MessagingPermissionError } from "../messaging/messaging.types.js";
 import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence, ModerationAction, ModerationActionType } from "../moderation/moderation.types.js";
 import { ModerationPermissionError } from "../moderation/moderation.types.js";
-import { PostgresPersistenceBase } from "./postgres.persistence.friendship.js";
+import { PostgresFriendshipPersistence } from "./postgres.persistence.friendship.js";
 import { inTransaction, mapConversation, mapMessage, mapFriendship, mapProfile, mapNotification, mapNotificationPreference, stableJson } from "./postgres.persistence.base.js";
 import type { ChainHeadRow, RefreshTokenRow, FriendshipRow, ConversationRow, MessageRow, ProfileRow, NotificationRow, NotificationPreferenceRow } from "./postgres.persistence.base.js";
 
-export class PostgresMessagingPersistence extends PostgresPersistenceBase {
+export class PostgresMessagingPersistence extends PostgresFriendshipPersistence {
   async openConversation(input: {
     appId: AppId; participantOneId: AppUserId; participantTwoId: AppUserId; conversationId: string; now: Date;
   }): Promise<ConversationRecord> {

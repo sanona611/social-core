@@ -20,11 +20,11 @@ import { NotificationNotFoundError } from "../notifications/notifications.types.
 import { MessagingConflictError, MessagingNotFoundError, MessagingPermissionError } from "../messaging/messaging.types.js";
 import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence, ModerationAction, ModerationActionType } from "../moderation/moderation.types.js";
 import { ModerationPermissionError } from "../moderation/moderation.types.js";
-import { PostgresPersistenceBase } from "./postgres.persistence.authorization.js";
+import { PostgresAuthorizationPersistence } from "./postgres.persistence.authorization.js";
 import { inTransaction, mapConversation, mapMessage, mapFriendship, mapProfile, mapNotification, mapNotificationPreference, stableJson } from "./postgres.persistence.base.js";
 import type { ChainHeadRow, RefreshTokenRow, FriendshipRow, ConversationRow, MessageRow, ProfileRow, NotificationRow, NotificationPreferenceRow } from "./postgres.persistence.base.js";
 
-export class PostgresAuthenticationPersistence extends PostgresPersistenceBase {
+export class PostgresAuthenticationPersistence extends PostgresAuthorizationPersistence {
   async findActiveSessionByAccessTokenHash(input: { readonly appId: AppId; readonly accessTokenHash: string }): Promise<{
     readonly sessionId: string; readonly appId: AppId; readonly appUserId: AppUserId; readonly accessExpiresAt: Date;
   } | null> {

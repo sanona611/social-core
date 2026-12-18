@@ -20,11 +20,11 @@ import { NotificationNotFoundError } from "../notifications/notifications.types.
 import { MessagingConflictError, MessagingNotFoundError, MessagingPermissionError } from "../messaging/messaging.types.js";
 import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence, ModerationAction, ModerationActionType } from "../moderation/moderation.types.js";
 import { ModerationPermissionError } from "../moderation/moderation.types.js";
-import { PostgresPersistenceBase } from "./postgres.persistence.security.js";
+import { PostgresSecurityPersistence } from "./postgres.persistence.security.js";
 import { inTransaction, mapConversation, mapMessage, mapFriendship, mapProfile, mapNotification, mapNotificationPreference, stableJson } from "./postgres.persistence.base.js";
 import type { ChainHeadRow, RefreshTokenRow, FriendshipRow, ConversationRow, MessageRow, ProfileRow, NotificationRow, NotificationPreferenceRow } from "./postgres.persistence.base.js";
 
-export class PostgresFriendshipPersistence extends PostgresPersistenceBase {
+export class PostgresFriendshipPersistence extends PostgresSecurityPersistence {
   async sendFriendRequest(input: { appId: AppId; requesterId: AppUserId; addresseeId: AppUserId; now: Date }): Promise<FriendshipRecord> {
     if (input.requesterId === input.addresseeId) throw new FriendshipConflictError("You cannot send a friend request to yourself.");
     return inTransaction(this.pool, async (client) => {

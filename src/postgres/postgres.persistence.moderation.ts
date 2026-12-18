@@ -20,11 +20,11 @@ import { NotificationNotFoundError } from "../notifications/notifications.types.
 import { MessagingConflictError, MessagingNotFoundError, MessagingPermissionError } from "../messaging/messaging.types.js";
 import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence, ModerationAction, ModerationActionType } from "../moderation/moderation.types.js";
 import { ModerationPermissionError } from "../moderation/moderation.types.js";
-import { PostgresPersistenceBase } from "./postgres.persistence.notifications.js";
+import { PostgresNotificationsPersistence } from "./postgres.persistence.notifications.js";
 import { inTransaction, mapConversation, mapMessage, mapFriendship, mapProfile, mapNotification, mapNotificationPreference, stableJson } from "./postgres.persistence.base.js";
 import type { ChainHeadRow, RefreshTokenRow, FriendshipRow, ConversationRow, MessageRow, ProfileRow, NotificationRow, NotificationPreferenceRow } from "./postgres.persistence.base.js";
 
-export class PostgresModerationPersistence extends PostgresPersistenceBase {
+export class PostgresModerationPersistence extends PostgresNotificationsPersistence {
   async executeAction(input: {appId:AppId;actorId:AppUserId;targetUserId:AppUserId|null;messageId:string|null;
     type:ModerationActionType;reasonCode:string;note:string;expiresAt:Date|null;now:Date}): Promise<ModerationAction> {
     return inTransaction(this.pool,async client=>{
