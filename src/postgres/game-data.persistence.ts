@@ -33,7 +33,8 @@ export class PostgresGameDataPersistence implements PlayerGameDataRepository {
   }): Promise<PlayerGameData> {
     const result = await this.pool.query<PlayerGameDataRow>(
       `INSERT INTO social_player_game_data(app_id, app_user_id, data, version, created_at, updated_at)
-       VALUES($1,$2,$3::jsonb,1,$4,$4)
+       SELECT $1,$2,$3::jsonb,1,$4,$4
+       WHERE octet_length(($3::jsonb)::text) <= 16384
        ON CONFLICT(app_id,app_user_id) DO UPDATE
        SET data = social_player_game_data.data || EXCLUDED.data,
            version = social_player_game_data.version + 1,
