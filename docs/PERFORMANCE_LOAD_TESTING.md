@@ -119,3 +119,21 @@ npm run benchmark:presence
 ~~~
 
 The graph is synthetic and uses disjoint degree cohorts, not a production friendship distribution. It does not simulate idle online sockets, messaging, outbox delivery, multiple application replicas, or production capacity. Use the same dataset profile and topology when comparing runs; do not infer a 20K-online-user capacity guarantee from this harness.
+
+
+### Retained benchmark dataset (v2)
+
+By default, the harness removes its generated app data in `finally`. Set `BENCH_KEEP_DATA=1` to retain the generated dataset after a successful report for manual query-plan inspection. The JSON report includes `diagnostics.retained` and an exact app-scoped `diagnostics.cleanupCommand`. Execute that SQL in the benchmark database after inspection. If the run fails before producing its report, normal cleanup still occurs. Do not retain data on shared or production databases.
+
+```sh
+BENCH_KEEP_DATA=1 \
+SOCIAL_CORE_BENCHMARK_CONFIRM=1 \
+DATABASE_URL='postgres://…' \
+BENCH_USERS=1000 \
+BENCH_CONCURRENCY=25 \
+BENCH_WARMUP_SECONDS=10 \
+BENCH_DURATION_SECONDS=60 \
+BENCH_POOL_MAX=35 \
+npm run benchmark:presence
+```
+
