@@ -116,7 +116,7 @@ export class SocialCore {
     }
     const actor: ActorContext = Object.freeze({
       appId: this.appId,
-      userId: principal.userId,
+      userId: principal.userId.trim(),
       ...(principal.issuer ? { issuer: principal.issuer } : {}),
       ...(principal.subject ? { subject: principal.subject } : {}),
     });
