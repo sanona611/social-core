@@ -36,6 +36,9 @@ TO shelemkadeh_runtime;
 
 GRANT INSERT, UPDATE ON social_app_accounts TO shelemkadeh_runtime;
 
+-- Required after migration 025 for the player save API.
+GRANT SELECT, INSERT, UPDATE ON social_player_game_data TO shelemkadeh_runtime;
+
 INSERT INTO social_app_runtime_roles(role_name, app_id)
 VALUES ('shelemkadeh_runtime', 'shelemkadeh')
 ON CONFLICT (role_name) DO UPDATE SET app_id = EXCLUDED.app_id;
@@ -60,8 +63,12 @@ The function must return the mapped app ID. Queries must return only that app's 
 - The migration is additive. Existing tables are not rewritten.
 - RLS is not a substitute for application authorization. Keep service credentials server-side and enforce app/user authorization before service operations.
 - PostgreSQL superusers and roles with `BYPASSRLS` bypass row policies. Never use either for tenant connections.
-- The migration intentionally does not grant tenant privileges. Apply only the explicit grants above.
+- Migration 025 grants `SELECT, INSERT, UPDATE` on `social_player_game_data` to roles already present in `social_app_runtime_roles` when that migration runs. For every tenant role provisioned later, apply the explicit Game Data table grant shown above after registering the role mapping. No other Game Data privileges are required.
 - The current adapter remains a trusted service adapter; tenant-facing direct SQL connections must use the per-app roles.
+
+## Game Data player saves (migration 025)
+
+Migration `025_player_game_data.sql` creates one bounded JSONB save document per app-local player and enables forced RLS. The policy scopes reads and writes to the app mapped to `session_user`. Existing mapped tenant roles receive `SELECT, INSERT, UPDATE` during migration; newly created tenant roles need the same explicit table grant in the provisioning procedure above. Do not grant `DELETE`, `TRUNCATE`, or table ownership to tenant roles. The generic player save document is not an authoritative wallet, purchase, or item-ownership ledger; those require trusted backend operations and dedicated transactional domain tables.
 
 ## Authentication session storage (migration 003)
 
