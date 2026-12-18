@@ -54,13 +54,12 @@ const bot = new Bot(botToken, {
 
 let social: ReturnType<typeof createSocialCoreFromConnectionString>;
 async function sendTelegramNotification(recipientId: AppUserId, text: string): Promise<void> {
-  const identities = await social.externalIdentities.listForAccount({ appId, appUserId: recipientId });
-  const telegramIdentity = identities.find((identity) =>
-    identity.provider === "telegram" && identity.issuer === "https://telegram.org",
+  const result = await telegramProfilePool.query<{ telegram_user_id: string }>(
+    "SELECT telegram_user_id FROM social_telegram_account_routes WHERE app_id = $1 AND app_user_id = $2",
+    [appId, recipientId],
   );
-  if (!telegramIdentity) throw new Error("TELEGRAM_IDENTITY_NOT_LINKED");
-  const chatId = Number(telegramIdentity.subject);
-  if (!Number.isSafeInteger(chatId) || chatId <= 0) throw new Error("INVALID_TELEGRAM_SUBJECT");
+  const chatId = Number(result.rows[0]?.telegram_user_id);
+  if (!Number.isSafeInteger(chatId) || chatId <= 0) throw new Error("TELEGRAM_ACCOUNT_ROUTE_NOT_FOUND");
   await bot.api.sendMessage(chatId, text);
 }
 
@@ -98,6 +97,18 @@ const sessions = createBoundedExpiringMap<number, { accessToken: string; expires
 const conversationAliases = createBoundedExpiringMap<string, string>({ maxEntries: 20_000, ttlMs: 30 * 60 * 1000 });
 
 async function bootstrap(): Promise<void> {
+  await telegramProfilePool.query(`
+    CREATE TABLE IF NOT EXISTS social_telegram_account_routes (
+      app_id varchar(128) NOT NULL,
+      app_user_id varchar(128) NOT NULL,
+      telegram_user_id bigint NOT NULL CHECK (telegram_user_id > 0),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (app_id, app_user_id),
+      UNIQUE (app_id, telegram_user_id),
+      FOREIGN KEY (app_id, app_user_id)
+        REFERENCES social_app_accounts(app_id, app_user_id) ON DELETE CASCADE
+    )
+  `);
   let appExists = true;
   try {
     await social.appRegistry.getById(appId);
@@ -143,6 +154,13 @@ const authenticateUser = createSingleFlight(async (telegramUserId: number): Prom
     expectedNonce: issued.nonce,
   });
 
+  await telegramProfilePool.query(
+    `INSERT INTO social_telegram_account_routes (app_id, app_user_id, telegram_user_id, updated_at)
+     VALUES ($1, $2, $3, now())
+     ON CONFLICT (app_id, app_user_id) DO UPDATE
+     SET telegram_user_id = EXCLUDED.telegram_user_id, updated_at = now()`,
+    [appId, result.appUserId, telegramUserId],
+  );
   sessions.set(telegramUserId, {
     accessToken: result.session.accessToken,
     expiresAt: Math.floor(result.session.accessExpiresAt.getTime() / 1000),
