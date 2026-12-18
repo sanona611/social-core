@@ -68,3 +68,32 @@ Migration `022_admin_search_trigram_indexes.sql` adds GIN trigram indexes for th
 Validate the actual workload on a production-like staging dataset with representative app IDs and search terms. Capture `EXPLAIN (ANALYZE, BUFFERS)` for the Admin users, messages, and conversations queries, including one-character, two-character, and three-or-more-character terms. Record planning/execution time, shared buffer hits/reads, rows removed by filters, and whether the trigram indexes are selected. Do not run `EXPLAIN ANALYZE` against sensitive production workloads without considering the cost of executing the query.
 
 The conversation list also performs per-conversation latest-message and message-count lookups. The existing `social_messages_history_idx (app_id, conversation_id, message_sequence DESC)` supports those lookups, but exact count work remains proportional to the messages examined. If conversation-list latency becomes material, consider a transactionally maintained message-count/last-message summary rather than adding redundant indexes blindly.
+
+
+## Capacity planning and load validation
+
+A PostgreSQL pool is a concurrency limiter, not a target to size to the number of online users. Twenty thousand connected game clients must not imply twenty thousand database connections. Keep application concurrency, request queues, and database connection concurrency as separate limits.
+
+For each service replica, record its configured `max` pool size and calculate the deployment-wide upper bound:
+
+`total service connections = replica count × pool max`
+
+Add connections used by migration jobs, background workers, monitoring, and administrative processes. Keep the sum below the database's usable connection budget, leaving capacity for failover and operator access. Start with a conservative pool and increase it only when measurements show pool wait is a bottleneck and PostgreSQL has CPU, memory, and I/O headroom. Increasing pool size can reduce throughput when it causes excess context switching, lock contention, or memory pressure.
+
+Configure and observe, at minimum:
+
+- `connectionTimeoutMillis` so requests fail predictably instead of waiting indefinitely for a slot.
+- `idleTimeoutMillis` and an explicit pool shutdown path.
+- PostgreSQL `statement_timeout` and `idle_in_transaction_session_timeout` appropriate to the workload.
+- Pool total, idle, and waiting counts; acquisition wait duration; connection errors; transaction duration; and query latency.
+- PostgreSQL active connections, CPU, memory, I/O, lock waits, deadlocks, and replication lag where applicable.
+
+Do not publish a universal pool size: the correct value depends on database capacity, replica count, query mix, and transaction duration. If using PgBouncer, validate the selected pooling mode against the actual driver's prepared-statement behavior, session state, advisory locks, and transaction boundaries before production rollout. Do not assume transaction pooling is compatible without an integration test.
+
+### Staged 20K-online-user validation
+
+Treat 20,000 concurrent online users as a load-test target, not a capacity claim. Use a production-like staging database and representative data cardinalities. Ramp through 1K, 5K, 10K, and 20K simulated online users; hold each stage long enough to observe steady state, then repeat with multiple service replicas.
+
+The workload should mix presence heartbeats and friend-presence reads with realistic rates of friendship changes, message sends, notification reads, and outbox delivery. Avoid a test that only opens idle sockets: it does not exercise SocialCore's database hot paths.
+
+Capture per-stage throughput, error and timeout rates, p50/p95/p99 latency, pool wait, query latency, database CPU/memory/I/O, active connections, lock waits, and replication lag. Preserve the workload profile, seed-data scale, environment configuration, and results so regressions can be compared. Establish service-level objectives before declaring a stage successful. Run these benchmarks outside required CI; CI should retain deterministic functional and integration tests rather than requiring 20K-user infrastructure.
