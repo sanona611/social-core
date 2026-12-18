@@ -12,7 +12,7 @@ Game-agnostic social infrastructure for games and applications. Each consuming a
 - Native Google OpenID Connect ID-token verifier using RS256 and Google's rotating JWKS.
 - Telegram Mini App initData verifier with HMAC-SHA-256 validation, freshness checks, and atomic replay prevention.
 - Session management with refresh-token rotation and reuse detection.
-- App-scoped external identity registry for linking verified provider subjects to local accounts.
+- Internal app-scoped provider-subject mapping used only to resolve accounts during authentication; no user-managed account linking.
 - App-scoped role-based authorization with explicit permissions and default-deny evaluation.
 - Private direct messaging restricted to accepted friends, with per-user history clearing and idempotent sends.
 - App-scoped notification inbox and preferences, transactional message notification outbox, and per-conversation read receipts.
@@ -332,7 +332,7 @@ Apply migration 014 after migration 013. Users may appeal their own warnings and
 
 The root package exports a PostgreSQL-backed runtime that wires the current service graph from one shared `pg.Pool`. Use `createSocialCore({ pool })` when the host owns pool lifecycle, or `createSocialCoreFromConnectionString({ connectionString })` when SocialCore should create and close its own pool. Call `await runtime.close()` during graceful shutdown; it is idempotent and only closes pools owned by the runtime.
 
-The runtime exposes the app registry, capability service, authentication-session primitives, access-token authenticator, app-scoped external identity registry, authorization, profiles, friendships, messaging, notifications, moderation, presence, audit, and audit-chain verification. Each application owns its accounts and provider identities. Global identities, account linking, consent-based sharing, and cross-application social data are not supported. Provider credential verification and Telegram bot-token configuration remain host responsibilities; the runtime does not invent provider secrets or trust client-supplied identity/session identifiers.
+The runtime exposes the app registry, capability service, authentication-session primitives, access-token authenticator, authorization, profiles, friendships, messaging, notifications, moderation, presence, audit, and audit-chain verification. Provider-subject mappings remain private to the authentication implementation and are not exposed as a runtime service. Each application owns its accounts and provider identities. Global identities, account linking, consent-based sharing, and cross-application social data are not supported. Provider credential verification and Telegram bot-token configuration remain host responsibilities; the runtime does not invent provider secrets or trust client-supplied identity/session identifiers.
 
 ```ts
 import { createSocialCoreFromConnectionString } from "@social-core/core";
