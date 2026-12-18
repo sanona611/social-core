@@ -1,8 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import type { AppId, AppUserId, GlobalUserId, GlobalIdentity } from "../identity/identity.types.js";
-import type { AppRegistration, AppRegistryPort } from "../app-registry/app-registry.types.js";
-import { AppRegistryConflictError } from "../app-registry/app-registry.types.js";
 import type { IdentityLinkingPort, IdentityLinkAuditEvent } from "../identity-linking/identity-linking.types.js";
 import type { ConsentEnginePort, ConsentAuditEvent } from "../consent/consent-engine.types.js";
 import type { SharingConsent } from "../consent/consent.types.js";
@@ -27,10 +25,6 @@ import type { ModerationPort, ModerationReport, ModerationReportReason, Moderati
 import { ModerationPermissionError } from "../moderation/moderation.types.js";
 
 
-interface AppRow extends QueryResultRow {
-  app_id: string; slug: string; display_name: string; status: "active" | "suspended";
-  created_at: Date; updated_at: Date;
-}
 interface ChainHeadRow extends QueryResultRow { sequence: string; last_hash: string; }
 interface RefreshTokenRow extends QueryResultRow {
   id: string; session_id: string; family_id: string; expires_at: Date;
@@ -77,10 +71,6 @@ function mapMessage(row: MessageRow): MessageRecord {
     appId: row.app_id as AppId, conversationId: row.conversation_id,
     senderId: row.sender_id as AppUserId, clientMessageId: row.client_message_id,
     body: row.moderation_removed_at ? "[پیام حذف شده]" : row.body, createdAt: row.created_at };
-}
-function mapApp(row: AppRow): AppRegistration {
-  return { appId: row.app_id as AppId, slug: row.slug, displayName: row.display_name,
-    status: row.status, createdAt: row.created_at, updatedAt: row.updated_at };
 }
 function mapFriendship(row: FriendshipRow): FriendshipRecord {
   return { requestId: row.request_id, appId: row.app_id as AppId, requesterId: row.requester_id as AppUserId,
@@ -130,47 +120,13 @@ async function inTransaction<T>(pool: Pool, work: (client: PoolClient) => Promis
     client.release();
   }
 }
-function translateUnique(error: unknown): never {
-  if (typeof error === "object" && error !== null && "code" in error &&
-      (error as { code?: string }).code === "23505") {
-    throw new AppRegistryConflictError("An application with this appId or slug already exists.");
-  }
-  throw error;
-}
 
 /**
  * PostgreSQL adapter for the initial SocialCore persistence ports.
  * Run migrations before constructing services that use this adapter.
  */
-export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort, ConsentEnginePort, AuditLogPort, AuditChainVerificationPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository, AuthorizationPort, ProfileRepository, FriendshipPort, MessagingPort, NotificationPort, ModerationPort {
+export class PostgresPersistence implements IdentityLinkingPort, ConsentEnginePort, AuditLogPort, AuditChainVerificationPort, SessionManagementPort, AccessTokenAuthenticationPort, TelegramInitDataReplayStore, ExternalIdentityRepository, AuthorizationPort, ProfileRepository, FriendshipPort, MessagingPort, NotificationPort, ModerationPort {
   constructor(private readonly pool: Pool) {}
-
-  async findById(appId: AppId): Promise<AppRegistration | null> {
-    const result = await this.pool.query<AppRow>("SELECT * FROM social_apps WHERE app_id = $1", [appId]);
-    return result.rows[0] ? mapApp(result.rows[0]) : null;
-  }
-  async findBySlug(slug: string): Promise<AppRegistration | null> {
-    const result = await this.pool.query<AppRow>("SELECT * FROM social_apps WHERE slug = $1", [slug]);
-    return result.rows[0] ? mapApp(result.rows[0]) : null;
-  }
-  async create(app: AppRegistration): Promise<void> {
-    try {
-      await this.pool.query(
-        "INSERT INTO social_apps (app_id, slug, display_name, status, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6)",
-        [app.appId, app.slug, app.displayName, app.status, app.createdAt, app.updatedAt],
-      );
-    } catch (error) { translateUnique(error); }
-  }
-  async update(app: AppRegistration): Promise<void> {
-    await this.pool.query(
-      "UPDATE social_apps SET display_name=$2, status=$3, updated_at=$4 WHERE app_id=$1",
-      [app.appId, app.displayName, app.status, app.updatedAt],
-    );
-  }
-  async list(): Promise<readonly AppRegistration[]> {
-    const result = await this.pool.query<AppRow>("SELECT * FROM social_apps ORDER BY created_at, app_id");
-    return result.rows.map(mapApp);
-  }
 
   async linkAccountsAtomically(input: {
     readonly globalIdentity: GlobalIdentity;

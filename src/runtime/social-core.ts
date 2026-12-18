@@ -21,7 +21,7 @@ import { NotificationOutboxWorker, type NotificationDeliveryHandler } from "../n
 import type { NotificationDeadLetterPage, NotificationOutboxStats } from "../notifications/notifications.types.js";
 import { ModerationService } from "../moderation/moderation.service.js";
 import { PresenceService } from "../presence/presence.service.js";
-import { PostgresPersistence, PostgresPresencePersistence, PostgresAppCapabilitiesPersistence, PostgresRateLimitPersistence } from "../postgres/index.js";
+import { PostgresPersistence, PostgresPresencePersistence, PostgresAppCapabilitiesPersistence, PostgresRateLimitPersistence, PostgresAppRegistryPersistence } from "../postgres/index.js";
 import { RateLimitService } from "../rate-limit/rate-limit.service.js";
 import type { TokenBucketPolicy } from "../rate-limit/rate-limit.types.js";
 import type { SessionManagerOptions } from "../authentication/session.types.js";
@@ -49,7 +49,10 @@ const DEFAULT_API_RATE_LIMIT: TokenBucketPolicy = Object.freeze({
 export interface SocialCoreOptions {
   /** A shared pg Pool. The runtime does not close it unless ownsPool is true. */
   readonly pool: PgPool;
+  /** Separate trusted control-plane connection for global app registry/capability data. */
+  readonly controlPlanePool?: PgPool;
   readonly ownsPool?: boolean;
+  readonly ownsControlPlanePool?: boolean;
   readonly now?: () => Date;
   readonly session?: SessionManagerOptions;
   /** Existing app role assigned idempotently after every successful login. */
@@ -72,6 +75,8 @@ export interface SocialCoreOptions {
 
 export interface SocialCoreConnectionOptions {
   readonly connectionString: string;
+  /** Optional distinct login for global control-plane operations; never use a tenant runtime login here. */
+  readonly controlPlaneConnectionString?: string;
   readonly pool?: Omit<PoolConfig, "connectionString">;
   readonly now?: () => Date;
   readonly session?: SessionManagerOptions;
@@ -165,6 +170,7 @@ export class SocialCoreRuntime {
     }
     const now = options.now ?? (() => new Date());
     const pool = options.pool;
+    const controlPlanePool = options.controlPlanePool ?? pool;
     this.persistence = new PostgresPersistence(pool);
     this.presencePersistence = new PostgresPresencePersistence(pool);
     this.rateLimitPersistence = new PostgresRateLimitPersistence(pool);
@@ -175,8 +181,8 @@ export class SocialCoreRuntime {
     };
     this.maintenance = new SocialCoreMaintenance(this.presencePersistence, this.rateLimitPersistence, this.persistence, now, trackOperation);
     this.health = new SocialCoreHealth(pool, now, () => this.closed, trackOperation, options.healthCheckTimeoutMs);
-    this.appRegistry = new AppRegistryService(this.persistence, now);
-    this.capabilities = new AppCapabilitiesService(new PostgresAppCapabilitiesPersistence(pool), now);
+    this.appRegistry = new AppRegistryService(new PostgresAppRegistryPersistence(controlPlanePool), now);
+    this.capabilities = new AppCapabilitiesService(new PostgresAppCapabilitiesPersistence(controlPlanePool), now);
     this.externalIdentities = new ExternalIdentityRegistryService(this.persistence, {
       generate: () => randomUUID() as IdentityId,
     });
@@ -343,6 +349,9 @@ export class SocialCoreRuntime {
     this.closePromise = (async () => {
       await this.notificationOutboxWorker?.stop();
       await this.waitForApiRequests();
+      if (this.options.ownsControlPlanePool && this.options.controlPlanePool && this.options.controlPlanePool !== this.options.pool) {
+        await this.options.controlPlanePool.end();
+      }
       if (this.options.ownsPool) await this.options.pool.end();
     })();
     return this.closePromise;
@@ -360,9 +369,13 @@ export function createSocialCoreFromConnectionString(options: SocialCoreConnecti
     throw new TypeError("A PostgreSQL connectionString is required.");
   }
   const pool = new Pool({ ...options.pool, connectionString: options.connectionString });
+  const controlPlanePool = options.controlPlaneConnectionString
+    ? new Pool({ ...options.pool, connectionString: options.controlPlaneConnectionString })
+    : undefined;
   try {
     return new SocialCoreRuntime({
       pool, ownsPool: true,
+      ...(controlPlanePool ? { controlPlanePool, ownsControlPlanePool: true } : {}),
       ...(options.now ? { now: options.now } : {}),
       ...(options.session ? { session: options.session } : {}),
       ...(options.defaultUserRoleId ? { defaultUserRoleId: options.defaultUserRoleId } : {}),
@@ -376,6 +389,7 @@ export function createSocialCoreFromConnectionString(options: SocialCoreConnecti
       ...(options.defaultApiRateLimit !== undefined ? { defaultApiRateLimit: options.defaultApiRateLimit } : {}),
     });
   } catch (error) {
+    void controlPlanePool?.end();
     void pool.end();
     throw error;
   }
