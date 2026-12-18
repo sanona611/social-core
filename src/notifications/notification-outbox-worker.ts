@@ -102,6 +102,19 @@ export class NotificationOutboxWorker {
     });
     let delivered = 0, retried = 0, deadLettered = 0, leaseLost = 0;
     for (const event of events) {
+      // A batch may wait behind earlier handlers. Renew each event immediately
+      // before delivery so its lease covers processing, not queueing time.
+      if (this.port.renewNotificationOutboxLease) {
+        const renewedAt = this.readNow();
+        const renewedUntil = new Date(renewedAt.getTime() + this.leaseDurationMs);
+        if (!Number.isFinite(renewedUntil.getTime()) || renewedUntil <= renewedAt) {
+          throw new TypeError("Notification outbox worker lease expiry is outside the valid date range.");
+        }
+        const renewed = await this.port.renewNotificationOutboxLease({
+          eventId: event.eventId, leaseToken: event.leaseToken, now: renewedAt, lockUntil: renewedUntil,
+        });
+        if (!renewed) { leaseLost += 1; continue; }
+      }
       try {
         await this.options.handler(event);
         const acknowledged = await this.port.completeNotificationOutbox({

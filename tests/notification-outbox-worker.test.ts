@@ -15,6 +15,7 @@ function portFor(events: readonly NotificationOutboxEvent[]) {
   const calls: Array<{ method: string; input?: unknown }> = [];
   const port = {
     async claimNotificationOutbox() { calls.push({ method: "claim" }); return events; },
+    async renewNotificationOutboxLease(input: unknown) { calls.push({ method: "renew", input }); return true; },
     async completeNotificationOutbox(input: unknown) { calls.push({ method: "complete", input }); return true; },
     async failNotificationOutbox(input: unknown) { calls.push({ method: "fail", input }); return true; },
   } as unknown as NotificationPort;
@@ -32,8 +33,9 @@ test("outbox worker delivers and acknowledges using the claimed lease token", as
     claimed: 1, delivered: 1, retried: 0, deadLettered: 0, leaseLost: 0,
   });
   assert.equal(delivered, 1);
-  assert.deepEqual(calls.map(call => call.method), ["claim", "complete"]);
-  assert.deepEqual(calls[1]?.input, { eventId: "event-1", leaseToken: "lease-1", now: new Date(1000) });
+  assert.deepEqual(calls.map(call => call.method), ["claim", "renew", "complete"]);
+  assert.deepEqual(calls[1]?.input, { eventId: "event-1", leaseToken: "lease-1", now: new Date(1000), lockUntil: new Date(61_000) });
+  assert.deepEqual(calls[2]?.input, { eventId: "event-1", leaseToken: "lease-1", now: new Date(1000) });
 });
 
 test("outbox worker applies capped exponential retry backoff with jitter", async () => {
@@ -74,6 +76,23 @@ test("outbox worker reports a lost lease when acknowledgement is rejected", asyn
   assert.deepEqual(await worker.runOnce(), {
     claimed: 1, delivered: 0, retried: 0, deadLettered: 0, leaseLost: 1,
   });
+});
+
+
+test("outbox worker skips delivery when a claimed lease cannot be renewed", async () => {
+  const { port } = portFor([event()]);
+  let delivered = 0;
+  const fencedPort = {
+    claimNotificationOutbox: port.claimNotificationOutbox.bind(port),
+    renewNotificationOutboxLease: async () => false,
+    completeNotificationOutbox: port.completeNotificationOutbox.bind(port),
+    failNotificationOutbox: port.failNotificationOutbox.bind(port),
+  } as unknown as NotificationPort;
+  const worker = new NotificationOutboxWorker(fencedPort, { handler: async () => { delivered += 1; } });
+  assert.deepEqual(await worker.runOnce(), {
+    claimed: 1, delivered: 0, retried: 0, deadLettered: 0, leaseLost: 1,
+  });
+  assert.equal(delivered, 0);
 });
 
 test("outbox worker stop waits for the active batch and prevents another poll", async () => {

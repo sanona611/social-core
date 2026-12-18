@@ -1365,6 +1365,21 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     });
   }
 
+  async renewNotificationOutboxLease(input: { eventId: string; leaseToken: string; now: Date; lockUntil: Date }): Promise<boolean> {
+    if (!input.eventId || !input.leaseToken || !(input.now instanceof Date) || !Number.isFinite(input.now.getTime())
+      || !(input.lockUntil instanceof Date) || !Number.isFinite(input.lockUntil.getTime()) || input.lockUntil <= input.now) {
+      throw new TypeError("Invalid notification outbox lease renewal.");
+    }
+    const result = await this.pool.query(
+      `UPDATE social_notification_outbox
+       SET locked_until=$4
+       WHERE event_id=$1 AND lease_token=$2 AND locked_until > $3
+         AND dispatched_at IS NULL AND dead_lettered_at IS NULL`,
+      [input.eventId,input.leaseToken,input.now,input.lockUntil],
+    );
+    return result.rowCount === 1;
+  }
+
   async completeNotificationOutbox(input: { eventId: string; leaseToken: string; now: Date }): Promise<boolean> {
     const result = await this.pool.query(
       `UPDATE social_notification_outbox

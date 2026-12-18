@@ -71,6 +71,8 @@ export interface NotificationPort {
   markConversationRead(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<string>;
   getConversationReadState(input: { appId: AppId; conversationId: string; userId: AppUserId }): Promise<readonly ConversationReadState[]>;
   claimNotificationOutbox(input: { now: Date; lockUntil: Date; limit: number }): Promise<readonly NotificationOutboxEvent[]>;
+  /** Extend an active lease before delivery; expired leases cannot be revived. */
+  renewNotificationOutboxLease?(input: { eventId: string; leaseToken: string; now: Date; lockUntil: Date }): Promise<boolean>;
   completeNotificationOutbox(input: { eventId: string; leaseToken: string; now: Date }): Promise<boolean>;
   failNotificationOutbox(input: { eventId: string; leaseToken: string; now: Date; availableAt: Date; error: string; deadLetter: boolean }): Promise<boolean>;
 }
