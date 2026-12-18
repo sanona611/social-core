@@ -103,6 +103,19 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.ok(afterRejectedWrite);
       assert.equal(afterRejectedWrite.version, 9);
 
+      // JSON.stringify omits formatting whitespace that PostgreSQL jsonb::text adds.
+      // This payload fits the JS byte check but exceeds the database's canonical JSONB limit.
+      const canonicalSizePlayer = ("game-data-jsonb-size-" + suffix) as AppUserId;
+      await pool.query(
+        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)",
+        [appA, canonicalSizePlayer],
+      );
+      await assert.rejects(gameData.mergePlayerData({
+        appId: appA, appUserId: canonicalSizePlayer,
+        patch: { a: "x".repeat(16_376) }, now,
+      }));
+      assert.equal(await gameData.findPlayerData({ appId: appA, appUserId: canonicalSizePlayer }), null);
+
       const otherApp = await gameData.mergePlayerData({
         appId: appB, appUserId: playerId, patch: { appMarker: "app-b" }, now,
       });
