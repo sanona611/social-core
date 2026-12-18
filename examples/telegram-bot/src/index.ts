@@ -4,7 +4,7 @@ import { createSocialCoreFromConnectionString } from "@social-core/core";
 import { Pool } from "pg";
 import { startAdminConsole } from "./admin-server.js";
 import { startTelegramMiniApp } from "./mini-app-server.js";
-import type { AppId, AppUserId } from "@social-core/core";
+import { AppNotFoundError, type AppId, type AppUserId } from "@social-core/core";
 import { Bot, type Context } from "grammy";
 import { SocksProxyAgent } from "socks-proxy-agent";
 import { TelegramBotCredentialVerifier, signTelegramBotAssertion } from "./telegram-bot-credential-verifier.js";
@@ -98,8 +98,14 @@ const sessions = createBoundedExpiringMap<number, { accessToken: string; expires
 const conversationAliases = createBoundedExpiringMap<string, string>({ maxEntries: 20_000, ttlMs: 30 * 60 * 1000 });
 
 async function bootstrap(): Promise<void> {
-  const existing = await social.persistence.findById(appId);
-  if (existing) {
+  let appExists = true;
+  try {
+    await social.appRegistry.getById(appId);
+  } catch (error) {
+    if (!(error instanceof AppNotFoundError)) throw error;
+    appExists = false;
+  }
+  if (appExists) {
     // Keep permissions in sync when the sample adds capabilities after first setup.
     await telegramProfilePool.query(
       `INSERT INTO social_role_permissions(app_id,role_id,permission)
