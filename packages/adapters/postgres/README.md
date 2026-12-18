@@ -47,6 +47,18 @@ await database.close();
 
 A pool created from connection options is owned and closed by the adapter. An injected pool remains host-owned and is not closed by `database.close()`.
 
+## Initial schema and RLS
+
+The package exports `INITIAL_POSTGRES_MIGRATIONS`, matching the immutable SQL file at `migrations/001_initial_schema.sql`. The baseline creates `social_profiles` with the composite key `(app_id, user_id)`, enables and forces row-level security, and installs a policy that filters both reads and writes using the transaction-local `social.app_id` setting.
+
+Use a non-superuser application role. PostgreSQL superusers always bypass RLS; table owners also bypass it unless `FORCE ROW LEVEL SECURITY` is enabled. Keep migration credentials separate from the restricted runtime role. Grant the runtime role only the table privileges required by the enabled modules.
+
 ## Migrations
 
-`PostgresMigrationManager` accepts an ordered list of versioned SQL migrations. It serializes runners with a PostgreSQL advisory lock, applies each migration transactionally, records SHA-256 checksums, and refuses unknown versions or edits to applied migrations. Applied migration files must remain immutable.
+`PostgresMigrationManager` accepts an ordered list of versioned SQL migrations. It serializes runners with a PostgreSQL advisory lock, applies each migration transactionally, records SHA-256 checksums, and refuses unknown versions, history gaps, or edits to applied migrations. Applied migration files must remain immutable.
+
+## Integration tests
+
+The adapter test suite includes unit tests and a real PostgreSQL RLS integration test. The integration test applies the baseline migration, creates a restricted role, verifies cross-app reads and writes are blocked, checks transaction-local tenant context is cleared when a pooled connection is reused, and detects migration drift.
+
+Set `POSTGRES_TEST_URL` to a disposable PostgreSQL database URL before running `npm test`. The GitHub Actions workflow starts PostgreSQL 16 automatically. Never point this test at production data.
