@@ -40,6 +40,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=high
       - name: Apply database migrations
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/social_core_test

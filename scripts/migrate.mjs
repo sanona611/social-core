@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
-import path from "node:path";
+import { fileURLToPath } from "node:url";
 import process from "node:process";
 import pg from "pg";
 
 const { Pool } = pg;
-const MIGRATIONS_DIR = path.resolve("migrations");
+const MIGRATIONS_DIR = fileURLToPath(new URL("../migrations/", import.meta.url));
 const LOCK_KEY = "social-core-schema-migrations-v1";
 const mode = process.argv[2] ?? "up";
 const baselineArg = process.argv.find((arg) => arg.startsWith("--baseline="));
