@@ -14,9 +14,9 @@ test("initializes dependencies before dependent modules", async () => {
 
   deepEqual(calls, ["profiles", "messaging"]);
   equal(core.state, "ready");
-  assert.deepEqual(core.modules.initializedModules, ["profiles", "messaging"]);
+  deepEqual(core.modules.initializedModules, ["profiles", "messaging"]);
   await core.close();
-  assert.equal(core.state, "closed");
+  equal(core.state, "closed");
 });
 
 test("rejects duplicate module names", () => {
@@ -39,7 +39,7 @@ test("rejects missing dependencies", async () => {
 });
 
 test("detects dependency cycles", async () => {
-  await assert.rejects(
+  await rejects(
     SocialCore.create({
       app: { id: "test-app" },
       modules: [
@@ -61,12 +61,12 @@ test("disposes initialized modules in reverse order", async () => {
     ],
   });
   await core.close();
-  assert.deepEqual(calls, ["feature", "base"]);
+  deepEqual(calls, ["feature", "base"]);
 });
 
 test("rolls back already initialized modules when a later module fails", async () => {
   const calls: string[] = [];
-  await assert.rejects(
+  await rejects(
     SocialCore.create({
       app: { id: "test-app" },
       modules: [
@@ -76,11 +76,11 @@ test("rolls back already initialized modules when a later module fails", async (
     }),
     (error: unknown) => error instanceof SocialCoreError && error.code === "MODULE_INITIALIZATION_FAILED",
   );
-  assert.deepEqual(calls, ["disposed"]);
+  deepEqual(calls, ["disposed"]);
 });
 
 test("requires a non-empty app id", async () => {
-  await assert.rejects(
+  await rejects(
     SocialCore.create({ app: { id: " " } }),
     (error: unknown) => error instanceof SocialCoreError && error.code === "INVALID_CONFIGURATION",
   );
