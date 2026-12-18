@@ -1,6 +1,7 @@
 import type { Pool, QueryResultRow } from "pg";
 import type { AppId, AppUserId } from "../identity/identity.types.js";
 import type { PlayerGameData, PlayerGameDataDocument, PlayerGameDataRepository } from "../game-data/game-data.types.js";
+import { InvalidGameDataInputError } from "../game-data/game-data.types.js";
 
 interface PlayerGameDataRow extends QueryResultRow {
   app_id: string;
@@ -37,10 +38,11 @@ export class PostgresGameDataPersistence implements PlayerGameDataRepository {
        SET data = social_player_game_data.data || EXCLUDED.data,
            version = social_player_game_data.version + 1,
            updated_at = EXCLUDED.updated_at
+       WHERE octet_length((social_player_game_data.data || EXCLUDED.data)::text) <= 16384
        RETURNING app_id, app_user_id, data, version, created_at, updated_at`,
       [input.appId, input.appUserId, JSON.stringify(input.patch), input.now],
     );
-    if (!result.rows[0]) throw new Error("GAME_DATA_PERSISTENCE_WRITE_FAILED");
+    if (!result.rows[0]) throw new InvalidGameDataInputError("The merged player game data document exceeds 16384 bytes.");
     return this.map(result.rows[0]);
   }
 
