@@ -99,6 +99,21 @@ export class SocialCore {
       throw new SocialCoreError("AUTHENTICATION_FAILED", "Credentials did not resolve to a valid application user.");
     }
 
+    return this.issueActor(principal);
+  }
+
+  /**
+   * Issues an actor after the host has already authenticated the request.
+   * SERVER-ONLY: call this only after verifying the host session/token. Never
+   * expose this method through an untrusted client-facing endpoint.
+   */
+  issueActor(principal: VerifiedPrincipal): ActorContext {
+    if (!this.isReady) {
+      throw new SocialCoreError("INVALID_LIFECYCLE_STATE", "Actor contexts can only be issued while SocialCore is ready.");
+    }
+    if (!principal || typeof principal.userId !== "string" || !principal.userId.trim()) {
+      throw new SocialCoreError("AUTHENTICATION_FAILED", "A verified principal with a non-empty userId is required.");
+    }
     const actor: ActorContext = Object.freeze({
       appId: this.appId,
       userId: principal.userId,
@@ -114,6 +129,9 @@ export class SocialCore {
    * Actor contexts issued by another SocialCore instance are rejected.
    */
   assertActor(actor: ActorContext): void {
+    if (!this.isReady) {
+      throw new SocialCoreError("INVALID_LIFECYCLE_STATE", "Actor contexts can only be used while SocialCore is ready.");
+    }
     if (!actor || typeof actor !== "object" || !this.#issuedActors.has(actor)) {
       throw new SocialCoreError("INVALID_ACTOR_CONTEXT", "Actor context was not issued by this SocialCore instance.");
     }
