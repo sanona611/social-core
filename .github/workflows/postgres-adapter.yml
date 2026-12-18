@@ -9,6 +9,7 @@ on:
       - "packages/adapters/local-storage/**"
       - "packages/modules/profiles/**"
       - "packages/modules/avatars/**"
+      - "packages/modules/friendships/**"
       - ".github/workflows/postgres-adapter.yml"
   pull_request:
     paths:
@@ -63,6 +64,12 @@ jobs:
           npm test
       - name: Install and test Avatars module
         working-directory: packages/modules/avatars
+        run: |
+          npm install
+          npm run typecheck
+          npm test
+      - name: Install and test Friendships module
+        working-directory: packages/modules/friendships
         run: |
           npm install
           npm run typecheck
