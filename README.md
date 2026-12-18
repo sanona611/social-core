@@ -34,10 +34,10 @@ Baseline mode only records the historical migration checksums; it does not execu
 
 ## نصب مستقیم از Git
 
-این مخزن فعلاً در npm منتشر نشده و به‌صورت خصوصی/مستقیم از Git قابل نصب است. Node.js 20+ و دسترسی SSH به GitHub لازم است:
+این مخزن GitHub به‌صورت عمومی در دسترس است؛ اما بستهٔ npm هنوز منتشر نشده است. برای نصب مستقیم از Git، Node.js 20+ لازم است و می‌توانید از HTTPS استفاده کنید:
 
 ```bash
-npm install git+ssh://git@github.com/sanona611/social-core.git#main
+npm install git+https://github.com/sanona611/social-core.git#main
 ```
 
 اسکریپت `prepare` هنگام نصب کتابخانه را build می‌کند. فایل‌های migration و `scripts/migrate.mjs` نیز در بسته قرار دارند. برای استفاده در محیط پایدار، پس از تثبیت نسخه یک commit مشخص را به‌جای `main` pin کنید.
