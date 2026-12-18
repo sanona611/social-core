@@ -527,6 +527,14 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
            WHERE session_id = ANY($1::uuid[])`,
           [revoked.rows.map((row) => row.session_id),input.revokedAt],
         );
+        await this.appendAuditEventWithClient(client, {
+          id: randomUUID(), appId: input.appId,
+          actor: { type: "user", id: input.appUserId },
+          action: "authentication.sessions_revoked", resourceType: "user_sessions",
+          resourceId: input.appUserId, outcome: "success", correlationId: randomUUID(),
+          occurredAt: input.revokedAt,
+          metadata: { revokedCount: revoked.rowCount, exceptSessionId: input.exceptSessionId },
+        });
       }
       return revoked.rowCount ?? 0;
     });
@@ -544,6 +552,13 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
           "UPDATE social_refresh_tokens SET revoked_at=COALESCE(revoked_at,$2) WHERE session_id=$1",
           [input.sessionId,input.revokedAt],
         );
+        await this.appendAuditEventWithClient(client, {
+          id: randomUUID(), appId: input.appId,
+          actor: { type: "user", id: input.appUserId },
+          action: "authentication.session_revoked", resourceType: "session",
+          resourceId: input.sessionId, outcome: "success", correlationId: randomUUID(),
+          occurredAt: input.revokedAt, metadata: {},
+        });
       }
     });
   }
@@ -912,6 +927,13 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       );
       const saved = result.rows[0];
       if (!saved) throw new Error("FRIENDSHIP_REQUEST_SAVE_FAILED");
+      await this.appendAuditEventWithClient(client, {
+        id: randomUUID(), appId: input.appId,
+        actor: { type: "user", id: input.requesterId },
+        action: "friendship.request_sent", resourceType: "friendship",
+        resourceId: saved.request_id, outcome: "success", correlationId: saved.request_id,
+        occurredAt: input.now, metadata: { targetUserId: input.addresseeId },
+      });
       return mapFriendship(saved);
     });
   }
@@ -946,6 +968,14 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       );
       const saved = result.rows[0];
       if (!saved) throw new Error("FRIENDSHIP_REQUEST_UPDATE_FAILED");
+      await this.appendAuditEventWithClient(client, {
+        id: randomUUID(), appId: input.appId,
+        actor: { type: "user", id: input.actorId },
+        action: input.accept ? "friendship.request_accepted" : "friendship.request_rejected",
+        resourceType: "friendship", resourceId: input.requestId, outcome: "success",
+        correlationId: input.requestId, occurredAt: input.now,
+        metadata: { requesterId: row.rows[0].requester_id, addresseeId: row.rows[0].addressee_id },
+      });
       return mapFriendship(saved);
     });
   }
@@ -961,6 +991,13 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         if (!exists.rowCount) throw new FriendshipNotFoundError("Friend request was not found.");
         throw new FriendshipPermissionError("Only the requester can cancel a pending request.");
       }
+      await this.appendAuditEventWithClient(client, {
+        id: randomUUID(), appId: input.appId,
+        actor: { type: "user", id: input.actorId },
+        action: "friendship.request_cancelled", resourceType: "friendship",
+        resourceId: input.requestId, outcome: "success", correlationId: input.requestId,
+        occurredAt: input.now, metadata: {},
+      });
       return true;
     });
   }
@@ -970,9 +1007,19 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
     return inTransaction(this.pool, async (client) => {
       await this.lockFriendshipPair(client,input.appId,input.userId,input.friendId);
       const result = await client.query(
-        "UPDATE social_friendships SET status='removed',updated_at=$4 WHERE app_id=$1 AND status='accepted' AND ((requester_id=$2 AND addressee_id=$3) OR (requester_id=$3 AND addressee_id=$2))",
+        "UPDATE social_friendships SET status='removed',updated_at=$4 WHERE app_id=$1 AND status='accepted' AND ((requester_id=$2 AND addressee_id=$3) OR (requester_id=$3 AND addressee_id=$2)) RETURNING request_id",
         [input.appId,input.userId,input.friendId,input.now],
       );
+      if (result.rowCount === 1) {
+        await this.appendAuditEventWithClient(client, {
+          id: randomUUID(), appId: input.appId,
+          actor: { type: "user", id: input.userId },
+          action: "friendship.removed", resourceType: "friendship",
+          resourceId: result.rows[0].request_id, outcome: "success",
+          correlationId: result.rows[0].request_id, occurredAt: input.now,
+          metadata: { targetUserId: input.friendId },
+        });
+      }
       return result.rowCount === 1;
     });
   }
@@ -986,23 +1033,43 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
         [input.appId,[input.blockerId,input.blockedId]],
       );
       if (accounts.rowCount !== 2) throw new FriendshipNotFoundError("One or both accounts do not exist in this application.");
-      await client.query(
-        "INSERT INTO social_user_blocks(app_id,blocker_id,blocked_id,created_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+      const blocked = await client.query(
+        "INSERT INTO social_user_blocks(app_id,blocker_id,blocked_id,created_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING blocker_id",
         [input.appId,input.blockerId,input.blockedId,input.now],
       );
       await client.query(
         "UPDATE social_friendships SET status='removed',updated_at=$4 WHERE app_id=$1 AND status IN ('pending','accepted') AND ((requester_id=$2 AND addressee_id=$3) OR (requester_id=$3 AND addressee_id=$2))",
         [input.appId,input.blockerId,input.blockedId,input.now],
       );
+      if (blocked.rowCount === 1) {
+        await this.appendAuditEventWithClient(client, {
+          id: randomUUID(), appId: input.appId,
+          actor: { type: "user", id: input.blockerId },
+          action: "friendship.user_blocked", resourceType: "user_block",
+          resourceId: input.blockedId, outcome: "success", correlationId: randomUUID(),
+          occurredAt: input.now, metadata: {},
+        });
+      }
     });
   }
 
   async unblockUser(input: { appId: AppId; blockerId: AppUserId; blockedId: AppUserId }): Promise<boolean> {
-    const result = await this.pool.query(
-      "DELETE FROM social_user_blocks WHERE app_id=$1 AND blocker_id=$2 AND blocked_id=$3",
-      [input.appId,input.blockerId,input.blockedId],
-    );
-    return result.rowCount === 1;
+    return inTransaction(this.pool, async (client) => {
+      const result = await client.query(
+        "DELETE FROM social_user_blocks WHERE app_id=$1 AND blocker_id=$2 AND blocked_id=$3 RETURNING blocked_id",
+        [input.appId,input.blockerId,input.blockedId],
+      );
+      if (result.rowCount === 1) {
+        await this.appendAuditEventWithClient(client, {
+          id: randomUUID(), appId: input.appId,
+          actor: { type: "user", id: input.blockerId },
+          action: "friendship.user_unblocked", resourceType: "user_block",
+          resourceId: input.blockedId, outcome: "success", correlationId: randomUUID(),
+          occurredAt: new Date(), metadata: {},
+        });
+      }
+      return result.rowCount === 1;
+    });
   }
 
   async listFriends(input: { appId: AppId; userId: AppUserId; limit: number; offset: number }): Promise<readonly AppUserId[]> {
