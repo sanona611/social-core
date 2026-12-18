@@ -56,7 +56,15 @@ export interface SessionListItem {
   readonly refreshExpiresAt: Date;
 }
 
-export interface ProvisionAccountAndSessionInput { readonly appId: AppId; readonly proposedAppUserId: AppUserId; readonly identityId: IdentityId; readonly identity: VerifiedExternalIdentity; readonly session: CreateSessionInput; }
+export interface ProvisionAccountAndSessionInput {
+  readonly appId: AppId;
+  readonly proposedAppUserId: AppUserId;
+  readonly identityId: IdentityId;
+  readonly identity: VerifiedExternalIdentity;
+  readonly session: CreateSessionInput;
+  /** Optional preconfigured app role assigned in the same transaction as account and session creation. */
+  readonly defaultUserRoleId?: string;
+}
 
 export interface SessionManagementPort {
   listActiveSessions(input: { readonly appId: AppId; readonly appUserId: AppUserId; readonly now: Date }): Promise<readonly SessionListItem[]>;
@@ -84,4 +92,5 @@ export interface SessionManagerOptions {
   readonly now?: () => Date;
   readonly generateId?: () => string;
   readonly generateToken?: () => string;
+  readonly defaultUserRoleId?: string;
 }

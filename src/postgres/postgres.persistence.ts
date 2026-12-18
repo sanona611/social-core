@@ -598,6 +598,20 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       const session = input.session.session, refresh = input.session.refreshToken;
       await client.query("INSERT INTO social_sessions (session_id,app_id,app_user_id,access_token_hash,created_at,access_expires_at,revoked_at) VALUES ($1,$2,$3,$4,$5,$6,$7)", [session.id, input.appId, appUserId, session.accessTokenHash, session.createdAt, session.accessExpiresAt, session.revokedAt]);
       await client.query("INSERT INTO social_refresh_tokens (token_id,session_id,family_id,token_hash,issued_at,expires_at,consumed_at,replaced_by_token_id,revoked_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)", [refresh.id, refresh.sessionId, refresh.familyId, refresh.tokenHash, refresh.issuedAt, refresh.expiresAt, refresh.consumedAt, refresh.replacedByTokenId, refresh.revokedAt]);
+      if (input.defaultUserRoleId) {
+        const assignment = await client.query(
+          "INSERT INTO social_user_roles(app_id,app_user_id,role_id,assigned_at,assigned_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT(app_id,app_user_id,role_id) DO NOTHING",
+          [input.appId,appUserId,input.defaultUserRoleId,session.createdAt,"system:account-provisioning"],
+        );
+        if (assignment.rowCount === 1) {
+          await this.appendAuthorizationAudit(client, {
+            appId: input.appId, action: "authorization.role_assigned",
+            resourceType: "app_user_role", resourceId: appUserId,
+            occurredAt: session.createdAt, actorId: "system:account-provisioning",
+            metadata: { roleId: input.defaultUserRoleId },
+          });
+        }
+      }
       await this.appendAuditEventWithClient(client, {
         id: randomUUID(), appId: input.appId,
         actor: { type: "user", id: appUserId },

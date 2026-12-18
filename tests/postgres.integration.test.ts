@@ -157,12 +157,28 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       const subject = `atomic-provision-${suffix}`, appUserId = `atomic-user-${suffix}` as AppUserId;
       const sessionId = randomUUID(), familyId = randomUUID(), tokenId = randomUUID();
       const identity = { provider: "google" as const, issuer: "https://accounts.google.com", subject, verifiedAt: now };
+      await persistence.defineRoleAtomically({
+        appId: appA, roleId: "default.user", name: `Default User ${suffix}`,
+        permissions: ["profiles.read"], createdAt: now,
+      });
       const session = { id: sessionId, appId: appA, appUserId, accessTokenHash: uniqueHash("atomic-access"), createdAt: now, accessExpiresAt: new Date(now.getTime()+900_000), revokedAt: null };
       const refreshToken = { id: tokenId, sessionId, familyId, tokenHash: uniqueHash("atomic-refresh"), issuedAt: now, expiresAt: new Date(now.getTime()+30*86_400_000), consumedAt: null, replacedByTokenId: null, revokedAt: null };
-      const result = await persistence.provisionAccountAndSessionAtomically({ appId: appA, proposedAppUserId: appUserId, identityId: `atomic-identity-${suffix}` as IdentityId, identity, session: { session, refreshToken } });
+      const result = await persistence.provisionAccountAndSessionAtomically({ appId: appA, proposedAppUserId: appUserId, identityId: `atomic-identity-${suffix}` as IdentityId, identity, session: { session, refreshToken }, defaultUserRoleId: "default.user" });
       assert.deepEqual(result, { appUserId, created: true });
       const stored = await pool.query("SELECT a.app_user_id,i.subject,s.session_id,r.token_id FROM social_app_accounts a JOIN social_external_identities i ON i.app_id=a.app_id AND i.app_user_id=a.app_user_id JOIN social_sessions s ON s.app_id=a.app_id AND s.app_user_id=a.app_user_id JOIN social_refresh_tokens r ON r.session_id=s.session_id WHERE a.app_id=$1 AND a.app_user_id=$2", [appA,appUserId]);
       assert.equal(stored.rowCount,1); assert.equal(stored.rows[0].subject,subject); assert.equal(stored.rows[0].session_id,sessionId); assert.equal(stored.rows[0].token_id,tokenId);
+      const roleAssignment = await pool.query(
+        "SELECT assigned_by FROM social_user_roles WHERE app_id=$1 AND app_user_id=$2 AND role_id='default.user'",
+        [appA,appUserId],
+      );
+      assert.equal(roleAssignment.rowCount,1);
+      assert.equal(roleAssignment.rows[0].assigned_by,"system:account-provisioning");
+      const roleAudit = await pool.query(
+        "SELECT action,actor_id FROM social_audit_events WHERE app_id=$1 AND action='authorization.role_assigned' AND resource_id=$2",
+        [appA,appUserId],
+      );
+      assert.equal(roleAudit.rowCount,1);
+      assert.equal(roleAudit.rows[0].actor_id,"system:account-provisioning");
       const provisionAudit = await pool.query(
         "SELECT actor_type,actor_id,metadata FROM social_audit_events WHERE app_id=$1 AND action='authentication.session_created' AND resource_id=$2",
         [appA,sessionId],

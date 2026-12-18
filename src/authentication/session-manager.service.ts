@@ -22,6 +22,7 @@ export class SessionManagerService {
   private readonly clock: () => Date;
   private readonly idGenerator: () => string;
   private readonly tokenGenerator: () => string;
+  private readonly defaultUserRoleId?: string;
 
   constructor(private readonly persistence: SessionManagementPort, options: SessionManagerOptions = {}) {
     this.accessTtl = options.accessTokenTtlSeconds ?? DEFAULT_ACCESS_TTL;
@@ -34,6 +35,7 @@ export class SessionManagerService {
     this.clock = options.now ?? (() => new Date());
     this.idGenerator = options.generateId ?? randomUUID;
     this.tokenGenerator = options.generateToken ?? (() => randomBytes(32).toString("base64url"));
+    this.defaultUserRoleId = options.defaultUserRoleId;
     if (!Number.isSafeInteger(this.accessTtl) || this.accessTtl < 60 ||
         !Number.isSafeInteger(this.refreshTtl) || this.refreshTtl < this.accessTtl) {
       throw new InvalidSessionRequestError("Invalid session token lifetime configuration.");
@@ -95,7 +97,12 @@ export class SessionManagerService {
     const accessExpiresAt = new Date(now.getTime() + this.accessTtl * 1000), refreshExpiresAt = new Date(now.getTime() + this.refreshTtl * 1000);
     const session: SessionRecord = { id: sessionId, appId: input.appId, appUserId: input.proposedAppUserId, accessTokenHash: hashToken(accessToken), createdAt: now, accessExpiresAt, revokedAt: null };
     const refresh: RefreshTokenRecord = { id: this.generateIdentifier(), sessionId, familyId, tokenHash: hashToken(refreshToken), issuedAt: now, expiresAt: refreshExpiresAt, consumedAt: null, replacedByTokenId: null, revokedAt: null };
-    const resolved = await provision.call(this.persistence, { appId: input.appId, proposedAppUserId: input.proposedAppUserId, identityId: input.identityId, identity: input.identity, session: { session, refreshToken: refresh } });
+    const resolved = await provision.call(this.persistence, {
+      appId: input.appId, proposedAppUserId: input.proposedAppUserId,
+      identityId: input.identityId, identity: input.identity,
+      session: { session, refreshToken: refresh },
+      ...(this.defaultUserRoleId ? { defaultUserRoleId: this.defaultUserRoleId } : {}),
+    });
     return { appUserId: resolved.appUserId, accountCreated: resolved.created, session: { sessionId, accessToken, refreshToken, accessExpiresAt, refreshExpiresAt } };
   }
 

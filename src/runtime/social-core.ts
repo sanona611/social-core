@@ -180,7 +180,10 @@ export class SocialCoreRuntime {
     this.externalIdentities = new ExternalIdentityRegistryService(this.persistence, {
       generate: () => randomUUID() as IdentityId,
     });
-    this.sessions = new SessionManagerService(this.persistence, options.session);
+    this.sessions = new SessionManagerService(this.persistence, {
+      ...options.session,
+      ...(options.defaultUserRoleId ? { defaultUserRoleId: options.defaultUserRoleId } : {}),
+    });
     this.credentialVerification = new CredentialVerificationService(
       options.credentialProviders ?? [],
       options.credentialNonceStore ?? this.persistence,
@@ -310,9 +313,7 @@ export class SocialCoreRuntime {
     readonly expectedNonce: string;
   }) {
     return this.runTrackedOperation(async () => {
-      const result = await this.authentication.authenticate(input);
-      await this.assignDefaultUserRole(input.appId, result.appUserId);
-      return result;
+      return this.authentication.authenticate(input);
     });
   }
 
@@ -323,22 +324,11 @@ export class SocialCoreRuntime {
     readonly verifier: TelegramMiniAppVerifier;
   }) {
     return this.runTrackedOperation(async () => {
-      const result = await this.authentication.authenticateTelegram({ ...input, replayStore: this.persistence });
-      await this.assignDefaultUserRole(input.appId, result.appUserId);
-      return result;
+      return this.authentication.authenticateTelegram({ ...input, replayStore: this.persistence });
     });
   }
 
-  private async assignDefaultUserRole(appId: AppId, appUserId: AppUserId): Promise<void> {
-    const roleId = this.options.defaultUserRoleId;
-    if (!roleId) return;
-    await this.authorization.assignRole({
-      appId, appUserId, roleId,
-      assignedBy: "system:account-provisioning",
-    });
-  }
-
-  /** Rotate a refresh token within its trusted app context and participate in graceful shutdown. */
+   /** Rotate a refresh token within its trusted app context and participate in graceful shutdown. */
   rotateRefreshToken(input: { readonly appId: AppId; readonly refreshToken: string }) {
     return this.runTrackedOperation(() => this.sessions.rotateRefreshToken({
       appId: input.appId,
