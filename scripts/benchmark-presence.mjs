@@ -16,7 +16,7 @@ function positiveInt(name, fallback, maximum) {
   }
   return value;
 }
-const users = positiveInt("BENCH_USERS", 10000, 1000000);
+const users = positiveInt("BENCH_USERS", 10000, 100000);
 const degreeCohorts = [10, 50, 100, 200];
 if (users < 1000 || users % degreeCohorts.length !== 0) {
   throw new Error("BENCH_USERS must be at least 1000 and divisible by 4 for four equal exact-degree cohorts.");
@@ -26,7 +26,7 @@ const concurrency = positiveInt("BENCH_CONCURRENCY", 100, 2000);
 const durationSeconds = positiveInt("BENCH_DURATION_SECONDS", 60, 3600);
 const warmupSeconds = positiveInt("BENCH_WARMUP_SECONDS", 10, 600);
 const poolMax = positiveInt("BENCH_POOL_MAX", Math.min(concurrency + 10, 100), 500);
-if (users < 3) throw new Error("BENCH_USERS must be at least 3.");
+
 
 const appId = "sc-bench-" + randomUUID();
 const pool = new Pool({
