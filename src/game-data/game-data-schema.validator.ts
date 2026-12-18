@@ -37,6 +37,8 @@ export function validateGameDataSchema(schema: unknown): asserts schema is GameD
       throw new InvalidGameDataSchemaError("String enum values must be strings.");
     } else if ((value.type === "number" || value.type === "integer") && value.enum?.some((v: unknown) => typeof v !== "number" || !Number.isFinite(v))) {
       throw new InvalidGameDataSchemaError("Numeric enum values must be finite numbers.");
+    } else if (value.type === "boolean" && value.enum?.some((v: unknown) => typeof v !== "boolean")) {
+      throw new InvalidGameDataSchemaError("Boolean enum values must be booleans.");
     }
     if (value.minimum !== undefined && value.maximum !== undefined && Number(value.minimum) > Number(value.maximum)) throw new InvalidGameDataSchemaError("minimum cannot exceed maximum.");
     if (value.minLength !== undefined && value.maxLength !== undefined && Number(value.minLength) > Number(value.maxLength)) throw new InvalidGameDataSchemaError("minLength cannot exceed maxLength.");
