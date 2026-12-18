@@ -10,6 +10,7 @@ export interface Profile {
   readonly userId: string;
   readonly displayName: string;
   readonly bio: string;
+  readonly avatarKey: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -39,6 +40,7 @@ function mapProfile(row: ProfileRecord): Profile {
     userId: row.user_id,
     displayName: row.display_name,
     bio: row.bio,
+    avatarKey: row.avatar_key ?? null,
     createdAt: row.created_at instanceof Date ? new Date(row.created_at) : new Date(row.created_at),
     updatedAt: row.updated_at instanceof Date ? new Date(row.updated_at) : new Date(row.updated_at),
   });
