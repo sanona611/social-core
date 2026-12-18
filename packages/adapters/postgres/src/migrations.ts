@@ -74,8 +74,11 @@ export class PostgresMigrationManager {
         pending: [],
       };
     } finally {
-      if (locked) await client.query("SELECT pg_advisory_unlock(hashtext($1))", [this.lockKey]);
-      client.release();
+      try {
+        if (locked) await client.query("SELECT pg_advisory_unlock(hashtext($1))", [this.lockKey]);
+      } finally {
+        client.release();
+      }
     }
   }
 
