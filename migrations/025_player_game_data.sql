@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS social_player_game_data (
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (app_id, app_user_id),
   CONSTRAINT social_player_game_data_object_check CHECK (jsonb_typeof(data) = 'object'),
+  CONSTRAINT social_player_game_data_size_check CHECK (octet_length(data::text) <= 16384),
   CONSTRAINT social_player_game_data_account_fk
     FOREIGN KEY (app_id, app_user_id)
     REFERENCES social_app_accounts(app_id, app_user_id) ON DELETE CASCADE
