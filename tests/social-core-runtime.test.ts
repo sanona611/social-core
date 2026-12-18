@@ -553,3 +553,43 @@ test("runtime can disable default API rate limiting only through explicit config
   assert.equal(calls, 0);
   await runtime.close();
 });
+
+
+test("runtime routes global registry and capability reads through the dedicated control-plane pool", async () => {
+  const tenantQueries: string[] = [];
+  const controlPlaneQueries: string[] = [];
+  let tenantEndCalls = 0;
+  let controlPlaneEndCalls = 0;
+  const tenantPool = {
+    ...fakePool(async () => { tenantEndCalls += 1; }),
+    query: async (sql: string) => {
+      tenantQueries.push(sql);
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const controlPlanePool = {
+    ...fakePool(async () => { controlPlaneEndCalls += 1; }),
+    query: async (sql: string) => {
+      controlPlaneQueries.push(sql);
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+
+  const runtime = createSocialCore({
+    pool: tenantPool,
+    controlPlanePool,
+    ownsControlPlanePool: true,
+  });
+
+  await runtime.appRegistry.findById("control-plane-app" as import("../src/identity/identity.types.js").AppId);
+  await runtime.capabilities.get("control-plane-app" as import("../src/identity/identity.types.js").AppId);
+
+  assert.equal(tenantQueries.length, 0, "global registry and capability queries must not use the tenant data pool");
+  assert.equal(controlPlaneQueries.length, 2);
+  assert.match(controlPlaneQueries[0]!, /social_apps/);
+  assert.match(controlPlaneQueries[1]!, /social_app_capabilities/);
+
+  await runtime.close();
+  assert.equal(controlPlaneEndCalls, 1, "an owned control-plane pool must be closed");
+  assert.equal(tenantEndCalls, 0, "the caller-owned tenant pool must remain open");
+});
