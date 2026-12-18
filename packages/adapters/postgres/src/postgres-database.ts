@@ -45,6 +45,7 @@ export class PostgresDatabase implements DatabaseAdapter {
 
     const client = await this.#pool.connect();
     let began = false;
+    let released = false;
     try {
       const isolation = options.isolationLevel ?? "read committed";
       const isolationSql = isolation === "read committed"
@@ -84,6 +85,7 @@ export class PostgresDatabase implements DatabaseAdapter {
           await client.query("ROLLBACK");
         } catch {
           client.release(error instanceof Error ? error : true);
+          released = true;
           throw error;
         }
       }
@@ -93,7 +95,7 @@ export class PostgresDatabase implements DatabaseAdapter {
       if (began) {
         // The rollback path above resets began only after a successful rollback.
       }
-      client.release();
+      if (!released) client.release();
     }
   }
 
