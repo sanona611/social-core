@@ -47,7 +47,7 @@ test("outbox worker applies capped exponential retry backoff with jitter", async
   assert.deepEqual(await worker.runOnce(), {
     claimed: 1, delivered: 0, retried: 1, deadLettered: 0, leaseLost: 0,
   });
-  const failure = calls[1]?.input as { availableAt: Date; error: string; deadLetter: boolean };
+  const failure = calls[2]?.input as { availableAt: Date; error: string; deadLetter: boolean };
   assert.equal(failure.availableAt.getTime(), 1100);
   assert.equal(failure.error, "Error");
   assert.equal(failure.deadLetter, false);
@@ -62,7 +62,7 @@ test("outbox worker dead-letters after the configured maximum attempts", async (
   assert.deepEqual(await worker.runOnce(), {
     claimed: 1, delivered: 0, retried: 0, deadLettered: 1, leaseLost: 0,
   });
-  assert.equal((calls[1]?.input as { deadLetter: boolean }).deadLetter, true);
+  assert.equal((calls[2]?.input as { deadLetter: boolean }).deadLetter, true);
 });
 
 test("outbox worker reports a lost lease when acknowledgement is rejected", async () => {
@@ -187,7 +187,7 @@ test("outbox worker does not consume injected jitter during construction", async
   assert.equal(randomCalls, 0);
   await worker.runOnce();
   assert.equal(randomCalls, 1);
-  assert.equal((calls[1]?.input as { availableAt: Date }).availableAt.getTime(), 1050);
+  assert.equal((calls[2]?.input as { availableAt: Date }).availableAt.getTime(), 1050);
 });
 
 test("outbox worker rejects an invalid jitter value without persisting an invalid retry time", async () => {
@@ -197,7 +197,7 @@ test("outbox worker rejects an invalid jitter value without persisting an invali
     random: () => 1,
   });
   await assert.rejects(worker.runOnce(), /random source must return a value/);
-  assert.deepEqual(calls.map(call => call.method), ["claim"]);
+  assert.deepEqual(calls.map(call => call.method), ["claim", "renew"]);
 });
 
 test("outbox worker schedules retry when delivery succeeded but acknowledgement failed", async () => {
