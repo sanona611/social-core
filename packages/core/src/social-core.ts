@@ -11,7 +11,7 @@ const noopLogger: SocialCoreLogger = {
 export interface SocialCoreOptions {
   readonly app: { readonly id: AppId };
   readonly logger?: SocialCoreLogger;
-  readonly modules?: readonly SocialModule<unknown>[];
+  readonly modules?: readonly SocialModule<any>[];
 }
 
 export class SocialCore {
