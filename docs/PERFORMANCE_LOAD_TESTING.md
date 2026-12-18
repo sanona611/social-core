@@ -96,3 +96,23 @@ Compare runs only when workload, dataset, topology, and environment are material
 - [ ] Re-run correctness, tenant-security, and PostgreSQL integration suites after every performance change.
 
 Until these measurements are retained, SocialCore makes no 20K-online-user capacity claim.
+
+
+## PostgreSQL presence benchmark harness
+
+The repository includes an opt-in benchmark for the real `PostgresPresencePersistence` implementation. It seeds a uniquely named temporary app, accounts, an accepted-friendship chain, and presence rows; runs concurrent heartbeat and friend-presence reads; emits machine-readable JSON latency/throughput and process metrics; and removes only the generated tenant data afterward.
+
+Run only against a disposable or dedicated staging database after applying all migrations:
+
+```sh
+SOCIAL_CORE_BENCHMARK_CONFIRM=1 \
+DATABASE_URL='postgres://…' \
+BENCH_USERS=10000 \
+BENCH_CONCURRENCY=100 \
+BENCH_WARMUP_SECONDS=10 \
+BENCH_DURATION_SECONDS=60 \
+BENCH_POOL_MAX=100 \
+npm run benchmark:presence
+```
+
+The confirmation flag is an explicit guard against accidental execution. Defaults are 10,000 users, 100 concurrent workers, 10 seconds warm-up, and 60 seconds measured duration. The benchmark reports application-side timings only. Correlate its timestamps with PostgreSQL CPU, memory, I/O, active connections, lock waits, and query plans from the staging database; it does not automatically collect host-level database metrics. It does not create 20K online users unless configured with `BENCH_USERS=20000`, and its result is not a production capacity guarantee.
