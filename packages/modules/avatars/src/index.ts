@@ -118,7 +118,7 @@ export function createAvatarsModule(options: AvatarsModuleOptions): SocialModule
           assertActor(actor);
           const key = await options.database.transaction(appId, async (tx) => {
             const result = await tx.query<{ avatar_key: string | null }>({
-              text: "UPDATE public.social_profiles SET avatar_key=NULL, updated_at=now() WHERE app_id=$1 AND user_id=$2 AND avatar_key IS NOT NULL RETURNING avatar_key",
+              text: "WITH previous AS (SELECT avatar_key FROM public.social_profiles WHERE app_id=$1 AND user_id=$2 FOR UPDATE), cleared AS (UPDATE public.social_profiles SET avatar_key=NULL, updated_at=now() WHERE app_id=$1 AND user_id=$2 RETURNING user_id) SELECT (SELECT avatar_key FROM previous) AS avatar_key FROM cleared",
               values: [tx.appId, actor.userId],
             });
             return result.rows[0]?.avatar_key ?? null;
