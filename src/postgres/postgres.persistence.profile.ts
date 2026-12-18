@@ -21,13 +21,25 @@ import { MessagingConflictError, MessagingNotFoundError, MessagingPermissionErro
 import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence, ModerationAction, ModerationActionType } from "../moderation/moderation.types.js";
 import { ModerationPermissionError } from "../moderation/moderation.types.js";
 import { PostgresPersistenceBase } from "./postgres.persistence.friendship.js";
-import { mapConversation, mapMessage, mapFriendship, mapProfile, mapNotification, mapNotificationPreference, stableJson } from "./postgres.persistence.base.js";
+import { inTransaction, mapConversation, mapMessage, mapFriendship, mapProfile, mapNotification, mapNotificationPreference, stableJson } from "./postgres.persistence.base.js";
 import type { ChainHeadRow, RefreshTokenRow, FriendshipRow, ConversationRow, MessageRow, ProfileRow, NotificationRow, NotificationPreferenceRow } from "./postgres.persistence.base.js";
 
 export class PostgresProfilePersistence extends PostgresPersistenceBase {
-  async findByAccount(input: { readonly appId: AppId; readonly appUserId: AppUserId }
+  async findByAccount(input: { readonly appId: AppId; readonly appUserId: AppUserId }): Promise<AppProfile | null> {
+    const result = await this.pool.query<ProfileRow>(
+      "SELECT app_id,app_user_id,username,display_name,bio,avatar_url,created_at,updated_at FROM social_app_profiles WHERE app_id=$1 AND app_user_id=$2",
+      [input.appId,input.appUserId],
+    );
+    return result.rows[0] ? mapProfile(result.rows[0]) : null;
+  }
 
-  async findByUsername(input: { readonly appId: AppId; readonly username: string }
+  async findByUsername(input: { readonly appId: AppId; readonly username: string }): Promise<AppProfile | null> {
+    const result = await this.pool.query<ProfileRow>(
+      "SELECT app_id,app_user_id,username,display_name,bio,avatar_url,created_at,updated_at FROM social_app_profiles WHERE app_id=$1 AND username=$2",
+      [input.appId,input.username],
+    );
+    return result.rows[0] ? mapProfile(result.rows[0]) : null;
+  }
 
   async saveAtomically(profile: AppProfile): Promise<AppProfile> {
     try {

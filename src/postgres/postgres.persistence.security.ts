@@ -21,7 +21,7 @@ import { MessagingConflictError, MessagingNotFoundError, MessagingPermissionErro
 import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence, ModerationAction, ModerationActionType } from "../moderation/moderation.types.js";
 import { ModerationPermissionError } from "../moderation/moderation.types.js";
 import { PostgresPersistenceBase } from "./postgres.persistence.profile.js";
-import { mapConversation, mapMessage, mapFriendship, mapProfile, mapNotification, mapNotificationPreference, stableJson } from "./postgres.persistence.base.js";
+import { inTransaction, mapConversation, mapMessage, mapFriendship, mapProfile, mapNotification, mapNotificationPreference, stableJson } from "./postgres.persistence.base.js";
 import type { ChainHeadRow, RefreshTokenRow, FriendshipRow, ConversationRow, MessageRow, ProfileRow, NotificationRow, NotificationPreferenceRow } from "./postgres.persistence.base.js";
 
 export class PostgresSecurityPersistence extends PostgresPersistenceBase {
@@ -52,9 +52,49 @@ export class PostgresSecurityPersistence extends PostgresPersistenceBase {
     return result.rowCount === 1;
   }
 
-  async consumeOnce(input: { readonly digest: string; readonly expiresAt: Date; readonly now: Date }
+  async consumeOnce(input: { readonly digest: string; readonly expiresAt: Date; readonly now: Date }): Promise<boolean> {
+    if (!/^[0-9a-f]{64}$/.test(input.digest)) throw new TypeError("Invalid Telegram initData replay digest.");
+    return inTransaction(this.pool, async (client) => {
+      await client.query("DELETE FROM social_telegram_initdata_replays WHERE expires_at <= $1", [input.now]);
+      const inserted = await client.query(
+        `INSERT INTO social_telegram_initdata_replays (digest, expires_at, created_at)
+         VALUES ($1, $2, $3) ON CONFLICT (digest) DO NOTHING RETURNING digest`,
+        [input.digest, input.expiresAt, input.now],
+      );
+      return inserted.rowCount === 1;
+    });
+  }
 
-  async pruneExpiredSecurityArtifacts(input: { readonly now: Date; readonly limit?: number }
+  async pruneExpiredSecurityArtifacts(input: { readonly now: Date; readonly limit?: number }): Promise<{ readonly credentialNoncesDeleted: number; readonly telegramReplaysDeleted: number }> {
+    if (!(input.now instanceof Date) || !Number.isFinite(input.now.getTime())) {
+      throw new TypeError("A valid security-artifact cleanup timestamp is required.");
+    }
+    const limit = input.limit ?? 500;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 5000) {
+      throw new TypeError("Security-artifact cleanup limit must be between 1 and 5000.");
+    }
+    return inTransaction(this.pool, async (client) => {
+      const nonces = await client.query(
+        `WITH expired AS (
+           SELECT ctid FROM social_credential_nonces
+           WHERE expires_at <= $1 ORDER BY expires_at LIMIT $2 FOR UPDATE SKIP LOCKED
+         )
+         DELETE FROM social_credential_nonces n USING expired
+         WHERE n.ctid = expired.ctid RETURNING 1`,
+        [input.now, limit],
+      );
+      const replays = await client.query(
+        `WITH expired AS (
+           SELECT ctid FROM social_telegram_initdata_replays
+           WHERE expires_at <= $1 ORDER BY expires_at LIMIT $2 FOR UPDATE SKIP LOCKED
+         )
+         DELETE FROM social_telegram_initdata_replays r USING expired
+         WHERE r.ctid = expired.ctid RETURNING 1`,
+        [input.now, limit],
+      );
+      return { credentialNoncesDeleted: nonces.rowCount ?? 0, telegramReplaysDeleted: replays.rowCount ?? 0 };
+    });
+  }
 
   async verifyChain(appId: string): Promise<AuditChainVerification> {
     return inTransaction(this.pool, async (client) => {

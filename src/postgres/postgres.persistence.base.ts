@@ -121,7 +121,18 @@ abstract class PostgresPersistenceBase {
     input: {
       appId: AppId; action: string; resourceType: string; resourceId: string;
       occurredAt: Date; actorId?: string; metadata: Readonly<Record<string, string | number | boolean>>;
-    }
+    },
+  ): Promise<void> {
+    const id = randomUUID();
+    const event: AuditEvent = {
+      id, appId: input.appId,
+      actor: { type: "service", id: input.actorId ?? "social-core" },
+      action: input.action, resourceType: input.resourceType, resourceId: input.resourceId,
+      outcome: "success", correlationId: id, occurredAt: input.occurredAt,
+      metadata: input.metadata,
+    };
+    await this.appendAuditEventWithClient(client, event);
+  }
 
   protected async assertMessagingAllowed(client: PoolClient, appId: AppId, first: AppUserId, second: AppUserId, now: Date): Promise<void> {
     const accounts = await client.query(
@@ -157,6 +168,23 @@ abstract class PostgresPersistenceBase {
 
   protected async ensureConversation(client: PoolClient, input: {
     appId: AppId; first: AppUserId; second: AppUserId; conversationId: string; now: Date;
+  }): Promise<ConversationRow> {
+    const result = await client.query<ConversationRow>(
+      `INSERT INTO social_conversations(conversation_id,app_id,participant_one_id,participant_two_id,created_at,updated_at)
+       VALUES($1,$2,$3,$4,$5,$5)
+       ON CONFLICT (app_id,participant_low_id,participant_high_id)
+       DO UPDATE SET updated_at=GREATEST(social_conversations.updated_at,EXCLUDED.updated_at)
+       RETURNING *`,
+      [input.conversationId,input.appId,input.first,input.second,input.now],
+    );
+    const conversation = result.rows[0];
+    if (!conversation) throw new Error("CONVERSATION_PERSISTENCE_FAILED");
+    await client.query(
+      `INSERT INTO social_conversation_members(app_id,conversation_id,app_user_id,joined_at)
+       VALUES($1,$2,$3,$5),($1,$2,$4,$5) ON CONFLICT DO NOTHING`,
+      [input.appId,conversation.conversation_id,input.first,input.second,input.now],
+    );
+    return conversation;
   }
 
   protected async lockFriendshipPair(client: PoolClient, appId: AppId, first: AppUserId, second: AppUserId): Promise<void> {
