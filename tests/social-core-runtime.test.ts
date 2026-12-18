@@ -581,7 +581,7 @@ test("runtime routes global registry and capability reads through the dedicated 
     ownsControlPlanePool: true,
   });
 
-  await runtime.appRegistry.findById("control-plane-app" as import("../src/identity/identity.types.js").AppId);
+  await runtime.appRegistry.getById("control-plane-app" as import("../src/identity/identity.types.js").AppId);
   await runtime.capabilities.get("control-plane-app" as import("../src/identity/identity.types.js").AppId);
 
   assert.equal(tenantQueries.length, 0, "global registry and capability queries must not use the tenant data pool");
