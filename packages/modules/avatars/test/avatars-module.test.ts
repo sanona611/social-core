@@ -16,6 +16,7 @@ function createHarness() {
         appId,
         async query<Row>(query: SqlQuery): Promise<QueryResult<Row>> {
           const values = query.values ?? [];
+          if (query.text.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
           const userId = String(values[1] ?? "");
           const profileKey = appId + ":" + userId;
           if (query.text.includes("WITH previous AS") && query.text.includes("upserted AS")) {
