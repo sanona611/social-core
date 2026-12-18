@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 import pg from "pg";
@@ -41,7 +42,7 @@ async function loadMigrations() {
     const version = migrationVersion(filename);
     if (version !== previous + 1) throw new Error(`Migration sequence gap before ${filename}.`);
     previous = version;
-    const sql = await readFile(path.join(MIGRATIONS_DIR, filename), "utf8");
+    const sql = await readFile(join(MIGRATIONS_DIR, filename), "utf8");
     migrations.push({ version, filename, sql, checksum: checksum(sql), body: transactionBody(sql, filename) });
   }
   return migrations;
