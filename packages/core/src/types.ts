@@ -36,6 +36,8 @@ export interface SocialCoreLogger {
 }
 
 export interface ModuleContext {
+  /** Validates that an actor was issued by this SocialCore instance. */
+  readonly assertActor: (actor: ActorContext) => void;
   readonly app: AppContext;
   /** @deprecated Use app.id. Retained for compatibility during V2 foundation work. */
   readonly appId: AppId;
