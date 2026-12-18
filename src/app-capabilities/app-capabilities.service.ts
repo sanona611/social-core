@@ -55,7 +55,7 @@ export class AppCapabilitiesService implements AppCapabilityChecker {
 
     const updatedAt = this.currentTime();
     const persisted = await this.port.updateCapabilities(appId, (stored) => {
-      const next = { ...(stored ?? DEFAULTS), ...changes } as Record<AppCapabilityKey, boolean>;
+      const next = { ...DEFAULTS, ...(stored ?? {}), ...changes } as Record<AppCapabilityKey, boolean>;
       for (const key of APP_CAPABILITY_KEYS) {
         if (!next[key]) {
           for (const dependent of APP_CAPABILITY_KEYS) {
