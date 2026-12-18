@@ -45,9 +45,13 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
     const activityMigrationFile = readFileSync(new URL("../../migrations/006_activity_feed.sql", import.meta.url), "utf8");
     equal(activityMigration.sql.trim(), activityMigrationFile.trim());
 
+    const discoveryMigration = INITIAL_POSTGRES_MIGRATIONS[6]!;
+    const discoveryMigrationFile = readFileSync(new URL("../../migrations/007_profile_discoverability.sql", import.meta.url), "utf8");
+    equal(discoveryMigration.sql.trim(), discoveryMigrationFile.trim());
+
     const applied = await manager.migrate(INITIAL_POSTGRES_MIGRATIONS);
-    deepEqual(applied, { applied: [1, 2, 3, 4, 5, 6], pending: [] });
-    deepEqual(await manager.status(INITIAL_POSTGRES_MIGRATIONS), { applied: [1, 2, 3, 4, 5, 6], pending: [] });
+    deepEqual(applied, { applied: [1, 2, 3, 4, 5, 6, 7], pending: [] });
+    deepEqual(await manager.status(INITIAL_POSTGRES_MIGRATIONS), { applied: [1, 2, 3, 4, 5, 6, 7], pending: [] });
 
     await adminPool.query(`
       DO $$
@@ -60,7 +64,7 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
     `);
     await adminPool.query("GRANT socialcore_app TO CURRENT_USER");
     await adminPool.query("GRANT USAGE ON SCHEMA public TO socialcore_app");
-    await adminPool.query("GRANT SELECT, INSERT ON public.social_profiles TO socialcore_app");
+    await adminPool.query("GRANT SELECT, INSERT, UPDATE ON public.social_profiles TO socialcore_app");
     await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_friendships TO socialcore_app");
     await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_user_blocks TO socialcore_app");
     await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_notifications TO socialcore_app");
