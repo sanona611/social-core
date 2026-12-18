@@ -16,6 +16,7 @@ on:
       - "packages/modules/presence/**"
       - "packages/modules/activity-feed/**"
       - "packages/modules/search-discovery/**"
+      - "packages/modules/moderation/**"
       - ".github/workflows/postgres-adapter.yml"
   pull_request:
     paths:
@@ -110,6 +111,12 @@ jobs:
           npm test
       - name: Install and test Search & Discovery module
         working-directory: packages/modules/search-discovery
+        run: |
+          npm install
+          npm run typecheck
+          npm test
+      - name: Install and test Moderation module
+        working-directory: packages/modules/moderation
         run: |
           npm install
           npm run typecheck
