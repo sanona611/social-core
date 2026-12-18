@@ -18,6 +18,7 @@ on:
       - "packages/modules/activity-feed/**"
       - "packages/modules/search-discovery/**"
       - "packages/modules/moderation/**"
+      - "packages/modules/analytics/**"
       - ".github/workflows/postgres-adapter.yml"
   pull_request:
     paths:
@@ -30,6 +31,8 @@ on:
       - "packages/modules/notifications/**"
       - "packages/modules/messaging/**"
       - "packages/modules/search-discovery/**"
+      - "packages/modules/moderation/**"
+      - "packages/modules/analytics/**"
       - ".github/workflows/postgres-adapter.yml"
 
 jobs:
@@ -118,6 +121,12 @@ jobs:
           npm test
       - name: Install and test Moderation module
         working-directory: packages/modules/moderation
+        run: |
+          npm install
+          npm run typecheck
+          npm test
+      - name: Install and test Analytics module
+        working-directory: packages/modules/analytics
         run: |
           npm install
           npm run typecheck
