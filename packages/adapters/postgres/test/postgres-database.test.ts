@@ -10,7 +10,7 @@ class FakeClient {
   failRollback = false;
 
   async query(text: string, values?: unknown[]) {
-    this.calls.push({ text, values });
+    this.calls.push(values === undefined ? { text } : { text, values });
     if (text === "ROLLBACK" && this.failRollback) throw new Error("rollback failed");
     return { rows: [{ ok: true }], rowCount: 1 };
   }
