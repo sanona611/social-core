@@ -282,3 +282,35 @@ test("profile username lookup uses verified app and dedicated permission", async
   assert.deepEqual(received, { appId: trustedContext.principal.appId, username: "Alice" });
   assert.equal(permission, "profiles.search");
 });
+
+
+test("Game Data facade derives app/player identity from the verified principal and enforces dedicated permissions", async () => {
+  const calls: Array<{ permission: string; args: unknown }> = [];
+  const execute: ProtectedExecutor = async (input, operation) => {
+    const value = await operation(trustedContext);
+    calls.push({ permission: input.permission, args: value });
+    return { status: "success", context: trustedContext, value };
+  };
+  const received: Array<{ method: string; input: unknown }> = [];
+  const gameData = {
+    get: async (input: unknown) => { received.push({ method: "get", input }); return { data: {}, version: 0 }; },
+    update: async (input: unknown) => { received.push({ method: "update", input }); return { data: { bestLevel: 4 }, version: 1 }; },
+  } as unknown as import("../src/game-data/game-data.service.js").GameDataService;
+  const client = new SocialCoreClient(
+    execute, {} as MessagingService, {} as FriendshipService, {} as NotificationsService,
+    {} as SessionManagerService, {} as ProfileService, {} as PresenceService, {} as ModerationService, gameData,
+  );
+  const forged = {
+    appId: "forged-app" as AppId,
+    appUserId: "forged-player" as AppUserId,
+    authorizationHeader: "Bearer token",
+  };
+  const patch = { bestLevel: 4 };
+  await client.gameData.player.get(forged);
+  await client.gameData.player.update({ ...forged, patch });
+  assert.deepEqual(received, [
+    { method: "get", input: { appId: trustedContext.principal.appId, appUserId: trustedContext.principal.appUserId } },
+    { method: "update", input: { appId: trustedContext.principal.appId, appUserId: trustedContext.principal.appUserId, patch } },
+  ]);
+  assert.deepEqual(calls.map(call => call.permission), ["gameData.player.read", "gameData.player.write"]);
+});
