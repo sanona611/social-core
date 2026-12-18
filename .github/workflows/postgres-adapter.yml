@@ -21,8 +21,6 @@ on:
       - "packages/modules/analytics/**"
       - "packages/modules/audit/**"
       - "packages/adapters/postgres/migrations/009_audit_log.sql"
-      - "packages/modules/audit/**"
-      - "packages/adapters/postgres/migrations/009_audit_log.sql"
       - ".github/workflows/postgres-adapter.yml"
   pull_request:
     paths:
@@ -37,6 +35,8 @@ on:
       - "packages/modules/search-discovery/**"
       - "packages/modules/moderation/**"
       - "packages/modules/analytics/**"
+      - "packages/modules/audit/**"
+      - "packages/adapters/postgres/migrations/009_audit_log.sql"
       - ".github/workflows/postgres-adapter.yml"
 
 jobs:
