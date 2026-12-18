@@ -81,12 +81,25 @@ const assertPairAvailable = async (tx: TenantTransaction, a: string, b: string):
   const result = await tx.query<{ accepted: boolean; blocked: boolean }>({
     text: `SELECT
       EXISTS (SELECT 1 FROM public.social_friendships f WHERE f.app_id=$1 AND f.status='accepted' AND f.least_user_id=LEAST($2,$3) AND f.greatest_user_id=GREATEST($2,$3)) AS accepted,
-      EXISTS (SELECT 1 FROM public.social_user_blocks b WHERE b.app_id=$1 AND ((b.blocker_id=$2 AND b.blocked_id=$3) OR (b.blocker_id=$3 AND b.blocked_id=$2))) AS blocked`,
+      EXISTS (SELECT 1 FROM public.social_user_blocks b WHERE b.app_id=$1 AND ((b.blocker_id=$2 AND b.blocked_id=$3) OR (b.blocker_id=$3 AND b.blocked_id=$2))) AS blocked,
+      EXISTS (SELECT 1 FROM public.social_moderation_restrictions r WHERE r.app_id=$1
+        AND r.target_user_id IN ($2,$3) AND r.restriction_type='account' AND r.revoked_at IS NULL
+        AND (r.expires_at IS NULL OR r.expires_at>now())) AS account_restricted`,
     values: [tx.appId, a, b],
   });
-  if (result.rows[0]?.accepted !== true || result.rows[0]?.blocked === true) {
+  if (result.rows[0]?.accepted !== true || result.rows[0]?.blocked === true || result.rows[0]?.account_restricted === true) {
     throw new MessagingError("NOT_AVAILABLE", "Messaging is unavailable for this relationship.");
   }
+};
+
+const assertSenderNotRestricted = async (tx: TenantTransaction, senderId: string): Promise<void> => {
+  const result = await tx.query<{ restricted: boolean }>({
+    text: `SELECT EXISTS (SELECT 1 FROM public.social_moderation_restrictions
+      WHERE app_id=$1 AND target_user_id=$2 AND restriction_type='messaging'
+        AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())) AS restricted`,
+    values: [tx.appId, senderId],
+  });
+  if (result.rows[0]?.restricted === true) throw new MessagingError("NOT_AVAILABLE", "Messaging is unavailable for this account.");
 };
 
 export function createMessagingModule(config: { readonly database: DatabaseAdapter }): SocialModule<MessagingServices> {
@@ -146,6 +159,7 @@ export function createMessagingModule(config: { readonly database: DatabaseAdapt
           if (body.length < 1 || body.length > 4000) throw new MessagingError("INVALID_INPUT", "body must contain 1 to 4000 characters.");
           if (key.length < 1 || key.length > 128 || /[\u0000-\u001f\u007f]/.test(key)) throw new MessagingError("INVALID_INPUT", "idempotencyKey must contain 1 to 128 printable characters.");
           return config.database.transaction(appId, async tx => {
+            await assertSenderNotRestricted(tx, actor.userId);
             await idempotencyLock(tx, appId, actor.userId, key);
             const prior = await tx.query<MessageRow>({
               text: "SELECT message_id,conversation_id,sender_id,recipient_id,CASE WHEN moderation_removed_at IS NULL THEN body ELSE '[message removed]' END AS body,created_at FROM public.social_messages WHERE app_id=$1 AND sender_id=$2 AND idempotency_key=$3",
