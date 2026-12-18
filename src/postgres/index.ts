@@ -4,3 +4,4 @@ export type { PostgresPersistenceOptions } from "./postgres.types.js";
 export { PostgresPresencePersistence } from "./presence.persistence.js";
 export { PostgresAppCapabilitiesPersistence } from "./app-capabilities.persistence.js";
 export { PostgresRateLimitPersistence } from "./rate-limit.persistence.js";
+export { PostgresGameDataPersistence } from "./game-data.persistence.js";
