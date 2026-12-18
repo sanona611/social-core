@@ -22,7 +22,7 @@ export class SessionManagerService {
   private readonly clock: () => Date;
   private readonly idGenerator: () => string;
   private readonly tokenGenerator: () => string;
-  private readonly defaultUserRoleId?: string;
+  private readonly defaultUserRoleId: string | undefined;
 
   constructor(private readonly persistence: SessionManagementPort, options: SessionManagerOptions = {}) {
     this.accessTtl = options.accessTokenTtlSeconds ?? DEFAULT_ACCESS_TTL;
