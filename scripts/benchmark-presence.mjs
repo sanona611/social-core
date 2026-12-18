@@ -45,7 +45,7 @@ const summary = values => ({
   p50_ms: percentile(values, 0.50),
   p95_ms: percentile(values, 0.95),
   p99_ms: percentile(values, 0.99),
-  max_ms: values.length ? Number(Math.max(...values).toFixed(2)) : null,
+  max_ms: values.length ? Number(values.reduce((max, value) => Math.max(max, value), 0).toFixed(2)) : null,
 });
 
 try {
@@ -149,6 +149,10 @@ try {
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
 } finally {
   try {
+    await pool.query("DELETE FROM social_friendships WHERE app_id=$1", [appId]);
+    await pool.query("DELETE FROM social_presence_leases WHERE app_id=$1", [appId]);
+    await pool.query("DELETE FROM social_user_presence WHERE app_id=$1", [appId]);
+    await pool.query("DELETE FROM social_app_accounts WHERE app_id=$1", [appId]);
     await pool.query("DELETE FROM social_apps WHERE app_id=$1", [appId]);
   } finally {
     await pool.end();
