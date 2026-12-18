@@ -12,6 +12,7 @@ on:
       - "packages/modules/friendships/**"
       - "packages/modules/notifications/**"
       - "packages/modules/messaging/**"
+      - "packages/modules/presence/**"
       - ".github/workflows/postgres-adapter.yml"
   pull_request:
     paths:
@@ -87,6 +88,12 @@ jobs:
           npm test
       - name: Install and test Messaging module
         working-directory: packages/modules/messaging
+        run: |
+          npm install
+          npm run typecheck
+          npm test
+      - name: Install and test Presence module
+        working-directory: packages/modules/presence
         run: |
           npm install
           npm run typecheck
