@@ -53,8 +53,8 @@ export class GameDataService {
     if (!options?.capabilities) throw new TypeError("GameDataService requires an AppCapabilityChecker.");
     this.now = options.now ?? (() => new Date());
     this.maxDocumentBytes = options.maxDocumentBytes ?? DEFAULT_MAX_DOCUMENT_BYTES;
-    if (!Number.isSafeInteger(this.maxDocumentBytes) || this.maxDocumentBytes < 256 || this.maxDocumentBytes > 1024 * 1024) {
-      throw new TypeError("maxDocumentBytes must be an integer between 256 and 1048576.");
+    if (!Number.isSafeInteger(this.maxDocumentBytes) || this.maxDocumentBytes < 256 || this.maxDocumentBytes > 16 * 1024) {
+      throw new TypeError("maxDocumentBytes must be an integer between 256 and 16384.");
     }
   }
 
