@@ -219,4 +219,4 @@ CREATE INDEX social_profiles_discoverable_name_idx
   ON public.social_profiles (app_id, lower(display_name), user_id)
   WHERE discoverable = true;`,
   },
-]);\n
+]);
