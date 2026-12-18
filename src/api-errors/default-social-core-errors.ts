@@ -4,8 +4,6 @@ import { InvalidRefreshTokenError, InvalidSessionRequestError, RefreshTokenReuse
 import { CredentialVerificationError } from "../authentication/credential-verification.types.js";
 import { TelegramInitDataReplayError } from "../authentication/telegram-mini-app-verifier.js";
 import { InvalidAuthorizationInputError } from "../authorization/authorization.service.js";
-import { ConsentNotFoundError, InvalidConsentRequestError } from "../consent/consent-engine.types.js";
-import { AccountLinkConflictError, AccountOwnershipProofError, InvalidAccountLinkRequestError } from "../identity-linking/identity-linking.types.js";
 import { FriendshipConflictError, FriendshipNotFoundError, FriendshipPermissionError, InvalidFriendshipInputError } from "../friendship/friendship.types.js";
 import { MessagingConflictError, MessagingNotFoundError, MessagingPermissionError, InvalidMessagingInputError } from "../messaging/messaging.types.js";
 import { InvalidNotificationInputError, NotificationNotFoundError } from "../notifications/notifications.types.js";
@@ -31,17 +29,17 @@ export function createSocialCoreApiErrorMapper(): ApiErrorMapper {
     for (const type of types) mapper.register(type, { status, category, code, message });
   };
   add([InvalidAppRegistrationError, InvalidAppCapabilitiesError, InvalidSessionRequestError, InvalidAuthorizationInputError,
-    InvalidConsentRequestError, InvalidAccountLinkRequestError, InvalidFriendshipInputError, InvalidMessagingInputError,
+    InvalidFriendshipInputError, InvalidMessagingInputError,
     InvalidNotificationInputError, InvalidModerationInputError, InvalidPresenceInputError, InvalidProfileInputError,
     InvalidAuditEventError, InvalidRateLimitInputError],
     definitions.validation.status, definitions.validation.category, "INVALID_REQUEST", definitions.validation.message);
-  add([InvalidRefreshTokenError, RefreshTokenReuseError, CredentialVerificationError, AccountOwnershipProofError, TelegramInitDataReplayError],
+  add([InvalidRefreshTokenError, RefreshTokenReuseError, CredentialVerificationError, TelegramInitDataReplayError],
     definitions.unauthenticated.status, definitions.unauthenticated.category, "AUTHENTICATION_FAILED", definitions.unauthenticated.message);
   add([AppSuspendedError, AppCapabilityDisabledError, FriendshipPermissionError, MessagingPermissionError, ModerationPermissionError],
     definitions.forbidden.status, definitions.forbidden.category, "OPERATION_FORBIDDEN", definitions.forbidden.message);
-  add([AppNotFoundError, ConsentNotFoundError, FriendshipNotFoundError, MessagingNotFoundError, NotificationNotFoundError],
+  add([AppNotFoundError, FriendshipNotFoundError, MessagingNotFoundError, NotificationNotFoundError],
     definitions.notFound.status, definitions.notFound.category, "RESOURCE_NOT_FOUND", definitions.notFound.message);
-  add([AppRegistryConflictError, AccountLinkConflictError, FriendshipConflictError, MessagingConflictError, ProfileUsernameConflictError],
+  add([AppRegistryConflictError, FriendshipConflictError, MessagingConflictError, ProfileUsernameConflictError],
     definitions.conflict.status, definitions.conflict.category, "RESOURCE_CONFLICT", definitions.conflict.message);
   return mapper;
 }
