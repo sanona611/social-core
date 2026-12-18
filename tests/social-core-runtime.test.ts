@@ -154,10 +154,9 @@ test("runtime shutdown drains in-flight API requests and rejects new ones", asyn
     pool: fakePool(async () => { endCalls += 1; }),
     ownsPool: true,
   });
-  runtime.requestGuard.runAuthorized = async (_input, operation) => ({
-    status: "success",
+  runtime.requestGuard.authorizeRequest = async () => ({
+    status: "authorized",
     context,
-    value: await operation(context),
   });
   runtime.rateLimits.consume = async () => ({
     allowed: true, limit: 120, remaining: 119, retryAfterSeconds: 0,
@@ -511,8 +510,9 @@ test("runtime applies a secure default API rate limit and supports explicit opt-
     accessExpiresAt: "2035-01-01T00:00:00.000Z",
   });
   const runtime = createSocialCore({ pool: fakePool(async () => {}) });
-  runtime.requestGuard.runAuthorized = async (_input, operation) => ({
-    status: "success", context, value: await operation(context),
+  runtime.requestGuard.authorizeRequest = async () => ({
+    status: "authorized",
+    context,
   });
   const consumed: Array<{ appId: string; subject: string; policy: unknown }> = [];
   runtime.rateLimits.consume = async input => {
