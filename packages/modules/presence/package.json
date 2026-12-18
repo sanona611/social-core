@@ -1,0 +1,17 @@
+{
+  "name": "@social-core/presence",
+  "version": "0.1.0",
+  "private": true,
+  "description": "App-scoped ephemeral user presence module for SocialCore V2",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "scripts": {
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js"
+  },
+  "dependencies": { "@social-core/core-foundation": "file:../../core" },
+  "devDependencies": { "@types/node": "^22.15.30", "typescript": "^5.8.3" }
+}
