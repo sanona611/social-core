@@ -31,4 +31,4 @@ Display names are trimmed and limited to 1–80 characters. Bio is trimmed and l
 
 ## Persistence
 
-Requires the baseline PostgreSQL migration `001_initial_schema`, which creates `social_profiles` with app-scoped primary key and RLS. The baseline schema includes `bio` as an empty-string default. Run migrations using the PostgreSQL migration manager before enabling the module.
+Requires the baseline PostgreSQL migration `001_initial_schema`, which creates `social_profiles` with app-scoped primary key and RLS. The baseline schema includes `bio` as an empty-string default. Run migrations using the PostgreSQL migration manager before enabling the module. The runtime database role needs `SELECT`, `INSERT`, and `UPDATE` privileges on `public.social_profiles`; keep migration privileges separate.
