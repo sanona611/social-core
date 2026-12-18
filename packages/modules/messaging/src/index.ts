@@ -71,6 +71,12 @@ const pageLimit = (limit: number | undefined): number => {
 const pairLock = async (tx: TenantTransaction, appId: string, a: string, b: string): Promise<void> => {
   await tx.query({ text: "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", values: [appId + ":" + [a, b].sort().join(":")] });
 };
+const idempotencyLock = async (tx: TenantTransaction, appId: string, senderId: string, key: string): Promise<void> => {
+  await tx.query({
+    text: "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+    values: [appId + ":message-key:" + senderId + ":" + key],
+  });
+};
 const assertPairAvailable = async (tx: TenantTransaction, a: string, b: string): Promise<void> => {
   const result = await tx.query<{ accepted: boolean; blocked: boolean }>({
     text: `SELECT
@@ -140,6 +146,7 @@ export function createMessagingModule(config: { readonly database: DatabaseAdapt
           if (body.length < 1 || body.length > 4000) throw new MessagingError("INVALID_INPUT", "body must contain 1 to 4000 characters.");
           if (key.length < 1 || key.length > 128 || /[\u0000-\u001f\u007f]/.test(key)) throw new MessagingError("INVALID_INPUT", "idempotencyKey must contain 1 to 128 printable characters.");
           return config.database.transaction(appId, async tx => {
+            await idempotencyLock(tx, appId, actor.userId, key);
             const prior = await tx.query<MessageRow>({
               text: "SELECT message_id,conversation_id,sender_id,recipient_id,body,created_at FROM public.social_messages WHERE app_id=$1 AND sender_id=$2 AND idempotency_key=$3",
               values: [tx.appId, actor.userId, key],
@@ -186,9 +193,9 @@ export function createMessagingModule(config: { readonly database: DatabaseAdapt
               text: `SELECT c.conversation_id,c.participant_low,c.participant_high,c.last_message_at,c.last_message_preview
                 FROM public.social_conversations c
                 WHERE c.app_id=$1 AND (c.participant_low=$2 OR c.participant_high=$2)
-                  AND (c.last_message_at IS NULL OR EXISTS (
+                  AND EXISTS (
                     SELECT 1 FROM public.social_friendships f WHERE f.app_id=$1 AND f.status='accepted'
-                    AND f.least_user_id=c.participant_low AND f.greatest_user_id=c.participant_high))
+                    AND f.least_user_id=c.participant_low AND f.greatest_user_id=c.participant_high)
                   AND NOT EXISTS (SELECT 1 FROM public.social_user_blocks b WHERE b.app_id=$1 AND
                     ((b.blocker_id=c.participant_low AND b.blocked_id=c.participant_high) OR (b.blocker_id=c.participant_high AND b.blocked_id=c.participant_low)))
                   AND ($3::timestamptz IS NULL OR (c.last_message_at,c.conversation_id)<($3,$4))
