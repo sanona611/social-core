@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import { deepEqual, equal, match, rejects } from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { Pool } from "pg";
+import { PostgresDatabase } from "../src/postgres-database.js";
+import { PostgresMigrationManager } from "../src/migrations.js";
+import { INITIAL_POSTGRES_MIGRATIONS } from "../src/initial-migrations.js";
+
+const connectionString = process.env.POSTGRES_TEST_URL;
+
+test("PostgreSQL RLS isolates apps and clears tenant context on pooled connection reuse", {
+  skip: !connectionString,
+}, async () => {
+  const adminPool = new Pool({ connectionString, max: 2 });
+  const appPool = new Pool({
+    connectionString,
+    max: 1,
+    options: "-c role=socialcore_app",
+  });
+  const database = new PostgresDatabase({ pool: appPool });
+
+  try {
+    const manager = new PostgresMigrationManager(adminPool);
+    const migration = INITIAL_POSTGRES_MIGRATIONS[0]!;
+    const migrationFile = readFileSync(new URL("../../migrations/001_initial_schema.sql", import.meta.url), "utf8");
+    equal(migration.sql.trim(), migrationFile.trim());
+
+    const applied = await manager.migrate(INITIAL_POSTGRES_MIGRATIONS);
+    deepEqual(applied, { applied: [1], pending: [] });
+    deepEqual(await manager.status(INITIAL_POSTGRES_MIGRATIONS), { applied: [1], pending: [] });
+
+    await adminPool.query(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'socialcore_app') THEN
+          CREATE ROLE socialcore_app NOLOGIN;
+        END IF;
+      END
+      $$;
+    `);
+    await adminPool.query("GRANT socialcore_app TO CURRENT_USER");
+    await adminPool.query("GRANT USAGE ON SCHEMA public TO socialcore_app");
+    await adminPool.query("GRANT SELECT, INSERT ON public.social_profiles TO socialcore_app");
+
+    await database.transaction("app-alpha", async (tx) => {
+      await tx.query({
+        text: "INSERT INTO public.social_profiles(app_id,user_id,display_name) VALUES($1,$2,$3)",
+        values: [tx.appId, "same-user", "Alpha profile"],
+      });
+    });
+
+    await database.transaction("app-beta", async (tx) => {
+      await tx.query({
+        text: "INSERT INTO public.social_profiles(app_id,user_id,display_name) VALUES($1,$2,$3)",
+        values: [tx.appId, "same-user", "Beta profile"],
+      });
+
+      const visible = await tx.query<{ app_id: string; display_name: string }>({
+        text: "SELECT app_id, display_name FROM public.social_profiles ORDER BY app_id",
+      });
+      deepEqual(visible.rows, [{ app_id: "app-beta", display_name: "Beta profile" }]);
+
+      await rejects(
+        tx.query({
+          text: "INSERT INTO public.social_profiles(app_id,user_id,display_name) VALUES($1,$2,$3)",
+          values: ["app-alpha", "injected-user", "cross-tenant write"],
+        }),
+        (error: unknown) => {
+          match(error instanceof Error ? error.message : String(error), /row-level security policy/i);
+          return true;
+        },
+      );
+    });
+
+    // max=1 forces the next query to reuse the transaction's physical connection.
+    // A transaction-local setting must have disappeared after COMMIT.
+    const cleared = await appPool.query<{ tenant: string | null }>(
+      "SELECT current_setting('social.app_id', true) AS tenant",
+    );
+    equal(cleared.rows[0]?.tenant, null);
+
+    const drifted = [{
+      ...migration,
+      sql: migration.sql + "\n-- mutated after application",
+    }];
+    await rejects(manager.migrate(drifted), /Migration drift detected/);
+  } finally {
+    await database.close();
+    await appPool.end();
+    await adminPool.end();
+  }
+});
