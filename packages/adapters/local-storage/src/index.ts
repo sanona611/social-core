@@ -27,9 +27,12 @@ export class LocalStorageAdapter implements StorageAdapter {
   }
 
   #path(appId: string, key: string): string {
-    validatePart(appId, "appId");
+    if (typeof appId !== "string" || appId.trim().length === 0 || appId.length > 512) {
+      throw new TypeError("Invalid storage appId.");
+    }
     validatePart(key, "key");
-    const target = resolve(this.#root, appId, key);
+    const tenantDirectory = createHash("sha256").update(appId).digest("hex");
+    const target = resolve(this.#root, tenantDirectory, key);
     const rel = relative(this.#root, target);
     if (!rel || rel.startsWith(".." + sep) || rel === ".." || isAbsolute(rel)) throw new TypeError("Invalid storage path.");
     return target;
