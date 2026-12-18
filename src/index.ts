@@ -1,15 +1,10 @@
 export { AuthorizationService, InvalidAuthorizationInputError } from "./authorization/authorization.service.js";
 export type { AppRole, AuthorizationPort, AuthorizationServiceOptions, RoleAssignment } from "./authorization/authorization.service.js";
-export type { AppAccount, AppId, AppUserId, ExternalIdentityRecord, GlobalIdentity, GlobalUserId, IdentityId, IdentityProvider, VerifiedExternalIdentity } from "./identity/identity.types.js";
+export type { AppId, AppUserId, ExternalIdentityRecord, IdentityId, IdentityProvider, VerifiedExternalIdentity } from "./identity/identity.types.js";
 export { ExternalIdentityConflictError, InvalidExternalIdentityError, ExternalIdentityRegistryService } from "./external-identity/index.js";
 export type { ExternalIdentityIdGenerator, ExternalIdentityRepository, ResolveOrCreateAccountInput, ResolveOrCreateAccountResult } from "./external-identity/index.js";
-export type { ConsentDecision, ShareablePermission, SharingConsent } from "./consent/consent.types.js";
 export { AppNotFoundError, AppRegistryConflictError, AppSuspendedError, InvalidAppRegistrationError, AppRegistryService } from "./app-registry/index.js";
 export type { AppRegistration, AppRegistryPort, AppStatus, AppStatusChecker, RegisterAppInput } from "./app-registry/index.js";
-export { AccountLinkConflictError, AccountOwnershipProofError, InvalidAccountLinkRequestError, IdentityLinkingService } from "./identity-linking/index.js";
-export type { AccountOwnershipProof, AccountProofVerifier, GlobalUserIdGenerator, IdentityLinkAuditEvent, IdentityLinkingPort, LinkAccountsInput } from "./identity-linking/index.js";
-export { ConsentNotFoundError, InvalidConsentRequestError, ConsentEngineService } from "./consent/consent-engine.index.js";
-export type { ConsentAuditEvent, ConsentEnginePort, ConsentIdGenerator, GrantConsentInput, RevokeConsentInput } from "./consent/consent-engine.index.js";
 export { AuditService, AuditChainVerificationService, InvalidAuditEventError, SENSITIVE_AUDIT_METADATA_KEYS } from "./audit/index.js";
 export type { AppendAuditEventInput, AuditActor, AuditActorType, AuditEvent, AuditEventIdGenerator, AuditLogPort, AuditOutcome, AuditValue, AuditChainFailure, AuditChainVerification, AuditChainVerificationPort } from "./audit/index.js";
 export { AccessTokenAuthenticator, AuthenticationService, InvalidRefreshTokenError, InvalidSessionRequestError, RefreshTokenReuseError, SessionManagerService, CredentialVerificationService, CredentialVerificationError, GoogleIdTokenVerifier, TelegramMiniAppVerifier, TelegramInitDataReplayError } from "./authentication/index.js";

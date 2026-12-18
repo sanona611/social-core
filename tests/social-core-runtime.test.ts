@@ -32,8 +32,6 @@ test("SocialCore factory wires the PostgreSQL service graph without connecting e
   assert.ok(runtime.presence);
   assert.ok(runtime.audit);
   assert.ok(runtime.auditVerification);
-  assert.ok(runtime.consent);
-  assert.equal(runtime.identityLinking, null);
   await runtime.close();
   assert.equal(endCalls, 0, "caller-owned pools must remain open");
 });

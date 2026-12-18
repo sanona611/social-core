@@ -1,8 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { Pool, type PoolConfig } from "pg";
 import type { Pool as PgPool } from "pg";
-import type { GlobalUserId, IdentityId } from "../identity/identity.types.js";
-import type { AccountProofVerifier } from "../identity-linking/identity-linking.types.js";
+import type { IdentityId } from "../identity/identity.types.js";
 import { AppRegistryService } from "../app-registry/app-registry.service.js";
 import { AppCapabilitiesService } from "../app-capabilities/app-capabilities.service.js";
 import { AuditService } from "../audit/audit.service.js";
@@ -10,8 +9,6 @@ import { AuditChainVerificationService } from "../audit/audit-verification.servi
 import { SessionManagerService } from "../authentication/session-manager.service.js";
 import { AccessTokenAuthenticator } from "../authentication/access-token-authenticator.service.js";
 import { ExternalIdentityRegistryService } from "../external-identity/index.js";
-import { IdentityLinkingService } from "../identity-linking/identity-linking.service.js";
-import { ConsentEngineService } from "../consent/consent-engine.service.js";
 import { AuthorizationService } from "../authorization/authorization.service.js";
 import { ProfileService } from "../profile/profile.service.js";
 import { FriendshipService } from "../friendship/friendship.service.js";
@@ -57,8 +54,6 @@ export interface SocialCoreOptions {
   readonly session?: SessionManagerOptions;
   /** Existing app role assigned idempotently after every successful login. */
   readonly defaultUserRoleId?: string;
-  /** Linking is unavailable unless the host supplies an atomic, single-use proof verifier. */
-  readonly accountProofVerifier?: AccountProofVerifier;
   /** Explicit allow-list of cryptographic provider verifiers for each app/provider pair. */
   readonly credentialProviders?: readonly CredentialProviderRegistration[];
   /** Must atomically consume only a server-issued, unexpired nonce. Missing store fails closed. */
@@ -82,7 +77,6 @@ export interface SocialCoreConnectionOptions {
   readonly session?: SessionManagerOptions;
   /** Existing app role assigned idempotently after every successful login. */
   readonly defaultUserRoleId?: string;
-  readonly accountProofVerifier?: AccountProofVerifier;
   readonly credentialProviders?: readonly CredentialProviderRegistration[];
   readonly credentialNonceStore?: CredentialNonceStore;
   readonly credentialVerification?: CredentialVerificationOptions;
@@ -127,8 +121,6 @@ export class SocialCoreRuntime {
   readonly presence: PresenceService;
   readonly audit: AuditService;
   readonly auditVerification: AuditChainVerificationService;
-  readonly consent: ConsentEngineService;
-  readonly identityLinking: IdentityLinkingService | null;
   readonly client: SocialCoreClient;
   readonly admin: SocialCoreAdmin;
 
@@ -240,13 +232,8 @@ export class SocialCoreRuntime {
     this.presence = new PresenceService(this.presencePersistence, { now, capabilities: this.capabilities });
     this.audit = new AuditService(this.persistence, { generate: randomUUID }, now);
     this.auditVerification = new AuditChainVerificationService(this.persistence);
-    this.consent = new ConsentEngineService(this.persistence, { generate: randomUUID }, now, this.capabilities);
     this.client = new SocialCoreClient((input, operation) => this.executeApiRequest(input, operation), this.messaging, this.friendships, this.notifications, this.sessions, this.profiles, this.presence, this.moderation);
     this.admin = new SocialCoreAdmin(this.notificationOutboxOperations, new SocialCoreAdminMonitoring(pool));
-    this.identityLinking = options.accountProofVerifier
-      ? new IdentityLinkingService(options.accountProofVerifier, this.persistence,
-          { generate: () => randomUUID() as GlobalUserId }, now, this.capabilities)
-      : null;
   }
 
 
@@ -379,7 +366,6 @@ export function createSocialCoreFromConnectionString(options: SocialCoreConnecti
       ...(options.now ? { now: options.now } : {}),
       ...(options.session ? { session: options.session } : {}),
       ...(options.defaultUserRoleId ? { defaultUserRoleId: options.defaultUserRoleId } : {}),
-      ...(options.accountProofVerifier ? { accountProofVerifier: options.accountProofVerifier } : {}),
       ...(options.credentialProviders ? { credentialProviders: options.credentialProviders } : {}),
       ...(options.credentialNonceStore ? { credentialNonceStore: options.credentialNonceStore } : {}),
       ...(options.credentialVerification ? { credentialVerification: options.credentialVerification } : {}),
