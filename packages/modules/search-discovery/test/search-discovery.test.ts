@@ -10,7 +10,7 @@ const database: DatabaseAdapter = {
   async transaction<T>(appId: string, work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
     const tx: TenantTransaction = { appId, async query<R>(query: { text: string; values?: readonly unknown[] }) {
       calls.push(query);
-      return { rows: [], rowCount: 0 };
+      return { rows: [], rowCount: query.text.startsWith("UPDATE public.social_profiles") ? 1 : 0 };
     }};
     return work(tx);
   },
