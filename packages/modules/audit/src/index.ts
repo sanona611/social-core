@@ -32,7 +32,7 @@ export class AuditError extends Error {
 type Row = Record<string, unknown>;
 const ZERO = "0".repeat(64);
 const sha = (value: string) => createHash("sha256").update(value).digest("hex");
-const canonical = (event: Omit<AuditEvent,"sequence"|"previousHash"|"eventHash">) => JSON.stringify({
+const canonical = (event: { readonly appId: string; readonly eventId: string; readonly actorId: string; readonly action: string; readonly resourceType: string; readonly resourceId?: string | null; readonly outcome: AuditOutcome; readonly reasonCode?: string | null; readonly correlationId: string; readonly metadata?: Readonly<Record<string, string | number | boolean | null>>; readonly occurredAt: Date }) => JSON.stringify({
   appId:event.appId,eventId:event.eventId,actorId:event.actorId,action:event.action,
   resourceType:event.resourceType,resourceId:event.resourceId ?? null,outcome:event.outcome,
   reasonCode:event.reasonCode ?? null,correlationId:event.correlationId,
