@@ -162,6 +162,23 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
     })), /immutable/i);
 
     await database.transaction("app-alpha", async (tx) => {
+      await tx.query({ text: "INSERT INTO public.social_audit_chain_heads(app_id,sequence,last_hash) VALUES($1,1,$2)", values: [tx.appId,"a".repeat(64)] });
+      await tx.query({
+        text: "INSERT INTO public.social_audit_events(app_id,sequence,event_id,actor_type,actor_id,action,resource_type,outcome,correlation_id,occurred_at,previous_hash,event_hash) VALUES($1,1,$2,'user',$3,'profile.updated','profile','success',$4,now(),$5,$6)",
+        values: [tx.appId,"alpha-audit-event","alice","audit-request","0".repeat(64),"a".repeat(64)],
+      });
+    });
+    await database.transaction("app-beta", async (tx) => {
+      const events = await tx.query({ text: "SELECT event_id FROM public.social_audit_events" });
+      const heads = await tx.query({ text: "SELECT app_id FROM public.social_audit_chain_heads" });
+      deepEqual(events.rows, []); deepEqual(heads.rows, []);
+    }, { readOnly: true });
+    await rejects(database.transaction("app-alpha", (tx) => tx.query({
+      text: "UPDATE public.social_audit_events SET action='tampered' WHERE app_id=$1 AND sequence=1",
+      values: [tx.appId],
+    })), /append-only/i);
+
+    await database.transaction("app-alpha", async (tx) => {
       await tx.query({
         text: "INSERT INTO public.social_activity_events(app_id,event_id,actor_user_id,event_type,payload,idempotency_key) VALUES($1,$2,$3,$4,$5::jsonb,$6)",
         values: [tx.appId, "alpha-event", "alice", "game.level.completed", "{}", "event-key"],
