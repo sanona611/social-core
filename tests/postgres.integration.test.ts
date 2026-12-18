@@ -163,6 +163,14 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.deepEqual(result, { appUserId, created: true });
       const stored = await pool.query("SELECT a.app_user_id,i.subject,s.session_id,r.token_id FROM social_app_accounts a JOIN social_external_identities i ON i.app_id=a.app_id AND i.app_user_id=a.app_user_id JOIN social_sessions s ON s.app_id=a.app_id AND s.app_user_id=a.app_user_id JOIN social_refresh_tokens r ON r.session_id=s.session_id WHERE a.app_id=$1 AND a.app_user_id=$2", [appA,appUserId]);
       assert.equal(stored.rowCount,1); assert.equal(stored.rows[0].subject,subject); assert.equal(stored.rows[0].session_id,sessionId); assert.equal(stored.rows[0].token_id,tokenId);
+      const provisionAudit = await pool.query(
+        "SELECT actor_type,actor_id,metadata FROM social_audit_events WHERE app_id=$1 AND action='authentication.session_created' AND resource_id=$2",
+        [appA,sessionId],
+      );
+      assert.equal(provisionAudit.rowCount,1);
+      assert.equal(provisionAudit.rows[0].actor_type,"user");
+      assert.equal(provisionAudit.rows[0].actor_id,appUserId);
+      assert.equal(provisionAudit.rows[0].metadata.authenticationMethod,"google");
       const nextSessionId = randomUUID(), nextUser = `unused-account-${suffix}` as AppUserId;
       const existingResult = await persistence.provisionAccountAndSessionAtomically({ appId: appA, proposedAppUserId: nextUser, identityId: `unused-identity-${suffix}` as IdentityId, identity, session: { session: { ...session, id: nextSessionId, appUserId: nextUser }, refreshToken: { ...refreshToken, id: randomUUID(), sessionId: nextSessionId, familyId: randomUUID(), tokenHash: uniqueHash("atomic-refresh-second") } } });
       assert.deepEqual(existingResult,{appUserId,created:false});
@@ -218,6 +226,12 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         },
       });
       assert.deepEqual(reused, { status: "reuse_detected" });
+      const createdAudit = await pool.query(
+        "SELECT actor_id FROM social_audit_events WHERE app_id=$1 AND action='authentication.session_created' AND resource_id=$2",
+        [appA,sessionId],
+      );
+      assert.equal(createdAudit.rowCount,1);
+      assert.equal(createdAudit.rows[0].actor_id,appUserId);
       const session = await pool.query(
         "SELECT revoked_at FROM social_sessions WHERE session_id=$1", [sessionId],
       );
@@ -227,6 +241,15 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         [familyId],
       );
       assert.equal(tokens.rows[0].count, 2);
+      const reuseAudit = await pool.query(
+        "SELECT actor_type,actor_id,outcome,reason_code FROM social_audit_events WHERE app_id=$1 AND action='authentication.refresh_token_reuse_detected' AND resource_id=$2",
+        [appA,sessionId],
+      );
+      assert.equal(reuseAudit.rowCount,1);
+      assert.equal(reuseAudit.rows[0].actor_type,"user");
+      assert.equal(reuseAudit.rows[0].actor_id,appUserId);
+      assert.equal(reuseAudit.rows[0].outcome,"denied");
+      assert.equal(reuseAudit.rows[0].reason_code,"refresh_token_reuse");
     });
 
     await t.test("concurrent refresh reuse revokes the rotated token family", async () => {

@@ -394,6 +394,13 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
         [r.id,r.sessionId,r.familyId,r.tokenHash,r.issuedAt,r.expiresAt,r.consumedAt,r.replacedByTokenId,r.revokedAt],
       );
+      await this.appendAuditEventWithClient(client, {
+        id: randomUUID(), appId: s.appId,
+        actor: { type: "user", id: s.appUserId },
+        action: "authentication.session_created", resourceType: "session",
+        resourceId: s.id, outcome: "success", correlationId: s.id,
+        occurredAt: s.createdAt, metadata: { authenticationMethod: "session" },
+      });
     });
   }
 
@@ -446,6 +453,15 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
           "UPDATE social_sessions SET revoked_at=COALESCE(revoked_at,$2) WHERE session_id=$1",
           [previous.session_id,input.now],
         );
+        await this.appendAuditEventWithClient(client, {
+          id: randomUUID(), appId: previous.app_id,
+          actor: { type: "user", id: previous.app_user_id },
+          action: "authentication.refresh_token_reuse_detected",
+          resourceType: "session", resourceId: previous.session_id,
+          outcome: "denied", reasonCode: "refresh_token_reuse",
+          correlationId: previous.session_id, occurredAt: input.now,
+          metadata: { sessionRevoked: true },
+        });
         return { status: "reuse_detected" };
       }
       if (previous.revoked_at || previous.session_revoked_at || previous.account_restricted) return { status: "revoked" };
@@ -582,6 +598,14 @@ export class PostgresPersistence implements AppRegistryPort, IdentityLinkingPort
       const session = input.session.session, refresh = input.session.refreshToken;
       await client.query("INSERT INTO social_sessions (session_id,app_id,app_user_id,access_token_hash,created_at,access_expires_at,revoked_at) VALUES ($1,$2,$3,$4,$5,$6,$7)", [session.id, input.appId, appUserId, session.accessTokenHash, session.createdAt, session.accessExpiresAt, session.revokedAt]);
       await client.query("INSERT INTO social_refresh_tokens (token_id,session_id,family_id,token_hash,issued_at,expires_at,consumed_at,replaced_by_token_id,revoked_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)", [refresh.id, refresh.sessionId, refresh.familyId, refresh.tokenHash, refresh.issuedAt, refresh.expiresAt, refresh.consumedAt, refresh.replacedByTokenId, refresh.revokedAt]);
+      await this.appendAuditEventWithClient(client, {
+        id: randomUUID(), appId: input.appId,
+        actor: { type: "user", id: appUserId },
+        action: "authentication.session_created", resourceType: "session",
+        resourceId: session.id, outcome: "success", correlationId: session.id,
+        occurredAt: session.createdAt,
+        metadata: { authenticationMethod: identity.provider, accountCreated: created },
+      });
       return { appUserId, created };
     });
   }
