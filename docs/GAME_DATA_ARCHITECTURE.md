@@ -49,8 +49,8 @@ Illustrative API:
 
 ```ts
 await social.gameData.player.update({
-  coins: 120,
-  level: 4,
+  tutorialCompleted: true,
+  bestLevel: 4,
   selectedAvatar: "avatar-03",
 });
 
@@ -66,7 +66,7 @@ The simple API should support:
 - A predictable result and stable error contract.
 - Safe size and key limits, with documented defaults.
 
-This API is for ordinary, non-economic save data. It must not silently turn a client-writable JSON document into a trusted wallet or ownership system.
+This API is for ordinary, non-economic save data. It must not silently turn a client-writable JSON document into a trusted wallet or ownership system. Do not store authoritative `coins`, premium currency, purchase receipts, paid-item ownership, or reward grants here: a player who can call the generic write API can change those fields. Keep authoritative balances and entitlements in trusted backend-managed transactional modules.
 
 ### 3.2 Add structure when the game needs it
 
@@ -211,7 +211,7 @@ The following is the initial implemented API surface for Stage 19.2; advanced me
 ```ts
 // Simple path
 social.gameData.player.get()
-social.gameData.player.update({ coins: 120, stage: 4 })
+social.gameData.player.update({ tutorialCompleted: true, stage: 4 })
 
 // Optional structure
 social.gameData.collections.get("quests", { id: "..." })
