@@ -63,7 +63,7 @@ function validate(input: AuditInput) {
       throw new AuditError("INVALID_INPUT","Audit metadata contains an unsafe key or value.");
     }
   }
-  return Object.freeze({...input,metadata:Object.freeze({...metadata})});
+  return Object.freeze({...input,metadata:Object.freeze(Object.fromEntries(Object.entries(metadata).sort(([a],[b])=>a.localeCompare(b))))});
 }
 export function createAuditModule(options:{readonly database:DatabaseAdapter;readonly authorize:(actor:ActorContext)=>Promise<boolean>}):SocialModule<AuditServices>{
   if(typeof options.authorize!=="function") throw new TypeError("Audit requires explicit authorization.");
@@ -76,7 +76,7 @@ export function createAuditModule(options:{readonly database:DatabaseAdapter;rea
         async record(actor,input){
           await assert(actor); const clean=validate(input);
           return options.database.transaction(appId,async tx=>{
-            await tx.query({text:"INSERT INTO public.social_audit_chain_heads(app_id,sequence,last_hash) VALUES($1,1,$2) ON CONFLICT(app_id) DO NOTHING",values:[tx.appId,ZERO]});
+            await tx.query({text:"INSERT INTO public.social_audit_chain_heads(app_id,sequence,last_hash) VALUES($1,0,$2) ON CONFLICT(app_id) DO NOTHING",values:[tx.appId,ZERO]});
             const head=(await tx.query<Row>({text:"SELECT sequence,last_hash FROM public.social_audit_chain_heads WHERE app_id=$1 FOR UPDATE",values:[tx.appId]})).rows[0]!;
             const sequence=BigInt(String(head.sequence))+1n, previousHash=String(head.last_hash).trim();
             const base={...clean,appId:tx.appId,eventId:randomUUID(),actorId:actor.userId,occurredAt:new Date()};
