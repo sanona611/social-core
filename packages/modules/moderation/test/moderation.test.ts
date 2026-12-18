@@ -89,6 +89,8 @@ test("moderation actions and appeals preserve actor-scoped workflow", async () =
   equal(action.id, "a1");
   const appeal = await services.appeal(actor, "a1", "This action is incorrect.");
   equal(appeal.status, "pending");
+  equal(await services.withdrawAppeal(actor, "ap1"), true);
+  equal(calls.at(-1)?.values?.[2], "alice");
   await rejects(services.appeal(actor, "a1", "short"), ModerationError);
   allowed = false;
   await rejects(services.appealQueue(actor), (e: unknown) => e instanceof ModerationError && e.code === "FORBIDDEN");
