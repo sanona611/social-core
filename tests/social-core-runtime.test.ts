@@ -571,6 +571,20 @@ test("runtime routes global registry and capability reads through the dedicated 
     ...fakePool(async () => { controlPlaneEndCalls += 1; }),
     query: async (sql: string) => {
       controlPlaneQueries.push(sql);
+      if (sql.includes("FROM social_apps WHERE app_id")) {
+        const timestamp = new Date("2030-01-01T00:00:00.000Z");
+        return {
+          rows: [{
+            app_id: "control-plane-app",
+            slug: "control-plane-app",
+            display_name: "Control Plane App",
+            status: "active",
+            created_at: timestamp,
+            updated_at: timestamp,
+          }],
+          rowCount: 1,
+        };
+      }
       return { rows: [], rowCount: 0 };
     },
   } as unknown as Pool;
