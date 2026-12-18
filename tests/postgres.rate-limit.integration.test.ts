@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import { PostgresPersistence } from "../src/postgres/postgres.persistence.js";
+import { PostgresAppRegistryPersistence } from "../src/postgres/app-registry.persistence.js";
 import { PostgresRateLimitPersistence } from "../src/postgres/rate-limit.persistence.js";
 import { RateLimitService } from "../src/rate-limit/rate-limit.service.js";
 import type { AppId } from "../src/identity/identity.types.js";
@@ -11,7 +11,7 @@ const databaseUrl = process.env.DATABASE_URL;
 
 test("PostgreSQL distributed rate limiting integration", { skip: !databaseUrl }, async () => {
   const pool = new Pool({ connectionString: databaseUrl, max: 20 });
-  const apps = new PostgresPersistence(pool);
+  const apps = new PostgresAppRegistryPersistence(pool);
   const persistence = new PostgresRateLimitPersistence(pool);
   const service = new RateLimitService(persistence);
   const suffix = randomUUID().replaceAll("-", "");

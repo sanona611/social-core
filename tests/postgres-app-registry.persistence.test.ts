@@ -18,9 +18,9 @@ test("app registry persistence routes every query through its injected control-p
   await persistence.findBySlug("control-app");
   await persistence.list();
   assert.equal(calls.length, 3);
-  assert.match(calls[0], /social_apps/);
-  assert.match(calls[1], /social_apps/);
-  assert.match(calls[2], /social_apps/);
+  assert.match(calls[0]!, /social_apps/);
+  assert.match(calls[1]!, /social_apps/);
+  assert.match(calls[2]!, /social_apps/);
 });
 
 test("app registry translates unique violations without hiding unrelated database errors", async () => {

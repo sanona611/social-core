@@ -34,7 +34,7 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       await register(appA, `it-a-${suffix}`);
       await register(appB, `it-b-${suffix}`);
       await assert.rejects(
-        persistence.create({
+        appRegistry.create({
           appId: `it-c-${suffix}` as AppId, slug: `it-a-${suffix}`,
           displayName: "duplicate", status: "active", createdAt: now, updatedAt: now,
         }),
