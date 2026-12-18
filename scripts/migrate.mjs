@@ -136,9 +136,9 @@ async function main() {
       const appliedVersions = new Set(applied.map((row) => row.version));
       const pending = migrations.filter((item) => !appliedVersions.has(item.version));
       for (const migration of migrations) {
-        process.stdout.write(`${appliedVersions.has(migration.version) ? "applied" : "pending"} ${String(migration.version).padStart(3, "0")} ${migration.filename}\\n`);
+        process.stdout.write(`${appliedVersions.has(migration.version) ? "applied" : "pending"} ${String(migration.version).padStart(3, "0")} ${migration.filename}\n`);
       }
-      process.stdout.write(`Applied: ${applied.length}; pending: ${pending.length}.\\n`);
+      process.stdout.write(`Applied: ${applied.length}; pending: ${pending.length}.\n`);
       if (pending.length) process.exitCode = 2;
       return;
     }
