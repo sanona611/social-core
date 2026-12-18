@@ -80,7 +80,7 @@ export function createNotificationsModule(config: { readonly database: DatabaseA
           assertActor(actor);
           const limit = options.limit ?? 20;
           if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new NotificationError("INVALID_INPUT", "limit must be between 1 and 100.");
-          if (options.before !== undefined && !validId(options.before)) throw new NotificationError("INVALID_INPUT", "before is invalid.");
+          if (options.before !== undefined && (typeof options.before !== "string" || !Number.isFinite(Date.parse(options.before)))) throw new NotificationError("INVALID_INPUT", "before must be a valid ISO timestamp.");
           if (options.unreadOnly !== undefined && typeof options.unreadOnly !== "boolean") throw new NotificationError("INVALID_INPUT", "unreadOnly must be boolean.");
           return config.database.transaction(appId, async tx => {
                 const result = await tx.query<NotificationRow>({
