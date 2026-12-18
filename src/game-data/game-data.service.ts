@@ -48,7 +48,7 @@ export class GameDataService {
   private readonly maxDocumentBytes: number;
   constructor(
     private readonly repository: PlayerGameDataRepository,
-    options: GameDataServiceOptions,
+    private readonly options: GameDataServiceOptions,
   ) {
     if (!options?.capabilities) throw new TypeError("GameDataService requires an AppCapabilityChecker.");
     this.now = options.now ?? (() => new Date());
@@ -89,6 +89,5 @@ export class GameDataService {
       throw new InvalidGameDataInputError("Application and player identity are required.");
     }
   }
-  private get capabilities(): AppCapabilityChecker { return this.optionsCapabilities; }
-  private readonly optionsCapabilities: AppCapabilityChecker;
+  private get capabilities(): AppCapabilityChecker { return this.options.capabilities; }
 }
