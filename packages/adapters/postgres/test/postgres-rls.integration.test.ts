@@ -102,21 +102,22 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
       });
       deepEqual(friendships.rows, []);
       deepEqual(blocks.rows, []);
-      await rejects(
-        tx.query({
-          text: "INSERT INTO public.social_friendships(app_id,request_id,requester_id,addressee_id,status) VALUES($1,$2,$3,$4,'pending')",
-          values: ["app-alpha", "injected-request", "mallory", "eve"],
-        }),
-        /row-level security policy/i,
-      );
-      await rejects(
-        tx.query({
-          text: "INSERT INTO public.social_user_blocks(app_id,blocker_id,blocked_id) VALUES($1,$2,$3)",
-          values: ["app-alpha", "mallory", "eve"],
-        }),
-        /row-level security policy/i,
-      );
-    });
+    }, { readOnly: true });
+
+    await rejects(
+      database.transaction("app-beta", (tx) => tx.query({
+        text: "INSERT INTO public.social_friendships(app_id,request_id,requester_id,addressee_id,status) VALUES($1,$2,$3,$4,'pending')",
+        values: ["app-alpha", "injected-request", "mallory", "eve"],
+      })),
+      (error: unknown) => error instanceof Error && /row-level security policy/i.test(error.message),
+    );
+    await rejects(
+      database.transaction("app-beta", (tx) => tx.query({
+        text: "INSERT INTO public.social_user_blocks(app_id,blocker_id,blocked_id) VALUES($1,$2,$3)",
+        values: ["app-alpha", "mallory", "eve"],
+      })),
+      (error: unknown) => error instanceof Error && /row-level security policy/i.test(error.message),
+    );
 
     // max=1 forces the next query to reuse the transaction's physical connection.
     // A transaction-local setting must have disappeared after COMMIT.
