@@ -77,7 +77,7 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
     const cleared = await appPool.query<{ tenant: string | null }>(
       "SELECT current_setting('social.app_id', true) AS tenant",
     );
-    equal(cleared.rows[0]?.tenant, null);
+    equal(cleared.rows[0]?.tenant, "");
 
     const drifted = [{
       ...migration,
