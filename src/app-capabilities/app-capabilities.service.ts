@@ -18,6 +18,7 @@ const DEPENDENCIES: Partial<Record<AppCapabilityKey, readonly AppCapabilityKey[]
   profiles: ["identity"],
   friendships: ["identity"],
   presence: ["identity"],
+  gameData: ["identity"],
 };
 
 export class AppCapabilitiesService implements AppCapabilityChecker {
