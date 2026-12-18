@@ -51,7 +51,7 @@ const validatePayload = (payload: unknown): Readonly<Record<string, unknown>> =>
   return Object.freeze(JSON.parse(encoded) as Record<string, unknown>);
 };
 
-export function createNotificationsModule(options: { readonly database: DatabaseAdapter }): SocialModule<NotificationsServices> {
+export function createNotificationsModule(config: { readonly database: DatabaseAdapter }): SocialModule<NotificationsServices> {
   return {
     name: "notifications",
     register(context) {
@@ -67,7 +67,7 @@ export function createNotificationsModule(options: { readonly database: Database
             throw new NotificationError("INVALID_INPUT", "recipientUserId or type is invalid.");
           }
           const payload = validatePayload(input.payload);
-          return options.database.transaction(appId, async tx => {
+          return config.database.transaction(appId, async tx => {
             const result = await tx.query<NotificationRow>({
               text: "INSERT INTO public.social_notifications(app_id,notification_id,recipient_user_id,actor_user_id,type,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb) RETURNING notification_id,recipient_user_id,actor_user_id,type,payload,created_at,read_at",
               values: [tx.appId, randomUUID(), input.recipientUserId.trim(), actor.userId, input.type, JSON.stringify(payload)],
@@ -82,27 +82,25 @@ export function createNotificationsModule(options: { readonly database: Database
           if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new NotificationError("INVALID_INPUT", "limit must be between 1 and 100.");
           if (options.before !== undefined && !validId(options.before)) throw new NotificationError("INVALID_INPUT", "before is invalid.");
           if (options.unreadOnly !== undefined && typeof options.unreadOnly !== "boolean") throw new NotificationError("INVALID_INPUT", "unreadOnly must be boolean.");
-          return options.database.transaction
-            ? options.database.transaction(appId, async tx => {
+          return config.database.transaction(appId, async tx => {
                 const result = await tx.query<NotificationRow>({
                   text: "SELECT notification_id,recipient_user_id,actor_user_id,type,payload,created_at,read_at FROM public.social_notifications WHERE app_id=$1 AND recipient_user_id=$2 AND ($3::boolean = false OR read_at IS NULL) AND ($4::timestamptz IS NULL OR created_at < $4) ORDER BY created_at DESC, notification_id DESC LIMIT $5",
                   values: [tx.appId, actor.userId, options.unreadOnly ?? false, options.before ?? null, limit],
                 });
                 return Object.freeze(result.rows.map(mapRow));
-              }, { readOnly: true })
-            : [];
+              }, { readOnly: true });
         },
         async markRead(actor, notificationId) {
           assertActor(actor);
           if (!validId(notificationId)) throw new NotificationError("INVALID_INPUT", "notificationId is invalid.");
-          await options.database.transaction(appId, async tx => {
+          await config.database.transaction(appId, async tx => {
             const result = await tx.query({ text: "UPDATE public.social_notifications SET read_at=COALESCE(read_at,now()) WHERE app_id=$1 AND notification_id=$2 AND recipient_user_id=$3", values: [tx.appId, notificationId.trim(), actor.userId] });
             if (result.rowCount !== 1) throw new NotificationError("NOT_FOUND", "Notification was not found.");
           });
         },
         async markAllRead(actor) {
           assertActor(actor);
-          return options.database.transaction(appId, async tx => {
+          return config.database.transaction(appId, async tx => {
             const result = await tx.query({ text: "UPDATE public.social_notifications SET read_at=now() WHERE app_id=$1 AND recipient_user_id=$2 AND read_at IS NULL", values: [tx.appId, actor.userId] });
             return result.rowCount;
           });
@@ -110,7 +108,7 @@ export function createNotificationsModule(options: { readonly database: Database
         async delete(actor, notificationId) {
           assertActor(actor);
           if (!validId(notificationId)) throw new NotificationError("INVALID_INPUT", "notificationId is invalid.");
-          await options.database.transaction(appId, async tx => {
+          await config.database.transaction(appId, async tx => {
             const result = await tx.query({ text: "DELETE FROM public.social_notifications WHERE app_id=$1 AND notification_id=$2 AND recipient_user_id=$3", values: [tx.appId, notificationId.trim(), actor.userId] });
             if (result.rowCount !== 1) throw new NotificationError("NOT_FOUND", "Notification was not found.");
           });
