@@ -1,12 +1,13 @@
 # SocialCore
 
-Game-agnostic, multi-application social platform core.
+Game-agnostic social infrastructure for games and applications. Each consuming application owns its own accounts and all user/social data. SocialCore reuses code and infrastructure; it does not create shared identities, friendships, conversations, content, or login sessions across applications.
+
+> **Architecture transition:** the current codebase still contains legacy cross-application identity-linking and consent modules. They are not part of the target product model and are scheduled for removal through compatibility-reviewed code and schema changes. Until that removal is complete, do not enable or expose those legacy APIs in production.
 
 ## Foundation
 
 - App registry and app-local account identity contracts.
-- Optional cross-app identity linking with paired, single-use ownership proofs.
-- Explicit permission-scoped consent (default deny).
+- App-local accounts and provider identities; provider credentials resolve only to accounts inside the selected app.
 - Append-only audit service with per-app SHA-256 hash chaining.
 - PostgreSQL persistence adapters for app registry, identity linking, consent, and audit.
 - Provider-agnostic external credential verification with app-scoped issuer/audience and nonce validation.

@@ -1,52 +1,98 @@
-# SocialCore — Architecture Decision
+# SocialCore Architecture
 
-- Status: Accepted for the extraction foundation
-- Date: 2026-12-16
-- Repository: `sanona611/social-core`
+- Status: Accepted
+- Date: 2026-12-18
+- Product: SocialCore reusable social infrastructure
 
-## Identity model: hybrid
+## Product boundary
 
-1. App accounts own app-local profiles, friends, conversations, presence, moderation state, and game statistics.
-2. Global identity is optional and links app accounts only after proof of control and explicit confirmation.
-3. External identities are login credentials, never SocialCore user IDs.
+SocialCore is a game-agnostic, application-agnostic social core. It is not a standalone social network, messaging product, identity provider, or user directory.
 
-## Tenant isolation and sharing
+Each consuming game or application owns an independent social environment:
 
-- Every app-owned record is scoped by `app_id`; database constraints and server authorization enforce boundaries.
-- Cross-app access defaults to deny and requires explicit per-permission consent.
-- Messages, conversations, reports/evidence, restrictions, and audit records are never cross-app shareable.
-- Never auto-merge by email, username, display name, or provider profile fields.
-- PostgreSQL RLS derives tenant identity from `session_user` and mapped runtime roles. A shared connection authenticated as one tenant role cannot represent multiple tenants merely by changing a request parameter. A privileged/trusted backend connection is a separate deployment model and must enforce app scoping in persistence; do not describe it as RLS-isolated. The host must choose and document one model and restrict credentials accordingly.
+- Its own accounts and authentication lifecycle.
+- Its own profiles, friendships, blocks, conversations, messages, groups, presence, notifications, and moderation state.
+- Its own roles, permissions, and application configuration.
+- Its own retention and deletion lifecycle.
 
-## Audit and security
+SocialCore shares implementation and infrastructure primitives, never user identity or social data by default.
 
-- Security and administrative events are immutable, app-scoped records.
-- Every event identifies actor, action, outcome, resource, and correlation ID.
-- Audit metadata is allowlisted and must never contain credentials, tokens, request bodies, message contents, or moderation evidence.
-- PostgreSQL persistence implements atomic per-app sequence allocation, canonical event hashing, event insertion, and chain-head updates.
-- PostgreSQL chain verification checks sequence continuity, previous-hash links, event hashes, and the stored chain head. A valid chain proves internal consistency, not protection against privileged full rewrites.
-- Hash chains are tamper-evident, not a substitute for protected backups, access controls, external checkpoints, or independent verification.
-- Failed authorization attempts should be recorded with a stable reason code; do not log secrets while recording them.
+## Explicit non-goals
 
-## Runtime trust boundaries
+The core must not provide these as built-in capabilities:
 
-- `SocialCoreClient` is the tenant-facing facade. Its supported operations accept a trusted host-selected app ID and bearer header, authorize a named permission, and derive actor/user IDs only from the verified request principal.
-- `SocialCoreAdmin` is an operational facade. Never expose it through tenant-facing routes.
-- The legacy `SocialCoreRuntime` service properties and raw persistence adapter remain trusted in-process APIs for migration and advanced integrations. They accept explicit IDs and do not independently prove those IDs came from an authenticated request. Do not pass client-controlled actor IDs to them.
-- TypeScript types are not a security boundary. Only server code may construct the runtime, select tenant routing, hold database credentials, or call trusted/admin APIs.
+- Global users or global identities.
+- Cross-application account linking or account merging.
+- Shared login or single sign-on between consuming applications.
+- Cross-application friend lists, conversations, messages, groups, profiles, or content.
+- Cross-application consent-based data sharing.
 
-## Deployment
+Any future cross-application integration would require a separately approved extension, explicit opt-in, authorization, isolation, and audit design. It is not part of the current product scope.
 
-Start as a modular TypeScript package in the consuming backend. PostgreSQL and other infrastructure belong behind ports. No microservices or network hop is required in the first phase.
+## Application isolation
 
-## Extraction sequence
+- Every tenant-owned row is scoped to one application.
+- Every request resolves its application from trusted server-side routing/configuration, never from an untrusted request body.
+- Runtime database access must be restricted to the selected application.
+- PostgreSQL RLS must be enabled and forced where applicable; runtime roles must not own protected tables and must not have BYPASSRLS.
+- Migration/owner credentials and runtime credentials are separate.
+- A shared runtime instance may serve multiple applications only when the database adapter can prove isolation for every operation. Otherwise use a separately authenticated runtime pool per application.
+- No privileged fallback, caller-controlled GUC, or role-switching trick may be used to simulate tenant identity.
 
-1. Domain contracts.
-2. App registry, verified identity linking, and consent engine.
-3. Audit & Security Core with immutable PostgreSQL adapter and chain verification.
-4. PostgreSQL adapters, migrations, runtime tests, and tenant-isolation security tests.
-5. Profiles, usernames, friendships, blocks, presence, messaging, moderation, and public SDK.
+## Core modules
 
-## Production gates
+The supported social primitives are:
 
-Do not enable cross-app identity linking or consent-based reads in production until proof verification, transactional PostgreSQL adapters, authorization checks, audit persistence, and security tests are implemented. Do not treat the tenant-facing facade as a replacement for deployment-level RLS and database-role review.
+1. Authentication and app-local accounts.
+2. App-local profiles.
+3. Friendships and blocks.
+4. Direct messaging and conversation primitives.
+5. Presence.
+6. Notifications and delivery outbox.
+7. Moderation, reports, and moderation evidence.
+8. Authorization and roles.
+9. Audit, rate limiting, health, and maintenance.
+
+A module belongs in the core only when it directly supports independent social services for a consuming application.
+
+## Security invariants
+
+- Secure defaults; disabling protections requires explicit configuration.
+- Authorization derives actor and tenant identifiers from a verified request context.
+- Mutations and their audit records are atomic.
+- Sensitive administrative reads are audited before data access.
+- Audit metadata never contains credentials, tokens, private message bodies, or moderation evidence.
+- Private message content is available to authorized administrators through audited moderation/administrative workflows.
+- Tenant isolation is verified using real restricted runtime database roles, not only superuser-based integration tests.
+- Multi-step operations that must succeed together run in one transaction.
+- Maintenance and retention claims in documentation must correspond to executable code and tests.
+
+## Data lifecycle
+
+Every table must have a documented owner, retention purpose, and deletion mechanism. Account deletion must account for sessions, refresh tokens, messages, moderation evidence, audit obligations, and foreign-key behavior. Retention migrations must not be changed without an approved policy and an upgrade-safe migration plan.
+
+## Runtime and packaging
+
+- Modular monolith; no microservices or network hop by default.
+- PostgreSQL and external providers remain behind adapters/ports.
+- The core must not depend on a specific game, chat platform, or client UI.
+- Platform-specific verification belongs in provider adapters, not in social domain services.
+- Migration paths are resolved relative to the installed package, not the caller's working directory.
+- Builds use a committed lockfile and reproducible CI installation.
+
+## Transition status
+
+The repository is being aligned with this decision. The following legacy areas are known to remain in the current implementation and must be removed or reduced in compatibility-reviewed steps:
+
+- Global identity model, account-linking service, and cross-app consent service.
+- Global registry/capability access paths that require a privileged control-plane connection.
+- Database schema objects that exist only to support cross-app identity/consent.
+- Documentation and tests that describe or assume shared identity and cross-app data sharing.
+
+Do not claim these legacy capabilities have been removed until their runtime wiring, public exports, persistence queries, tests, and schema lifecycle have all been addressed. Existing numbered migrations are immutable; schema cleanup must use new forward-only migrations and preserve upgrade safety.
+
+## Change acceptance
+
+Before adding or retaining a feature, ask: does it directly enable an application to provide its own independent social features? If not, it does not belong in the core.
+
+A security or architecture statement is accepted only when implementation and automated tests enforce it.
