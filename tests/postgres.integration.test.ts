@@ -30,6 +30,27 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
   };
 
   try {
+    await t.test("schema contains no cross-application identity or consent primitives", async () => {
+      const tables = await pool.query(
+        `SELECT to_regclass('public.social_global_identities') AS global_identities,
+                to_regclass('public.social_identity_link_audit') AS identity_link_audit,
+                to_regclass('public.social_consents') AS consents,
+                to_regclass('public.social_consent_audit') AS consent_audit`,
+      );
+      assert.deepEqual(tables.rows[0], {
+        global_identities: null,
+        identity_link_audit: null,
+        consents: null,
+        consent_audit: null,
+      });
+      const accountColumn = await pool.query(
+        `SELECT 1 FROM information_schema.columns
+         WHERE table_schema='public' AND table_name='social_app_accounts'
+           AND column_name='global_user_id'`,
+      );
+      assert.equal(accountColumn.rowCount, 0);
+    });
+
     await t.test("app registry enforces uniqueness", async () => {
       await register(appA, `it-a-${suffix}`);
       await register(appB, `it-b-${suffix}`);

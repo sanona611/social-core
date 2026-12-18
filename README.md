@@ -2,14 +2,12 @@
 
 Game-agnostic social infrastructure for games and applications. Each consuming application owns its own accounts and all user/social data. SocialCore reuses code and infrastructure; it does not create shared identities, friendships, conversations, content, or login sessions across applications.
 
-> **Architecture transition:** the current codebase still contains legacy cross-application identity-linking and consent modules. They are not part of the target product model and are scheduled for removal through compatibility-reviewed code and schema changes. Until that removal is complete, do not enable or expose those legacy APIs in production.
-
 ## Foundation
 
 - App registry and app-local account identity contracts.
 - App-local accounts and provider identities; provider credentials resolve only to accounts inside the selected app.
 - Append-only audit service with per-app SHA-256 hash chaining.
-- PostgreSQL persistence adapters for app registry, identity linking, consent, and audit.
+- PostgreSQL persistence adapters for app registry, app-scoped accounts, and audit.
 - Provider-agnostic external credential verification with app-scoped issuer/audience and nonce validation.
 - Native Google OpenID Connect ID-token verifier using RS256 and Google's rotating JWKS.
 - Telegram Mini App initData verifier with HMAC-SHA-256 validation, freshness checks, and atomic replay prevention.
@@ -184,7 +182,7 @@ MessagingService exposes conversation creation/listing, message sending, cursor-
 
 Clearing history advances only that member's cleared_through_sequence watermark. It does not delete message rows or alter the other participant's history. A later message appears normally for the member who cleared their history. Message history is ordered by a database-generated monotonic sequence and paginated with the returned nextCursor.
 
-The messaging port is a backend persistence boundary, not a client authorization boundary. Resolve actorId/senderId from a verified SocialCore session on the server; never accept those identifiers as authoritative client claims. Keep the PostgreSQL service connection private. App-level RLS prevents cross-app access; membership checks in the adapter prevent access by non-participants. No message content is shared through the cross-app consent engine. Subscription or premium message quotas are intentionally not enforced by this foundation and can be added as a separate policy before calling sendMessage.
+The messaging port is a backend persistence boundary, not a client authorization boundary. Resolve actorId/senderId from a verified SocialCore session on the server; never accept those identifiers as authoritative client claims. Keep the PostgreSQL service connection private. App-level RLS prevents cross-app access; membership checks in the adapter prevent access by non-participants. Cross-application data sharing is not implemented; messages remain app-local. Subscription or premium message quotas are intentionally not enforced by this foundation and can be added as a separate policy before calling sendMessage.
 
 Apply migration 009 after migration 008 before using the messaging adapter.
 
@@ -239,8 +237,7 @@ const friends = await presence.friends({ appId, viewerId: userId });
 
 - Run migrations before using the persistence adapter.
 - Authentication provider adapters must verify signatures and key trust; claim validation alone is not cryptographic verification.
-- The adapter does not implement ownership-proof verification. Supply a production proof verifier separately.
-- Authorization and app-status checks remain server responsibilities and must be applied before invoking cross-app operations.
+- Authorization and app-status checks remain server responsibilities and must be applied before invoking app-scoped operations.
 - Hash chains are tamper-evident, not tamper-proof. Protect backups and periodically verify/export chain checkpoints independently.
 - Audit metadata must never contain credentials, tokens, request bodies, message contents, or moderation evidence.
 
@@ -292,7 +289,7 @@ Apply migration 010 after migration 009. `NotificationsService` provides an app-
 
 A newly inserted message creates its recipient's in-app notification and an outbox event in the same PostgreSQL transaction. Idempotent message retries do not create duplicate notifications or outbox events. The default preference is enabled; an explicit disabled preference suppresses both inbox and outbox records for that notification type. The outbox uses leases and retry scheduling so a separate worker can deliver events at least once; downstream providers should use `eventId` or `eventKey` for idempotency. Provider delivery is intentionally an adapter responsibility and is not coupled to Telegram, email, or push services.
 
-Resolve user IDs from verified server sessions. The `userId` passed to `markRead` and `markConversationRead` must be the authenticated acting account, never a target account selected by an administrator or client. Conversation read receipts are updated only for the matching conversation member. Administrative/moderation inspection, when implemented, must use a separate read-only path and must never invoke notification mark-as-read or conversation read-receipt operations on behalf of the inspected user. An administrator viewing a message therefore cannot clear the recipient's unread notification or advance that recipient's `last_read_sequence`; only the recipient's own authenticated action can do so. Integration tests cover this boundary. Do not expose outbox claiming or completion methods to untrusted clients. Notification and messaging data remain app-scoped and are not shared by cross-app consent.
+Resolve user IDs from verified server sessions. The `userId` passed to `markRead` and `markConversationRead` must be the authenticated acting account, never a target account selected by an administrator or client. Conversation read receipts are updated only for the matching conversation member. Administrative/moderation inspection, when implemented, must use a separate read-only path and must never invoke notification mark-as-read or conversation read-receipt operations on behalf of the inspected user. An administrator viewing a message therefore cannot clear the recipient's unread notification or advance that recipient's `last_read_sequence`; only the recipient's own authenticated action can do so. Integration tests cover this boundary. Do not expose outbox claiming or completion methods to untrusted clients. Notification and messaging data remain app-scoped and are never shared across applications.
 
 
 ## Moderation reports
@@ -339,7 +336,7 @@ Apply migration 014 after migration 013. Users may appeal their own warnings and
 
 The root package exports a PostgreSQL-backed runtime that wires the current service graph from one shared `pg.Pool`. Use `createSocialCore({ pool })` when the host owns pool lifecycle, or `createSocialCoreFromConnectionString({ connectionString })` when SocialCore should create and close its own pool. Call `await runtime.close()` during graceful shutdown; it is idempotent and only closes pools owned by the runtime.
 
-The runtime exposes the app registry, capability service, authentication-session primitives, access-token authenticator, identity registry, authorization, profiles, friendships, messaging, notifications, moderation, presence, audit, audit-chain verification, and consent services. Identity linking is intentionally unavailable (`runtime.identityLinking === null`) until the host supplies an `AccountProofVerifier` that atomically verifies and consumes both account proofs. Provider credential verification and Telegram bot-token configuration remain host responsibilities; the runtime does not invent provider secrets or trust client-supplied identity/session identifiers.
+The runtime exposes the app registry, capability service, authentication-session primitives, access-token authenticator, app-scoped external identity registry, authorization, profiles, friendships, messaging, notifications, moderation, presence, audit, and audit-chain verification. Each application owns its accounts and provider identities. Global identities, account linking, consent-based sharing, and cross-application social data are not supported. Provider credential verification and Telegram bot-token configuration remain host responsibilities; the runtime does not invent provider secrets or trust client-supplied identity/session identifiers.
 
 ```ts
 import { createSocialCoreFromConnectionString } from "@social-core/core";

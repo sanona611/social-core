@@ -82,14 +82,9 @@ Every table must have a documented owner, retention purpose, and deletion mechan
 
 ## Transition status
 
-The repository is being aligned with this decision. The following legacy areas are known to remain in the current implementation and must be removed or reduced in compatibility-reviewed steps:
+The cross-application identity and consent model has been removed from the runtime, public API, persistence adapter, and integration tests. Migration 024 removes its legacy database tables and the nullable account-link column without rewriting previously applied migrations. Existing installations must apply all pending migrations before deploying the updated persistence adapter.
 
-- Global identity model, account-linking service, and cross-app consent service.
-- Global registry/capability access paths that require a privileged control-plane connection.
-- Database schema objects that exist only to support cross-app identity/consent.
-- Documentation and tests that describe or assume shared identity and cross-app data sharing.
-
-Do not claim these legacy capabilities have been removed until their runtime wiring, public exports, persistence queries, tests, and schema lifecycle have all been addressed. Existing numbered migrations are immutable; schema cleanup must use new forward-only migrations and preserve upgrade safety.
+The app registry and capability control-plane boundaries remain separate concerns and must continue to be reviewed independently of user identity.
 
 ## Change acceptance
 
