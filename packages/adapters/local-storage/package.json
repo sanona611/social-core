@@ -11,5 +11,6 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js"
   },
+  "dependencies": { "@social-core/core-foundation": "file:../../core" },
   "devDependencies": { "@types/node": "^22.15.30", "typescript": "^5.8.3" }
 }
