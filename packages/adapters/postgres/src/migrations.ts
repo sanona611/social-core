@@ -39,7 +39,8 @@ export class PostgresMigrationManager {
   }
 
   async migrate(migrations: readonly PostgresMigration[]): Promise<MigrationStatus> {
-    this.validateSequence(migrations);
+    const ordered = [...migrations].sort((a, b) => a.version - b.version);
+    this.validateSequence(ordered);
     const client = await this.pool.connect();
     let locked = false;
     try {
@@ -50,17 +51,9 @@ export class PostgresMigrationManager {
         "SELECT version, name, checksum FROM social_core_schema_migrations ORDER BY version",
       );
       const applied = rows.rows;
-      this.validateKnownVersions(migrations, applied.map((row) => Number(row.version)));
+      this.validateApplied(ordered, applied);
 
-      const byVersion = new Map(migrations.map((migration) => [migration.version, migration]));
-      for (const row of applied) {
-        const migration = byVersion.get(Number(row.version));
-        if (!migration || migration.name !== row.name || this.checksum(migration.sql) !== row.checksum.trim()) {
-          throw new Error(`Migration drift detected at version ${row.version}; applied migrations are immutable.`);
-        }
-      }
-
-      for (const migration of migrations) {
+      for (const migration of ordered) {
         if (applied.some((row) => Number(row.version) === migration.version)) continue;
         await client.query("BEGIN");
         try {
@@ -76,7 +69,7 @@ export class PostgresMigrationManager {
         }
       }
       return {
-        applied: migrations.map((migration) => migration.version),
+        applied: ordered.map((migration) => migration.version),
         pending: [],
       };
     } finally {
@@ -106,10 +99,20 @@ export class PostgresMigrationManager {
     }
   }
 
-  private validateKnownVersions(migrations: readonly PostgresMigration[], applied: readonly number[]): void {
-    const known = new Set(migrations.map((migration) => migration.version));
-    for (const version of applied) {
-      if (!known.has(version)) throw new Error(`Database contains unknown migration version ${version}.`);
+  private validateApplied(
+    migrations: readonly PostgresMigration[],
+    applied: readonly { version: number; name: string; checksum: string }[],
+  ): void {
+    const byVersion = new Map(migrations.map((migration) => [migration.version, migration]));
+    let expected = 1;
+    for (const row of applied) {
+      const version = Number(row.version);
+      if (version !== expected++) throw new Error(`Migration history gap: expected version ${expected - 1}.`);
+      const migration = byVersion.get(version);
+      if (!migration) throw new Error(`Database contains unknown migration version ${version}.`);
+      if (migration.name !== row.name || this.checksum(migration.sql) !== row.checksum.trim()) {
+        throw new Error(`Migration drift detected at version ${version}; applied migrations are immutable.`);
+      }
     }
   }
 
