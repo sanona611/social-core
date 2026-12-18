@@ -1,4 +1,4 @@
-import { Pool, type PoolConfig, type PoolClient } from "pg";
+import { Pool, type PoolConfig } from "pg";
 import type {
   DatabaseAdapter,
   QueryResult,
@@ -91,10 +91,6 @@ export class PostgresDatabase implements DatabaseAdapter {
       }
       throw error;
     } finally {
-      // If rollback itself failed, the client was already released as broken.
-      if (began) {
-        // The rollback path above resets began only after a successful rollback.
-      }
       if (!released) client.release();
     }
   }
