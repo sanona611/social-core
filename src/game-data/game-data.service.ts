@@ -6,9 +6,9 @@ import { InvalidGameDataInputError } from "./game-data.types.js";
 export interface GameDataServiceOptions {
   readonly capabilities: AppCapabilityChecker;
   readonly now?: () => Date;
-  readonly maxDocumentBytes?: number;
+  readonly maxPatchBytes?: number;
 }
-const DEFAULT_MAX_DOCUMENT_BYTES = 16 * 1024;
+const DEFAULT_MAX_PATCH_BYTES = 16 * 1024;
 const MAX_DEPTH = 8;
 const MAX_KEYS = 128;
 const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor"]);
@@ -39,22 +39,22 @@ function validateDocument(value: unknown, maxBytes: number): asserts value is Pl
   }
   const serialized = JSON.stringify(value);
   if (serialized === undefined || Buffer.byteLength(serialized, "utf8") > maxBytes) {
-    throw new InvalidGameDataInputError(`Game data cannot exceed ${maxBytes} bytes.`);
+    throw new InvalidGameDataInputError(`Game data patch cannot exceed ${maxBytes} bytes.`);
   }
 }
 
 export class GameDataService {
   private readonly now: () => Date;
-  private readonly maxDocumentBytes: number;
+  private readonly maxPatchBytes: number;
   constructor(
     private readonly repository: PlayerGameDataRepository,
     private readonly options: GameDataServiceOptions,
   ) {
     if (!options?.capabilities) throw new TypeError("GameDataService requires an AppCapabilityChecker.");
     this.now = options.now ?? (() => new Date());
-    this.maxDocumentBytes = options.maxDocumentBytes ?? DEFAULT_MAX_DOCUMENT_BYTES;
-    if (!Number.isSafeInteger(this.maxDocumentBytes) || this.maxDocumentBytes < 256 || this.maxDocumentBytes > 16 * 1024) {
-      throw new TypeError("maxDocumentBytes must be an integer between 256 and 16384.");
+    this.maxPatchBytes = options.maxPatchBytes ?? DEFAULT_MAX_PATCH_BYTES;
+    if (!Number.isSafeInteger(this.maxPatchBytes) || this.maxPatchBytes < 256 || this.maxPatchBytes > 16 * 1024) {
+      throw new TypeError("maxPatchBytes must be an integer between 256 and 16384.");
     }
   }
 
@@ -75,7 +75,7 @@ export class GameDataService {
   }): Promise<PlayerGameData> {
     this.validateIdentity(input.appId, input.appUserId);
     await this.requireCapability(input.appId);
-    validateDocument(input.patch, this.maxDocumentBytes);
+    validateDocument(input.patch, this.maxPatchBytes);
     const now = this.now();
     if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new TypeError("Game Data clock must return a valid Date.");
     return this.repository.mergePlayerData({ ...input, now: new Date(now.getTime()) });
