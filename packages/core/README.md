@@ -44,7 +44,7 @@ const actor = await social.authenticate(request.headers.authorization);
 social.assertActor(actor);
 ```
 
-The provider must verify credentials and app membership. It must not trust a raw user ID supplied by the client. Keep this integration on the server.
+The provider must verify credentials and app membership. It must not trust a raw user ID supplied by the client. Keep this integration on the server.\n\nIf the host already authenticated the request itself, trusted server code may call `social.issueActor({ userId: session.userId })`. This is a privileged server-side bridge; never expose it through a client-facing endpoint.
 
 ## App context
 
