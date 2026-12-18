@@ -36,7 +36,7 @@ const canonical = (event: Omit<AuditEvent,"sequence"|"previousHash"|"eventHash">
   appId:event.appId,eventId:event.eventId,actorId:event.actorId,action:event.action,
   resourceType:event.resourceType,resourceId:event.resourceId ?? null,outcome:event.outcome,
   reasonCode:event.reasonCode ?? null,correlationId:event.correlationId,
-  metadata:event.metadata ?? {},occurredAt:event.occurredAt.toISOString()
+  metadata:Object.fromEntries(Object.entries(event.metadata ?? {}).sort(([a],[b])=>a.localeCompare(b))),occurredAt:event.occurredAt.toISOString()
 });
 const map = (r: Row): AuditEvent => Object.freeze({
   appId:String(r.app_id),sequence:String(r.sequence),eventId:String(r.event_id),
