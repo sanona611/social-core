@@ -12,6 +12,7 @@ on:
     paths:
       - "packages/core/**"
       - "packages/adapters/postgres/**"
+      - "packages/modules/profiles/**"
       - ".github/workflows/postgres-adapter.yml"
 
 jobs:
