@@ -12,7 +12,7 @@ Framework-neutral lifecycle, module registry, application context, and host-owne
 - Rejection of fabricated or cross-instance actor contexts.
 - Stable typed error codes.
 
-No database, authentication vendor, profile, friendship, messaging, or game logic belongs in this package.
+No database vendor implementation, profile, friendship, messaging, or game logic belongs in this package. The package exports vendor-neutral database contracts from `database.ts`.
 
 ## Development
 
