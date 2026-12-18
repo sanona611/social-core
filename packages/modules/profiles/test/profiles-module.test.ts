@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { equal, rejects, throws } from "node:assert/strict";
+import { equal, rejects } from "node:assert/strict";
 import {
   SocialCore,
   type DatabaseAdapter,
@@ -52,7 +52,7 @@ test("creates and reads an app-scoped profile", async () => {
     modules: [createProfilesModule({ database })],
   });
   const actor = core.issueActor({ userId: "user-1" });
-  const profiles = core.getModule<ReturnType<typeof createProfilesModule> extends never ? never : import("../src/profiles-module.js").ProfilesServices>("profiles");
+  const profiles = core.getModule<import("../src/profiles-module.js").ProfilesServices>("profiles");
 
   const saved = await profiles.updateMyProfile(actor, {
     displayName: "  Ada  ",
@@ -71,8 +71,8 @@ test("rejects fabricated actors before database access", async () => {
     modules: [createProfilesModule({ database: createDatabase() })],
   });
   const profiles = core.getModule<import("../src/profiles-module.js").ProfilesServices>("profiles");
-  throws(
-    () => profiles.getMyProfile({ appId: "actor-check", userId: "forged" }),
+  await rejects(
+    profiles.getMyProfile({ appId: "actor-check", userId: "forged" }),
     /Actor context was not issued/,
   );
   await core.close();
