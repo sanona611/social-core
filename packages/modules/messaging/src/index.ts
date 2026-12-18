@@ -78,7 +78,7 @@ const idempotencyLock = async (tx: TenantTransaction, appId: string, senderId: s
   });
 };
 const assertPairAvailable = async (tx: TenantTransaction, a: string, b: string): Promise<void> => {
-  const result = await tx.query<{ accepted: boolean; blocked: boolean }>({
+  const result = await tx.query<{ accepted: boolean; blocked: boolean; account_restricted: boolean }>({
     text: `SELECT
       EXISTS (SELECT 1 FROM public.social_friendships f WHERE f.app_id=$1 AND f.status='accepted' AND f.least_user_id=LEAST($2,$3) AND f.greatest_user_id=GREATEST($2,$3)) AS accepted,
       EXISTS (SELECT 1 FROM public.social_user_blocks b WHERE b.app_id=$1 AND ((b.blocker_id=$2 AND b.blocked_id=$3) OR (b.blocker_id=$3 AND b.blocked_id=$2))) AS blocked,
