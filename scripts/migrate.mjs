@@ -125,6 +125,24 @@ async function main() {
       await client.query("SELECT pg_advisory_lock(hashtext($1))", [LOCK_KEY]);
       locked = true;
     }
+    if (mode === "status") {
+      // Status is intentionally read-only. An uninitialized database has no
+      // migration history yet, and inspecting it must not create that table.
+      const history = await client.query(
+        "SELECT to_regclass('public.social_schema_migrations') IS NOT NULL AS present",
+      );
+      const applied = history.rows[0].present ? await readApplied(client) : [];
+      await verifyApplied(migrations, applied);
+      const appliedVersions = new Set(applied.map((row) => row.version));
+      const pending = migrations.filter((item) => !appliedVersions.has(item.version));
+      for (const migration of migrations) {
+        process.stdout.write(`${appliedVersions.has(migration.version) ? "applied" : "pending"} ${String(migration.version).padStart(3, "0")} ${migration.filename}\\n`);
+      }
+      process.stdout.write(`Applied: ${applied.length}; pending: ${pending.length}.\\n`);
+      if (pending.length) process.exitCode = 2;
+      return;
+    }
+
     await ensureHistoryTable(client);
     if (mode === "baseline") {
       await baseline(client, migrations);
@@ -134,14 +152,6 @@ async function main() {
     await verifyApplied(migrations, applied);
     const appliedVersions = new Set(applied.map((row) => row.version));
     const pending = migrations.filter((item) => !appliedVersions.has(item.version));
-    if (mode === "status") {
-      for (const migration of migrations) {
-        process.stdout.write(`${appliedVersions.has(migration.version) ? "applied" : "pending"} ${String(migration.version).padStart(3, "0")} ${migration.filename}\n`);
-      }
-      process.stdout.write(`Applied: ${applied.length}; pending: ${pending.length}.\n`);
-      if (pending.length) process.exitCode = 2;
-      return;
-    }
     for (const migration of pending) {
       await client.query("BEGIN");
       try {
