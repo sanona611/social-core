@@ -143,6 +143,8 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         ));
         await roleClient.query("ROLLBACK");
       } finally {
+        try { await roleClient.query("ROLLBACK"); } catch {}
+        try { await roleClient.query("RESET SESSION AUTHORIZATION"); } catch {}
         roleClient.release();
         await pool.query("DELETE FROM social_app_runtime_roles WHERE role_name=$1", [roleName]);
         await pool.query('DROP ROLE IF EXISTS "' + roleName + '"');
