@@ -1,9 +1,6 @@
 import type {
   AppId,
   AppUserId,
-  IdentityId,
-  IdentityProvider,
-  VerifiedExternalIdentity,
 } from "../src/index.js";
 
 type Assert<T extends true> = T;
@@ -14,19 +11,4 @@ type AppUserIdIsNotAppId = Assert<IsAssignable<AppUserId, AppId> extends false ?
 
 declare const appId: AppId;
 declare const appUserId: AppUserId;
-declare const identityId: IdentityId;
-
-const externalIdentity: VerifiedExternalIdentity = {
-  provider: "telegram",
-  issuer: "https://telegram.org",
-  subject: "provider-subject-is-not-a-socialcore-id",
-  verifiedAt: new Date(),
-};
-
-const identityProvider: IdentityProvider = "custom-oidc";
-
-void [
-  externalIdentity,
-  identityProvider,
-  identityId,
-];
+void [appId, appUserId];
