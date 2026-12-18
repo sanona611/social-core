@@ -91,3 +91,27 @@ test("validates profile fields", async () => {
   );
   await core.close();
 });
+
+test("isolates profiles between SocialCore app instances", async () => {
+  const database = createDatabase();
+  const appA = await SocialCore.create({
+    app: { id: "app-a" },
+    modules: [createProfilesModule({ database })],
+  });
+  const appB = await SocialCore.create({
+    app: { id: "app-b" },
+    modules: [createProfilesModule({ database })],
+  });
+  const actorA = appA.issueActor({ userId: "shared-user" });
+  const actorB = appB.issueActor({ userId: "shared-user" });
+  const profilesA = appA.getModule<import("../src/profiles-module.js").ProfilesServices>("profiles");
+  const profilesB = appB.getModule<import("../src/profiles-module.js").ProfilesServices>("profiles");
+
+  await profilesA.updateMyProfile(actorA, { displayName: "Alpha" });
+  equal(await profilesB.getMyProfile(actorB), null);
+  await profilesB.updateMyProfile(actorB, { displayName: "Beta" });
+  equal((await profilesA.getMyProfile(actorA))?.displayName, "Alpha");
+  equal((await profilesB.getMyProfile(actorB))?.displayName, "Beta");
+  await appA.close();
+  await appB.close();
+});
