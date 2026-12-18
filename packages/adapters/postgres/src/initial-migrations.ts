@@ -35,4 +35,13 @@ CREATE INDEX social_profiles_app_created_idx
   ON public.social_profiles (app_id, created_at DESC);
 `,
   },
+  {
+    version: 2,
+    name: "profile_avatar_key",
+    sql: `-- Avatar references remain tenant-owned through the existing profile RLS policy.
+ALTER TABLE public.social_profiles
+  ADD COLUMN avatar_key text NULL
+  CHECK (avatar_key IS NULL OR length(btrim(avatar_key)) BETWEEN 1 AND 160);
+`,
+  },
 ]);
