@@ -2,7 +2,7 @@
 
 **Status:** Stage 19.1 design proposal  
 **Target:** SocialCore public repository, `main`  
-**Implementation status:** No runtime code or database schema is introduced by this document.
+**Implementation status:** Stage 19.2 minimal player save API and PostgreSQL storage are implemented on this feature branch; advanced modules remain proposals.
 
 ## 1. Purpose
 
@@ -206,7 +206,7 @@ The engine must also define configurable, bounded limits for document size, key 
 
 ## 10. Proposed API shape
 
-The following is a conceptual target, not a committed public API contract:
+The following is the initial implemented API surface for Stage 19.2; advanced methods remain conceptual and are not implemented:
 
 ```ts
 // Simple path
@@ -251,7 +251,7 @@ No existing social module should import or depend on Game Data.
 Suggested implementation sequence after this design is reviewed:
 
 - **19.1 Architecture:** agree on boundaries, progressive DX, storage split, and trust model.
-- **19.2 Minimal Player Data:** app-scoped player JSONB save/read/patch, guarded facade, migrations, tests.
+- **19.2 Minimal Player Data:** implemented on this branch: app-scoped JSONB read/patch, protected facade, opt-in capability, migration 025, and service tests.
 - **19.3 Schema and Collections:** opt-in validation, versions, collections, pagination, bounded queries.
 - **19.4 Catalog and Inventory:** catalog definitions, ownership, equipped state, trusted grants.
 - **19.5 Wallet and Transactions:** ledger, atomic balance operations, idempotency, audit.
