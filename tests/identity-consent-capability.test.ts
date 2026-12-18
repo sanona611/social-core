@@ -177,3 +177,30 @@ test("identity linking isolates its result and persistence snapshot from reposit
   assert.equal(persisted.auditEvent.accounts[0].appUserId, "changed-audit");
   assert.equal(expected.toISOString(), "2026-02-03T04:05:06.000Z");
 });
+
+
+test("identity linking rejects non-canonical identifiers and non-boolean proof verifier results", async () => {
+  let verifierCalls = 0;
+  let persistenceCalls = 0;
+  const capabilities = { async assertEnabled() {}, async isEnabled() { return true; } };
+  const service = new IdentityLinkingService(
+    { async verifyAndConsumePair() { verifierCalls++; return { valid: true } as unknown as boolean; } },
+    { async linkAccountsAtomically() { persistenceCalls++; } },
+    { generate: () => "global" as GlobalUserId },
+    () => new Date(),
+    capabilities,
+  );
+  const validInput = {
+    first: { appId: "game-a" as AppId, appUserId: "player-a" as AppUserId, token: "proof-a" },
+    second: { appId: "game-b" as AppId, appUserId: "player-b" as AppUserId, token: "proof-b" },
+    confirmed: true as const,
+  };
+  await assert.rejects(() => service.linkAccounts({
+    ...validInput,
+    first: { ...validInput.first, appUserId: " player-a " as AppUserId },
+  }), { code: "INVALID_ACCOUNT_LINK_REQUEST" });
+  assert.equal(verifierCalls, 0);
+  await assert.rejects(() => service.linkAccounts(validInput), { code: "ACCOUNT_OWNERSHIP_PROOF_INVALID" });
+  assert.equal(verifierCalls, 1);
+  assert.equal(persistenceCalls, 0);
+});

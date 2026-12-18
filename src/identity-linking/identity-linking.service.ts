@@ -39,8 +39,8 @@ export class IdentityLinkingService {
     if (input.confirmed !== true) throw new InvalidAccountLinkRequestError("Explicit confirmation is required.");
     for (const proof of [first, second]) {
       if (!proof || typeof proof !== "object"
-        || typeof proof.appId !== "string" || !proof.appId.trim() || proof.appId.length > 128
-        || typeof proof.appUserId !== "string" || !proof.appUserId.trim() || proof.appUserId.length > 128
+        || typeof proof.appId !== "string" || !proof.appId.trim() || proof.appId !== proof.appId.trim() || proof.appId.length > 128
+        || typeof proof.appUserId !== "string" || !proof.appUserId.trim() || proof.appUserId !== proof.appUserId.trim() || proof.appUserId.length > 128
         || typeof proof.token !== "string" || !proof.token.trim() || proof.token.length > 4096) {
         throw new InvalidAccountLinkRequestError("Both account identifiers and ownership proof tokens are required.");
       }
@@ -58,7 +58,7 @@ export class IdentityLinkingService {
     // Validate all locally generated values before consuming either single-use proof.
     const createdAt = this.currentTime();
     const globalUserId = this.ids.generate();
-    if (typeof globalUserId !== "string" || !globalUserId.trim() || globalUserId.length > 128) {
+    if (typeof globalUserId !== "string" || !globalUserId.trim() || globalUserId !== globalUserId.trim() || globalUserId.length > 128) {
       throw new InvalidAccountLinkRequestError("Global user ID generator returned an invalid identifier.");
     }
     const globalIdentity: GlobalIdentity = {
@@ -71,7 +71,7 @@ export class IdentityLinkingService {
     const firstProof = { ...first };
     const secondProof = { ...second };
     const bothVerified = await this.proofs.verifyAndConsumePair(firstProof, secondProof);
-    if (!bothVerified) throw new AccountOwnershipProofError();
+    if (bothVerified !== true) throw new AccountOwnershipProofError();
 
     const auditEvent: IdentityLinkAuditEvent = {
       type: "identity.accounts_linked",
