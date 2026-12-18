@@ -1,4 +1,5 @@
 name: PostgreSQL Adapter
+# Moderation reporting, enforcement and appeals are covered by this workflow.
 # Search & Discovery is validated alongside all existing modules.
 
 on:
