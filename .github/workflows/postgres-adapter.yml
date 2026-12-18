@@ -137,3 +137,5 @@ jobs:
           npm install
           npm run typecheck
           npm test
+
+# Analytics aggregate metrics are covered by this workflow.
