@@ -143,7 +143,7 @@ if (target.status === "success" && target.value) {
 }
 ```
 
-## 5. استفاده از API امن کاربر
+## 6. استفاده از API امن کاربر
 
 در هر درخواست، appId را از host mapping یا پیکربندی مورد اعتماد سرور تعیین کنید. توکن Bearer را از هدر Authorization بخوانید. facade کاربر شناسه حساب و actor را از principal احراز‌شده استخراج می‌کند:
 
@@ -167,7 +167,7 @@ const sent = await social.client.messaging.sendMessage({
 
 خروجی facade یک envelope با وضعیت `success` یا `error` است؛ پاسخ آن را در adapter HTTP خود به status code مناسب تبدیل کنید. برای درخواست‌های tenant-facing از `social.client` استفاده کنید، نه سرویس‌های سطح پایین یا `social.persistence`.
 
-## 6. تمدید نشست
+## 7. تمدید نشست
 
 ```ts
 const rotated = await social.rotateRefreshToken({
@@ -178,7 +178,7 @@ const rotated = await social.rotateRefreshToken({
 
 فقط جفت توکن جدید را برگردانید. refresh token قبلی یک‌بارمصرف است؛ در صورت تشخیص استفاده مجدد، نشست آلوده تلقی می‌شود و کاربر باید دوباره احراز هویت کند.
 
-## 7. سلامت، نگهداری و خاموش‌سازی
+## 8. سلامت، نگهداری و خاموش‌سازی
 
 ```ts
 const health = await social.health.check();

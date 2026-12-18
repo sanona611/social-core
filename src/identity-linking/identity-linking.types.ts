@@ -45,8 +45,10 @@ export interface IdentityLinkingPort {
 }
 
 export interface AccountProofVerifier {
-  /** Validates and consumes a single-use proof bound to the exact app/account pair. */
-  /** Validates and consumes both single-use proofs atomically, or consumes neither. */
+  /**
+   * Validates both proofs and consumes them atomically, or consumes neither.
+   * Implementations must bind each token to its exact app/account pair.
+   */
   verifyAndConsumePair(
     first: AccountOwnershipProof,
     second: AccountOwnershipProof,
