@@ -69,6 +69,8 @@ jobs:
           npm run test:postgres
       - name: Build
         run: npm run build
+      - name: Validate benchmark script syntax
+        run: node --check scripts/benchmark-presence.mjs
       - name: Build Telegram bot and Mini App
         run: |
           cd examples/telegram-bot
