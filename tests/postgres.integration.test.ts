@@ -5,7 +5,7 @@ import { Pool } from "pg";
 import { PostgresPersistence } from "../src/postgres/postgres.persistence.js";
 import { PostgresAppRegistryPersistence } from "../src/postgres/app-registry.persistence.js";
 import { PostgresPresencePersistence } from "../src/postgres/presence.persistence.js";
-import type { AppId, AppUserId, GlobalUserId, IdentityId } from "../src/identity/identity.types.js";
+import type { AppId, AppUserId, IdentityId } from "../src/identity/identity.types.js";
 import type { AppRegistration } from "../src/app-registry/app-registry.types.js";
 import type { AuditEvent } from "../src/audit/audit.types.js";
 
@@ -492,57 +492,6 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         /CURRENT_SESSION_NOT_OWNED_OR_REVOKED/,
       );
     });
-
-    await t.test("concurrent consent grants create one active consent and one audit event", async () => {
-      const globalUserId = `it-user-${suffix}` as GlobalUserId;
-      await pool.query(
-        "INSERT INTO social_global_identities(global_user_id,created_at) VALUES($1,$2)",
-        [globalUserId, now],
-      );
-      const createGrant = (id: string) => {
-        const consent = {
-          id, globalUserId, sourceAppId: appA, targetAppId: appB,
-          permission: "profile.display_name" as const, grantedAt: now,
-          revokedAt: null, policyVersion: "integration-v1",
-        };
-        return persistence.grantAtomically({
-          consent,
-          auditEvent: {
-            type: "consent.granted", consentId: id, globalUserId, sourceAppId: appA,
-            targetAppId: appB, permission: consent.permission,
-            policyVersion: consent.policyVersion, occurredAt: now,
-          },
-        });
-      };
-      const [first, second] = await Promise.all([
-        createGrant(`consent-1-${suffix}`), createGrant(`consent-2-${suffix}`),
-      ]);
-      assert.equal(first.id, second.id);
-      const rows = await pool.query(
-        "SELECT count(*)::int AS count FROM social_consents WHERE global_user_id=$1 AND source_app_id=$2 AND target_app_id=$3 AND permission=$4 AND revoked_at IS NULL",
-        [globalUserId, appA, appB, "profile.display_name"],
-      );
-      assert.equal(rows.rows[0].count, 1);
-      const audit = await pool.query(
-        "SELECT count(*)::int AS count FROM social_consent_audit WHERE global_user_id=$1",
-        [globalUserId],
-      );
-      assert.equal(audit.rows[0].count, 1);
-      const revoked = await persistence.revokeAtomically({
-        consentId: first.id, globalUserId, sourceAppId: appA, targetAppId: appB,
-        permission: "profile.display_name", revokedAt: new Date(now.getTime() + 1000),
-        auditEvent: {
-          type: "consent.revoked", consentId: first.id, globalUserId, sourceAppId: appA,
-          targetAppId: appB, permission: "profile.display_name",
-          policyVersion: "integration-v1", occurredAt: new Date(now.getTime() + 1000),
-        },
-      });
-      assert.ok(revoked?.revokedAt);
-      assert.equal(await persistence.findActive({
-        globalUserId, sourceAppId: appA, targetAppId: appB, permission: "profile.display_name",
-      }), null);
-    });
-
 
     await t.test("app profiles persist atomically with app-scoped usernames", async () => {
       const userA = `profile-a-${suffix}` as AppUserId;
@@ -1184,84 +1133,6 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       );
       assert.deepEqual(remaining.rows[0],{nonces:1,replays:1});
       await assert.rejects(persistence.pruneExpiredSecurityArtifacts({now,limit:0}));
-    });
-    await t.test("identity-link lock ordering is stable for delimiter-colliding account keys", async () => {
-      const prefix = `it-lock-${suffix}`;
-      const firstApp = `${prefix}:a` as AppId;
-      const secondApp = prefix as AppId;
-      await register(firstApp, `it-lock-a-${suffix}`);
-      await register(secondApp, `it-lock-b-${suffix}`);
-      // Distinct tuples previously produced the same concatenated sort key.
-      const firstUser = "c" as AppUserId;
-      const secondUser = "a:c" as AppUserId;
-      await pool.query(
-        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($3,$4)",
-        [firstApp, firstUser, secondApp, secondUser],
-      );
-      const attempt = (id: string, reverse: boolean) => {
-        const globalUserId = id as GlobalUserId;
-        const first = { appId: firstApp, appUserId: firstUser };
-        const second = { appId: secondApp, appUserId: secondUser };
-        const accounts = reverse ? [second, first] as const : [first, second] as const;
-        return persistence.linkAccountsAtomically({
-          globalIdentity: { id: globalUserId, createdAt: now },
-          first: accounts[0],
-          second: accounts[1],
-          auditEvent: {
-            type: "identity.accounts_linked", globalUserId, accounts, occurredAt: now,
-          },
-        });
-      };
-      const outcomes = await Promise.allSettled([
-        attempt(`it-lock-global-1-${suffix}`, false),
-        attempt(`it-lock-global-2-${suffix}`, true),
-      ]);
-      assert.equal(outcomes.filter((item) => item.status === "fulfilled").length, 1);
-      const rejected = outcomes.find((item) => item.status === "rejected");
-      assert.ok(rejected && rejected.status === "rejected");
-      assert.match(String(rejected.reason), /ACCOUNT_LINK_CONFLICT/);
-      const linked = await pool.query(
-        "SELECT count(*)::int AS count FROM social_app_accounts WHERE (app_id=$1 AND app_user_id=$2) OR (app_id=$3 AND app_user_id=$4)",
-        [firstApp, firstUser, secondApp, secondUser],
-      );
-      assert.equal(linked.rows[0].count, 2);
-    });
-
-    await t.test("identity linking is atomic under concurrent attempts", async () => {
-      const user1 = `it-account-1-${suffix}` as AppUserId;
-      const user2 = `it-account-2-${suffix}` as AppUserId;
-      await pool.query(
-        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($3,$4)",
-        [appA, user1, appB, user2],
-      );
-      const attempt = (id: string) => {
-        const globalUserId = id as GlobalUserId;
-        const accounts = [
-          { appId: appA, appUserId: user1 }, { appId: appB, appUserId: user2 },
-        ] as const;
-        return persistence.linkAccountsAtomically({
-          globalIdentity: { id: globalUserId, createdAt: now },
-          first: accounts[0], second: accounts[1],
-          auditEvent: {
-            type: "identity.accounts_linked", globalUserId, accounts, occurredAt: now,
-          },
-        });
-      };
-      const outcomes = await Promise.allSettled([
-        attempt(`it-global-1-${suffix}`), attempt(`it-global-2-${suffix}`),
-      ]);
-      assert.equal(outcomes.filter((item) => item.status === "fulfilled").length, 1);
-      assert.equal(outcomes.filter((item) => item.status === "rejected").length, 1);
-      const linked = await pool.query(
-        "SELECT count(*)::int AS count FROM social_app_accounts WHERE app_user_id IN ($1,$2) AND global_user_id IS NOT NULL",
-        [user1, user2],
-      );
-      assert.equal(linked.rows[0].count, 2);
-      const audit = await pool.query(
-        "SELECT count(*)::int AS count FROM social_identity_link_audit WHERE global_user_id LIKE $1",
-        [`it-global-%-${suffix}`],
-      );
-      assert.equal(audit.rows[0].count, 1);
     });
   } finally {
     await pool.end();

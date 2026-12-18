@@ -15,10 +15,8 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
   const roleA = `sc_ta_${suffix.slice(0, 20)}`;
   const roleB = `sc_tb_${suffix.slice(0, 20)}`;
   const unmappedRole = `sc_tu_${suffix.slice(0, 20)}`;
-  const globalUser = `tenant-global-${suffix}`;
   const accountA = `account-a-${suffix}`;
   const accountB = `account-b-${suffix}`;
-  const consentId = `consent-${suffix}`;
   const externalIdentityA = `identity-a-${suffix}`;
   const externalIdentityB = `identity-b-${suffix}`;
   const auditIdA = `audit-a-${suffix}`;
@@ -78,7 +76,7 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       await pool.query(`GRANT CONNECT ON DATABASE "${db.rows[0].name}" TO "${role}"`);
       await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}"`);
       await pool.query(
-        `GRANT SELECT ON social_apps,social_app_accounts,social_consents,social_consent_audit,social_audit_events,social_audit_chain_heads,social_external_identities TO "${role}"`,
+        `GRANT SELECT ON social_apps,social_app_accounts,social_audit_events,social_audit_chain_heads,social_external_identities TO "${role}"`,
       );
       await pool.query(`GRANT INSERT,UPDATE ON social_app_accounts TO "${role}"`);
     }
@@ -140,10 +138,6 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
     });
 
     await pool.query(
-      "INSERT INTO social_global_identities(global_user_id,created_at) VALUES ($1,$2)",
-      [globalUser, now],
-    );
-    await pool.query(
       "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES ($1,$2),($3,$4)",
       [appA, accountA, appB, accountB],
     );
@@ -151,16 +145,6 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       "INSERT INTO social_external_identities(identity_id,app_id,app_user_id,provider,issuer,subject,verified_at) " +
       "VALUES ($1,$2,$3,'telegram','https://telegram.org',$4,$6),($5,$7,$8,'telegram','https://telegram.org',$9,$6)",
       [externalIdentityA, appA, accountA, `subject-a-${suffix}`, externalIdentityB, now, appB, accountB, `subject-b-${suffix}`],
-    );
-    await pool.query(
-      "INSERT INTO social_consents(id,global_user_id,source_app_id,target_app_id,permission,granted_at,policy_version) " +
-      "VALUES ($1,$2,$3,$4,'profile.display_name',$5,'tenant-test-v1')",
-      [consentId, globalUser, appA, appB, now],
-    );
-    await pool.query(
-      "INSERT INTO social_consent_audit(event_type,consent_id,global_user_id,source_app_id,target_app_id,permission,policy_version,occurred_at) " +
-      "VALUES ('consent.granted',$1,$2,$3,$4,'profile.display_name','tenant-test-v1',$5)",
-      [consentId, globalUser, appA, appB, now],
     );
     for (const [id, appId] of [[auditIdA, appA], [auditIdB, appB]]) {
       await pool.query(
@@ -174,14 +158,12 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       );
     }
 
-    await t.test("tenant account and audit visibility is isolated; consent scope is explicit", async () => {
+    await t.test("tenant account and audit visibility is isolated", async () => {
       const resultA = await asTenant(roleA, async (client) => ({
         app: await client.query("SELECT app_id FROM social_apps ORDER BY app_id"),
         accounts: await client.query("SELECT app_id,app_user_id FROM social_app_accounts ORDER BY app_id"),
         events: await client.query("SELECT id,app_id FROM social_audit_events"),
         externalIdentities: await client.query("SELECT identity_id,app_id FROM social_external_identities"),
-        consents: await client.query("SELECT id,source_app_id,target_app_id FROM social_consents"),
-        consentAudit: await client.query("SELECT consent_id FROM social_consent_audit"),
         currentApp: await client.query("SELECT social_current_app_id() AS app_id"),
       }));
       assert.deepEqual(resultA.app.rows.map((r) => r.app_id), [appA]);
@@ -189,9 +171,6 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       assert.deepEqual(resultA.events.rows.map((r) => r.id), [auditIdA]);
       assert.deepEqual(resultA.externalIdentities.rows.map((r) => r.identity_id), [externalIdentityA]);
       assert.equal(resultA.currentApp.rows[0].app_id, appA);
-      // Consent metadata is intentionally visible to both participating apps.
-      assert.deepEqual(resultA.consents.rows.map((r) => r.id), [consentId]);
-      assert.equal(resultA.consentAudit.rows.length, 1);
 
       const resultB = await asTenant(roleB, async (client) => ({
         app: await client.query("SELECT app_id FROM social_apps"),
@@ -263,10 +242,8 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       assert.equal(policy.rows[0].policy_count, 0);
     });
 
-    await t.test("tenant role cannot access global identity or operational tables", async () => {
+    await t.test("tenant role cannot access operational tables", async () => {
       await asTenant(roleA, async (client) => {
-        await expectDenied(client, "SELECT global_user_id FROM social_global_identities");
-        await expectDenied(client, "SELECT * FROM social_identity_link_audit");
         await expectDenied(client, "SELECT * FROM social_telegram_initdata_replays");
         await expectDenied(client, "SELECT * FROM social_notification_outbox");
         await expectDenied(client, "SELECT * FROM social_rate_limit_buckets");
@@ -274,38 +251,8 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
       });
     });
 
-    await t.test("tenant cannot assign or change global_user_id", async () => {
+    await t.test("tenant cannot modify audit records", async () => {
       await asTenant(roleA, async (client) => {
-        await expectDenied(
-          client,
-          "UPDATE social_app_accounts SET global_user_id=$1 WHERE app_id=$2 AND app_user_id=$3",
-          [globalUser, appA, accountA],
-        );
-        await expectDenied(
-          client,
-          "INSERT INTO social_app_accounts(app_id,app_user_id,global_user_id) VALUES ($1,$2,$3)",
-          [appA, `forged-${suffix}`, globalUser],
-        );
-        const unchanged = await client.query(
-          "SELECT global_user_id FROM social_app_accounts WHERE app_id=$1 AND app_user_id=$2",
-          [appA, accountA],
-        );
-        assert.equal(unchanged.rows[0].global_user_id, null);
-      });
-    });
-
-    await t.test("tenant cannot write consent or audit records", async () => {
-      await asTenant(roleA, async (client) => {
-        await expectDenied(
-          client,
-          "UPDATE social_consents SET policy_version='tampered' WHERE id=$1",
-          [consentId],
-        );
-        await expectDenied(
-          client,
-          "UPDATE social_consent_audit SET policy_version='tampered' WHERE consent_id=$1",
-          [consentId],
-        );
         await expectDenied(
           client,
           "UPDATE social_audit_events SET action='tampered' WHERE id=$1",

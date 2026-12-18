@@ -1,7 +1,6 @@
 /** Opaque identifiers. Provider subjects and Telegram IDs must never be used as these IDs. */
 export type AppId = string & { readonly __brand: "AppId" };
 export type AppUserId = string & { readonly __brand: "AppUserId" };
-export type GlobalUserId = string & { readonly __brand: "GlobalUserId" };
 export type IdentityId = string & { readonly __brand: "IdentityId" };
 
 export type IdentityProvider =
@@ -19,19 +18,6 @@ export interface VerifiedExternalIdentity {
   /** Stable subject issued by the provider; unique within that provider/issuer. */
   readonly subject: string;
   readonly verifiedAt: Date;
-}
-
-export interface AppAccount {
-  readonly id: AppUserId;
-  readonly appId: AppId;
-  /** Optional: standalone app accounts are valid. */
-  readonly globalUserId: GlobalUserId | null;
-  readonly createdAt: Date;
-}
-
-export interface GlobalIdentity {
-  readonly id: GlobalUserId;
-  readonly createdAt: Date;
 }
 
 /**
