@@ -10,10 +10,10 @@ const db:DatabaseAdapter={
  async transaction<T>(appId:string,work:(tx:TenantTransaction)=>Promise<T>):Promise<T>{
   const tx:TenantTransaction={appId,async query<R>(q:{text:string;values?:readonly unknown[]}){
    if(q.text.startsWith("INSERT INTO public.social_audit_chain_heads")){head??={sequence:0,last_hash:"0".repeat(64)};return {rows:[],rowCount:1};}
-   if(q.text.startsWith("SELECT sequence,last_hash"))return {rows:head?[head as R]:[],rowCount:head?1:0};
+   if(q.text.startsWith("SELECT sequence,last_hash"))return {rows:head?[head as unknown as R]:[],rowCount:head?1:0};
    if(q.text.startsWith("INSERT INTO public.social_audit_events")){const v=q.values!;const row={app_id:appId,sequence:v[1],event_id:v[2],actor_type:"user",actor_id:v[3],action:v[4],resource_type:v[5],resource_id:v[6],outcome:v[7],reason_code:v[8],correlation_id:v[9],metadata:JSON.parse(String(v[10])),occurred_at:v[11],previous_hash:v[12],event_hash:v[13]};rows.push(row);return {rows:[],rowCount:1};}
    if(q.text.startsWith("UPDATE public.social_audit_chain_heads")){head={sequence:q.values![1],last_hash:q.values![2]};return {rows:[],rowCount:1};}
-   if(q.text.startsWith("SELECT * FROM public.social_audit_events"))return {rows:rows as R[],rowCount:rows.length};
+   if(q.text.startsWith("SELECT * FROM public.social_audit_events"))return {rows:rows as unknown as R[],rowCount:rows.length};
    return {rows:[],rowCount:0};
   }};
   return work(tx);
