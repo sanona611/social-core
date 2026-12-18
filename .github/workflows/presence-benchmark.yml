@@ -1,0 +1,78 @@
+name: Presence Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type RUN-STAGING-BENCHMARK to confirm a dedicated staging database"
+        required: true
+        type: string
+      users:
+        description: "Seeded accounts"
+        required: true
+        default: "1000"
+        type: choice
+        options: ["1000", "5000", "10000"]
+      concurrency:
+        description: "Concurrent workers"
+        required: true
+        default: "50"
+        type: choice
+        options: ["25", "50", "100"]
+      duration_seconds:
+        description: "Measured duration in seconds"
+        required: true
+        default: "60"
+        type: choice
+        options: ["60", "300"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: social-core-presence-benchmark-staging
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    if: github.ref == 'refs/heads/v2-development' && inputs.confirm == 'RUN-STAGING-BENCHMARK'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: v2-development
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build
+        run: npm run build
+      - name: Validate benchmark configuration
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          USERS: ${{ inputs.users }}
+          CONCURRENCY: ${{ inputs.concurrency }}
+          DURATION: ${{ inputs.duration_seconds }}
+          STAGING_DATABASE_URL: ${{ secrets.SOCIAL_CORE_BENCHMARK_DATABASE_URL }}
+        run: |
+          test "$CONFIRM" = "RUN-STAGING-BENCHMARK"
+          case "$USERS" in 1000|5000|10000) ;; *) exit 1 ;; esac
+          case "$CONCURRENCY" in 25|50|100) ;; *) exit 1 ;; esac
+          case "$DURATION" in 60|300) ;; *) exit 1 ;; esac
+          test -n "$STAGING_DATABASE_URL"
+      - name: Run presence benchmark against dedicated staging database
+        env:
+          SOCIAL_CORE_BENCHMARK_CONFIRM: "1"
+          DATABASE_URL: ${{ secrets.SOCIAL_CORE_BENCHMARK_DATABASE_URL }}
+          BENCH_USERS: ${{ inputs.users }}
+          BENCH_CONCURRENCY: ${{ inputs.concurrency }}
+          BENCH_WARMUP_SECONDS: "10"
+          BENCH_DURATION_SECONDS: ${{ inputs.duration_seconds }}
+          BENCH_POOL_MAX: "100"
+        run: node scripts/benchmark-presence.mjs
