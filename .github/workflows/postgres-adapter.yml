@@ -18,6 +18,7 @@ on:
       - "packages/adapters/local-storage/**"
       - "packages/modules/profiles/**"
       - "packages/modules/avatars/**"
+      - "packages/modules/friendships/**"
       - ".github/workflows/postgres-adapter.yml"
 
 jobs:
