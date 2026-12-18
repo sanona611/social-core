@@ -137,3 +137,37 @@ BENCH_POOL_MAX=35 \
 npm run benchmark:presence
 ```
 
+## Stage 17 local PostgreSQL findings (2026-12-18)
+
+These observations are a local development baseline, not a production capacity certification. Environment: Ubuntu 24.04, PostgreSQL 16.16, 7.7 GiB RAM, SSD, `max_connections=100`, `superuser_reserved_connections=3`, benchmark pool configured per run. The benchmark used the v2 synthetic four-cohort graph described above.
+
+### Retained 10K benchmark runs
+
+| Run | Users in dataset | Workers | Pool max | Total throughput | Heartbeat p95 | Friend-read p95 | Errors |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A | 10,000 | 100 | 100 | 711.99 ops/s | 262.74 ms | 607.24 ms | 865 |
+| B | 10,000 | 50 | 40 | 841.39 ops/s | 78.29 ms | 229.95 ms | 0 |
+
+Run A exhausted PostgreSQL client connection slots (including the three reserved superuser slots); it is an invalid successful-capacity result. Run B completed without operation errors, but its pool was saturated: average sampled pool state was approximately 40 total, 0 idle, and 10 waiting; peak waiting was 10. These runs changed both worker concurrency and pool size, so the throughput and latency difference is observational, not a controlled single-variable comparison.
+
+For Run B, throughput was 586.44 heartbeat ops/s and 254.94 friend-read ops/s. Friend-read p95 by degree cohort was 103.68 ms (10), 148.30 ms (50), 203.60 ms (100), and 350.02 ms (200). Pool waiting and worker concurrency indicate queueing pressure; this does not establish a safe deployment pool size or a concurrent-online-session limit.
+
+### Query-plan inspection
+
+The retained 10K dataset was used to inspect the degree-200 friend-presence query for viewer `bench-user-00007501` (200 friendship rows). A cold observed execution took 16.286 ms, with 1,012 shared-buffer hits and 2 reads; approximately 9.1 ms was attributed to shared-block read I/O in that sample. A subsequent warm execution using `EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY)` returned the same 190 rows in 4.529 ms, with 919 shared-buffer hits and zero reads.
+
+The warm plan used both directional friendship indexes, the presence primary key (200 index lookups), both directional block indexes through BitmapOr, and the presence-lease expiry index. The sort used 50 kB. No sequential scan or temporary-file write appeared in this inspected plan. The cold and warm timings are individual observations, not a latency distribution; the SQL form used for manual EXPLAIN is not guaranteed to match every prepared/parameterized execution detail of the application query.
+
+No schema, index, or global PostgreSQL configuration change was made. Current evidence does not justify adding an index or increasing `max_connections`. In particular, do not set a larger application pool merely to remove pool wait unless the database connection budget and CPU/memory/I/O headroom have been measured.
+
+### Stage 17 disposition
+
+The local presence benchmark and representative query-plan inspection are complete as an initial diagnostic pass. Remaining limitations are explicit:
+
+- The harness measures application workers, not actual online sockets/sessions.
+- The synthetic graph has four disjoint degree cohorts and does not model messaging, outbox delivery, multiple replicas, or production traffic distribution.
+- PostgreSQL host metrics were inspected locally, but the harness does not collect a complete synchronized host-level time series.
+- The 1K and 10K runs are not a full 1K/5K/10K/20K, 15-minute, multi-replica acceptance campaign.
+- No production capacity or 20K-online-user guarantee can be inferred.
+
+Treat these results as a reproducible local baseline and bottleneck investigation only. A production-like staging campaign with declared SLOs, realistic mixed workloads, deployment-wide pool budgeting, and host-level telemetry remains required before making a capacity claim.
