@@ -1,0 +1,35 @@
+name: PostgreSQL Adapter
+
+on:
+  push:
+    branches: [v2-development]
+    paths:
+      - "packages/core/**"
+      - "packages/adapters/postgres/**"
+      - ".github/workflows/postgres-adapter.yml"
+  pull_request:
+    paths:
+      - "packages/core/**"
+      - "packages/adapters/postgres/**"
+      - ".github/workflows/postgres-adapter.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install and test Core
+        working-directory: packages/core
+        run: |
+          npm install
+          npm run typecheck
+          npm test
+      - name: Install and test PostgreSQL adapter
+        working-directory: packages/adapters/postgres
+        run: |
+          npm install
+          npm run typecheck
+          npm test
