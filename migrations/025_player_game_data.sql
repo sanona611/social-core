@@ -27,4 +27,20 @@ CREATE POLICY social_player_game_data_tenant_update ON social_player_game_data
   FOR UPDATE USING (app_id = social_current_app_id())
   WITH CHECK (app_id = social_current_app_id());
 
+-- Existing mapped tenant roles receive only the operations required by the
+-- player-facing API. Newly provisioned runtime roles must receive the same
+-- table grants as part of the host's role-provisioning procedure.
+DO $
+DECLARE
+  target record;
+BEGIN
+  FOR target IN SELECT role_name FROM social_app_runtime_roles
+  LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = target.role_name) THEN
+      EXECUTE format('GRANT SELECT, INSERT, UPDATE ON social_player_game_data TO %I', target.role_name);
+    END IF;
+  END LOOP;
+END
+$;
+
 COMMIT;
