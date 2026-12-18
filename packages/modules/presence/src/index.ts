@@ -62,6 +62,61 @@ export class InMemoryPresenceStore implements PresenceStore {
   }
 }
 
+/** Minimal Redis surface; compatible with node-redis/ioredis wrappers supplied by the host. */
+export interface RedisPresenceClient {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, options?: { PX?: number }): Promise<unknown>;
+  del(key: string): Promise<unknown>;
+}
+
+/** Shared Redis-backed store. Metadata is persistent; only the online lease has a TTL. */
+export class RedisPresenceStore implements PresenceStore {
+  constructor(private readonly redis: RedisPresenceClient, private readonly prefix = "social:presence") {
+    if (!prefix.trim()) throw new PresenceError("INVALID_INPUT", "Redis key prefix must not be empty.");
+  }
+  private base(appId: string, userId: string): string {
+    return this.prefix + ":" + encodeURIComponent(appId) + ":" + encodeURIComponent(userId);
+  }
+  async heartbeat(appId: string, userId: string, now: Date, expiresAt: Date): Promise<void> {
+    const base = this.base(appId, userId);
+    const ttl = Math.max(1, expiresAt.getTime() - now.getTime());
+    const previous = await this.redis.get(base + ":record");
+    const visible = previous ? (JSON.parse(previous) as { visible?: boolean }).visible !== false : true;
+    const record = { userId, lastSeenAt: now.toISOString(), expiresAt: expiresAt.toISOString(), visible };
+    await this.redis.set(base + ":record", JSON.stringify(record));
+    await this.redis.set(base + ":online", "1", { PX: ttl });
+  }
+  async setOffline(appId: string, userId: string, _now: Date): Promise<void> {
+    await this.redis.del(this.base(appId, userId) + ":online");
+  }
+  async setVisibility(appId: string, userId: string, visible: boolean): Promise<void> {
+    const key = this.base(appId, userId) + ":record";
+    const raw = await this.redis.get(key);
+    const record = raw ? JSON.parse(raw) as Record<string, unknown> : {
+      userId, lastSeenAt: new Date(0).toISOString(), expiresAt: null,
+    };
+    await this.redis.set(key, JSON.stringify({ ...record, visible }));
+  }
+  async get(appId: string, userId: string, _now: Date): Promise<PresenceRecord | null> {
+    const base = this.base(appId, userId);
+    const raw = await this.redis.get(base + ":record");
+    if (!raw) return null;
+    const record = JSON.parse(raw) as { userId: string; lastSeenAt: string; expiresAt: string | null; visible?: boolean };
+    const online = await this.redis.get(base + ":online");
+    return Object.freeze({
+      userId: record.userId,
+      status: online === "1" ? "online" : "offline",
+      lastSeenAt: new Date(record.lastSeenAt),
+      expiresAt: online === "1" && record.expiresAt ? new Date(record.expiresAt) : null,
+      visible: record.visible !== false,
+    });
+  }
+  async getMany(appId: string, userIds: readonly string[], now: Date): Promise<readonly PresenceRecord[]> {
+    const values = await Promise.all(userIds.map(userId => this.get(appId, userId, now)));
+    return Object.freeze(values.filter((value): value is PresenceRecord => value !== null && value.visible));
+  }
+}
+
 export function createPresenceModule(options: {
   readonly store: PresenceStore;
   readonly heartbeatTtlMs?: number;
