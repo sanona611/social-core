@@ -494,3 +494,8 @@ test("runtime health validates its injected clock and fails closed on an invalid
   assert.ok(Number.isFinite(Date.parse(result.checkedAt)));
   await runtime.close();
 });
+
+
+test("diagnostic: report active runtime resources after runtime suite", () => {
+  console.log("SOCIAL_CORE_ACTIVE_RESOURCES", process.getActiveResourcesInfo());
+});
