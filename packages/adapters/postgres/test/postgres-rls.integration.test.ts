@@ -173,10 +173,10 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
       const heads = await tx.query({ text: "SELECT app_id FROM public.social_audit_chain_heads" });
       deepEqual(events.rows, []); deepEqual(heads.rows, []);
     }, { readOnly: true });
-    await rejects(database.transaction("app-alpha", (tx) => tx.query({
+    await rejects(adminPool.query({
       text: "UPDATE public.social_audit_events SET action='tampered' WHERE app_id=$1 AND sequence=1",
-      values: [tx.appId],
-    })), /append-only/i);
+      values: ["app-alpha"],
+    }), /append-only/i);
 
     await database.transaction("app-alpha", async (tx) => {
       await tx.query({
