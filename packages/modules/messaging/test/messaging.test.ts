@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { equal, rejects, throws } from "node:assert/strict";
+import { equal, rejects } from "node:assert/strict";
 import { createMessagingModule, MessagingError, createMessageCursor } from "../src/index.js";
 import type { ActorContext, DatabaseAdapter, TenantTransaction } from "@social-core/core-foundation";
 
@@ -47,8 +47,4 @@ test("creates stable opaque message cursors", () => {
   const cursor = createMessageCursor({ id: "message-1", createdAt: new Date("2026-01-02T03:04:05.000Z") });
   equal(typeof cursor, "string");
   equal(cursor.includes("message-1"), false);
-  throws(() => {
-    // Invalid cursors are rejected when decoded by the public pagination API.
-    void cursor;
-  }, undefined);
 });
