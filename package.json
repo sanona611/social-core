@@ -34,7 +34,8 @@
     "db:migrate": "node scripts/migrate.mjs",
     "db:migrate:status": "node scripts/migrate.mjs status",
     "db:migrate:baseline": "node scripts/migrate.mjs baseline",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "benchmark:presence": "npm run build && node scripts/benchmark-presence.mjs"
   },
   "dependencies": {
     "@types/pg": "^8.15.5",
