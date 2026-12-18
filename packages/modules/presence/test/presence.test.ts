@@ -36,7 +36,7 @@ test("supports explicit offline and visibility privacy", async () => {
 });
 test("rejects untrusted actors, cross-app actors and invalid batches", async () => {
   await rejects(services.heartbeat({ appId: "app-one", userId: "alice" }), /untrusted actor/);
-  await rejects(services.heartbeat(other), (error: unknown) => error instanceof PresenceError);
+  await rejects(services.heartbeat(other), /untrusted actor/);
   await rejects(services.getMany(actor, Array.from({ length: 201 }, (_, i) => String(i))),
     (error: unknown) => error instanceof PresenceError && error.code === "INVALID_INPUT");
 });
