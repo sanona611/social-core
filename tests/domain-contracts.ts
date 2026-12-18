@@ -25,22 +25,6 @@ const externalIdentity: VerifiedExternalIdentity = {
 
 const identityProvider: IdentityProvider = "custom-oidc";
 
-const sharingConsent: SharingConsent = {
-  id: "consent-id",
-  globalUserId,
-  sourceAppId: appId,
-  targetAppId: appId,
-  permission: "profile.display_name",
-  grantedAt: new Date(),
-  revokedAt: null,
-  policyVersion: "1",
-};
-
-const consentDecision: ConsentDecision = {
-  allowed: false,
-  consentId: null,
-};
-
 void [
   externalIdentity,
   identityProvider,
