@@ -31,7 +31,7 @@ export interface ModerationServices {
   queue(actor: ActorContext, limit?: number): Promise<readonly ModerationReport[]>;
   evidence(actor: ActorContext, reportId: string): Promise<ModerationEvidence | null>;
   review(actor: ActorContext, reportId: string, status: Exclude<ReportStatus, "open">, resolutionCode?: string): Promise<ModerationReport>;
-  executeAction(actor: ActorContext, input: { targetUserId: string; messageId?: string; type: ModerationActionType; reasonCode: string; note?: string; expiresAt?: Date }): Promise<ModerationAction>;
+  executeAction(actor: ActorContext, input: { targetUserId?: string; messageId?: string; type: ModerationActionType; reasonCode: string; note?: string; expiresAt?: Date }): Promise<ModerationAction>;
   revokeAction(actor: ActorContext, actionId: string, reasonCode: string): Promise<boolean>;
   appeal(actor: ActorContext, actionId: string, statement: string): Promise<ModerationAppeal>;
   myAppeals(actor: ActorContext): Promise<readonly ModerationAppeal[]>;
@@ -137,17 +137,19 @@ export function createModerationModule(options: {
         },
         async executeAction(actor, input) {
           assertActor(actor); await reviewer(actor,"moderation.actions.execute");
-          const target = input?.targetUserId; const message = input?.messageId ?? null; const expiry = input?.expiresAt ?? null;
-          if (!validId(target) || !actions.has(input.type) || (input.type === "remove_message" ? !validId(message) : message !== null) ||
+          const message = input?.messageId ?? null; const expiry = input?.expiresAt ?? null;
+          if (!actions.has(input.type) || (input.type === "remove_message" ? !validId(message) : (!validId(input.targetUserId) || message !== null)) ||
             !/^[a-z][a-z0-9_.-]{1,31}$/.test(input.reasonCode) || (input.note !== undefined && (typeof input.note !== "string" || input.note.length > 500)) ||
             (["restrict_messaging","suspend_account"].includes(input.type) && (!(expiry instanceof Date) || !Number.isFinite(expiry.getTime()) || expiry <= new Date())) ||
             (!["restrict_messaging","suspend_account"].includes(input.type) && expiry !== null))
             throw new ModerationError("INVALID_INPUT", "Invalid moderation action.");
           return options.database.transaction(appId, async tx => {
             const actionId = randomUUID();
+            let target = input.targetUserId?.trim() ?? "";
             if (message) {
               const m = await tx.query<Row>({ text: "SELECT sender_id FROM public.social_messages WHERE app_id=$1 AND message_id=$2 FOR UPDATE", values: [tx.appId,message] });
               if (!m.rows[0]) throw new ModerationError("NOT_FOUND", "Message was not found.");
+              target = String(m.rows[0].sender_id);
             }
             const r = await tx.query<Row>({ text: "INSERT INTO public.social_moderation_actions(app_id,action_id,actor_id,target_user_id,message_id,action_type,reason_code,note,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *", values: [tx.appId,actionId,actor.userId,target,message,input.type,input.reasonCode,input.note?.trim() ?? "",expiry] });
             if (!r.rows[0]) throw new Error("Action insert returned no row.");
