@@ -68,7 +68,7 @@ test("lists only notifications owned by the recipient", async () => {
   await service.create(actor("alice"), { recipientUserId: "alice", type: "system.alert" });
   await service.create(actor("alice"), { recipientUserId: "bob", type: "system.alert" });
   const own = await service.list(actor("alice"));
-  equal(own.length, 1); equal(own[0].recipientUserId, "alice");
+  equal(own.length, 1); equal(own[0]!.recipientUserId, "alice");
   await core.close();
 });
 test("prevents another user from reading or deleting a notification", async () => {
@@ -86,9 +86,9 @@ test("supports timestamp pagination and unread filtering", async () => {
   await service.create(recipient, { recipientUserId: "alice", type: "system.two" });
   const third = await service.create(recipient, { recipientUserId: "alice", type: "system.three" });
   const page = await service.list(recipient, { limit: 2 });
-  equal(page.length, 2); equal(page[0].id, third.id);
-  const next = await service.list(recipient, { before: page[1].createdAt.toISOString(), limit: 2 });
-  equal(next.length, 1); equal(next[0].id, first.id);
+  equal(page.length, 2); equal(page[0]!.id, third.id);
+  const next = await service.list(recipient, { before: page[1]!.createdAt.toISOString(), limit: 2 });
+  equal(next.length, 1); equal(next[0]!.id, first.id);
   await service.markRead(recipient, third.id);
   const unread = await service.list(recipient, { unreadOnly: true });
   equal(unread.length, 2); equal(unread.some((n: Notification) => n.id === third.id), false);
