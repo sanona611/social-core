@@ -39,7 +39,8 @@ const social = await SocialCore.create({
   identityProvider: hostIdentityProvider,
 });
 
-const actor = await social.authenticate(request.headers.authorization);\n// Or, after host-side verification: const actor = social.issueActor({ userId: session.userId });
+const actor = await social.authenticate(request.headers.authorization);
+// Or, after host-side verification: const actor = social.issueActor({ userId: session.userId });
 social.assertActor(actor);
 
 // Pass actor to module services; repositories still scope all operations by social.app.id.
