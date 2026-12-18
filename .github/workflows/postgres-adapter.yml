@@ -19,6 +19,10 @@ on:
       - "packages/modules/search-discovery/**"
       - "packages/modules/moderation/**"
       - "packages/modules/analytics/**"
+      - "packages/modules/audit/**"
+      - "packages/adapters/postgres/migrations/009_audit_log.sql"
+      - "packages/modules/audit/**"
+      - "packages/adapters/postgres/migrations/009_audit_log.sql"
       - ".github/workflows/postgres-adapter.yml"
   pull_request:
     paths:
@@ -127,6 +131,12 @@ jobs:
           npm test
       - name: Install and test Analytics module
         working-directory: packages/modules/analytics
+        run: |
+          npm install
+          npm run typecheck
+          npm test
+      - name: Install and test Audit module
+        working-directory: packages/modules/audit
         run: |
           npm install
           npm run typecheck
