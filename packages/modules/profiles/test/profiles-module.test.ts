@@ -33,7 +33,7 @@ function createDatabase(): DatabaseAdapter {
               bio: String(values[3]), created_at: previous?.created_at ?? now, updated_at: now,
             };
             rows.set(key, row);
-            return { rows: [row as Row], rowCount: 1 };
+            return { rows: [row as unknown as Row], rowCount: 1 };
           }
           const row = rows.get(key);
           return { rows: (row ? [row as Row] : []), rowCount: row ? 1 : 0 };
