@@ -96,3 +96,21 @@ test("wraps provider failures without leaking provider-specific error types", as
   );
   await core.close();
 });
+
+test("allows a trusted server host to issue an actor after external authentication", async () => {
+  const core = await SocialCore.create({ app: { id: "host-auth-app" } });
+  const actor = core.issueActor({ userId: "host-user-42", issuer: "host-session" });
+  equal(actor.appId, "host-auth-app");
+  equal(actor.userId, "host-user-42");
+  core.assertActor(actor);
+  await core.close();
+});
+
+test("rejects empty principals passed to the trusted host bridge", async () => {
+  const core = await SocialCore.create({ app: { id: "host-auth-invalid" } });
+  throws(
+    () => core.issueActor({ userId: " " }),
+    (error: unknown) => error instanceof SocialCoreError && error.code === "AUTHENTICATION_FAILED",
+  );
+  await core.close();
+});
