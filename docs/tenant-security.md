@@ -36,12 +36,12 @@ TO shelemkadeh_runtime;
 
 GRANT INSERT, UPDATE ON social_app_accounts TO shelemkadeh_runtime;
 
--- Required after migration 025 for the player save API.
-GRANT SELECT, INSERT, UPDATE ON social_player_game_data TO shelemkadeh_runtime;
-
 INSERT INTO social_app_runtime_roles(role_name, app_id)
 VALUES ('shelemkadeh_runtime', 'shelemkadeh')
 ON CONFLICT (role_name) DO UPDATE SET app_id = EXCLUDED.app_id;
+
+-- Required after migration 025 for the player save API.
+GRANT SELECT, INSERT, UPDATE ON social_player_game_data TO shelemkadeh_runtime;
 ```
 
 The account policies allow the tenant to read its own local accounts and create/update only unlinked accounts. A tenant cannot set or change `global_user_id`; that operation belongs to the trusted SocialCore service. Tenant roles have read-only access to consent, audit metadata, and external identity records scoped to their app, and no direct access to global identities or identity-link audit records. External identity attach/detach operations are restricted to the trusted SocialCore service connection.
