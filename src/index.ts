@@ -1,8 +1,6 @@
 export { AuthorizationService, InvalidAuthorizationInputError } from "./authorization/authorization.service.js";
 export type { AppRole, AuthorizationPort, AuthorizationServiceOptions, RoleAssignment } from "./authorization/authorization.service.js";
-export type { AppId, AppUserId, ExternalIdentityRecord, IdentityId, IdentityProvider, VerifiedExternalIdentity } from "./identity/identity.types.js";
-export { ExternalIdentityConflictError, InvalidExternalIdentityError, ExternalIdentityRegistryService } from "./external-identity/index.js";
-export type { ExternalIdentityIdGenerator, ExternalIdentityRepository, ResolveOrCreateAccountInput, ResolveOrCreateAccountResult } from "./external-identity/index.js";
+export type { AppId, AppUserId } from "./identity/identity.types.js";
 export { AppNotFoundError, AppRegistryConflictError, AppSuspendedError, InvalidAppRegistrationError, AppRegistryService } from "./app-registry/index.js";
 export type { AppRegistration, AppRegistryPort, AppStatus, AppStatusChecker, RegisterAppInput } from "./app-registry/index.js";
 export { AuditService, AuditChainVerificationService, InvalidAuditEventError, SENSITIVE_AUDIT_METADATA_KEYS } from "./audit/index.js";

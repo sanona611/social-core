@@ -164,11 +164,7 @@ Telegram initData has no OIDC nonce claim. This adapter intentionally remains se
 
 Register a verifier for each allowed app/provider pair. A custom verifier is a security boundary: it must validate the provider's cryptographic signature, permitted signing algorithm, trusted key source, and token format before returning claims. SocialCore independently checks the configured issuer, audience, one-time nonce, subject, issue time, and expiration.
 
-The resulting `VerifiedExternalIdentity` is a verified provider identity, not a SocialCore user ID. Resolve or provision an app-local account through a separate authenticated workflow. Never automatically merge accounts based on email or display name.
-
-## External identity registry
-
-After verifying a provider credential on the server, attach its `VerifiedExternalIdentity` to an existing app-local account using `ExternalIdentityRegistryService`. The unique key is `(app_id, provider, issuer, subject)`: one account can have multiple providers, while one provider identity cannot belong to two accounts in the same app. The same provider identity can exist independently in another app. Account resolution is app-scoped. Tenant database roles receive read-only visibility through RLS; attach and detach operations must run through the trusted SocialCore service connection. No account merging or email/display-name matching occurs. Apply migration 005 before using this adapter.
+The resulting verified provider identity is used only inside the authentication flow. SocialCore provisions or resolves an app-local account and creates its session atomically; the provider identity mapping is scoped to that app and is never shared with another application. Each app has independent accounts and social data. SocialCore does not expose account-linking, cross-app identity resolution, or automatic account merging. Email and display names are never used as proof of identity.
 
 ## Tenant database security
 

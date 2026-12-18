@@ -96,7 +96,7 @@ export class SocialCoreRuntime {
   readonly health: SocialCoreHealth;
   readonly appRegistry: AppRegistryService;
   readonly capabilities: AppCapabilitiesService;
-  readonly externalIdentities: ExternalIdentityRegistryService;
+  private readonly externalIdentities: ExternalIdentityRegistryService;
   readonly sessions: SessionManagerService;
   readonly credentialVerification: CredentialVerificationService;
   readonly authentication: AuthenticationService;
