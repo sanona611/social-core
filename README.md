@@ -167,6 +167,7 @@ The PostgreSQL test suite writes test data. Use a dedicated disposable test data
 
 | Document | Scope |
 |---|---|
+| [Game Data architecture](docs/GAME_DATA_ARCHITECTURE.md) | Progressive player saves, storage boundaries, tenant isolation, and future game-domain modules |
 | [Tenant database security](docs/tenant-security.md) | PostgreSQL RLS, tenant roles, and database isolation |
 | [Trusted API boundary](docs/trusted-api-boundary.md) | Tenant-facing facades versus privileged in-process APIs |
 | [Deployment and runtime configuration](docs/DEPLOYMENT_RUNTIME.md) | Runtime lifecycle, configuration, startup, readiness, and shutdown |
