@@ -147,6 +147,8 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
         try { await roleClient.query("RESET SESSION AUTHORIZATION"); } catch {}
         roleClient.release();
         await pool.query("DELETE FROM social_app_runtime_roles WHERE role_name=$1", [roleName]);
+        await pool.query('REVOKE ALL PRIVILEGES ON TABLE social_player_game_data FROM "' + roleName + '"');
+        await pool.query('REVOKE ALL PRIVILEGES ON SCHEMA public FROM "' + roleName + '"');
         await pool.query('DROP ROLE IF EXISTS "' + roleName + '"');
       }
     });
