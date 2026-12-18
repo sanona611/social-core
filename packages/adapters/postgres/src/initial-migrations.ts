@@ -190,7 +190,7 @@ CREATE TABLE public.social_activity_events (
   app_id text NOT NULL CHECK (length(btrim(app_id)) > 0),
   event_id text NOT NULL,
   actor_user_id text NOT NULL CHECK (length(btrim(actor_user_id)) BETWEEN 1 AND 128),
-  event_type text NOT NULL CHECK (char_length(event_type) BETWEEN 1 AND 64 AND event_type ~ '^[a-z][a-z0-9_.-]{0,63}' AND event_type !~ '[^a-z0-9_.-]')),
+  event_type text NOT NULL CHECK (char_length(event_type) BETWEEN 1 AND 64 AND event_type ~ '^[a-z][a-z0-9_.-]{0,63}' AND event_type !~ '[^a-z0-9_.-]'),
   payload jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(payload) = 'object' AND octet_length(payload::text) <= 8192),
   visibility text NOT NULL DEFAULT 'friends' CHECK (visibility IN ('friends', 'private')),
   idempotency_key text NOT NULL CHECK (length(btrim(idempotency_key)) BETWEEN 1 AND 128),
