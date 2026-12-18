@@ -1,4 +1,5 @@
 name: PostgreSQL Adapter
+# Search & Discovery is validated alongside all existing modules.
 
 on:
   push:
