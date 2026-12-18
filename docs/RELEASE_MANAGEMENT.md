@@ -4,9 +4,10 @@ This runbook defines a controlled release process for SocialCore and consuming h
 
 ## Current repository state
 
-- The package currently declares version `0.1.0` and `private: true`; it is not configured for public npm publication.
-- CI validates the development branches, builds the library, runs runtime/PostgreSQL tests, and builds the Telegram example.
-- There is no dedicated release workflow in the repository at the time this runbook was added.
+- The GitHub repository `sanona611/social-core` is public and uses `main` as its default branch.
+- The package currently declares version `0.1.0` and `private: true`; this is an npm publication setting and does not make the GitHub repository private. Public npm publication is not enabled.
+- CI validates pushes and pull requests, builds the library, runs runtime/PostgreSQL tests, and builds the Telegram example.
+- There is no dedicated release workflow in the repository at the time this runbook was reviewed.
 - The library has numbered SQL migrations through `024`. Applied migration files must be treated as immutable.
 - SocialCore is a backend library. The consuming host owns its deployable artifact, image, runtime configuration, and production promotion.
 
@@ -20,7 +21,7 @@ Use Semantic Versioning for the library API once release distribution is enabled
 - **MINOR**: backward-compatible public functionality.
 - **PATCH**: backward-compatible fixes and security corrections.
 
-Before a release, update `package.json` version and any generated release metadata in the same reviewed change. Do not publish a version while `private: true` remains set. Enabling publication requires an explicit ownership, access-control, provenance, and registry decision.
+Before a release, update `package.json` version and any generated release metadata in the same reviewed change. The `private: true` field prevents npm publication; remove or change it only when public npm publication is intentionally approved. Enabling publication requires an explicit ownership, access-control, provenance, and registry decision.
 
 A release identifier must resolve to one immutable source commit. Use annotated tags named `vMAJOR.MINOR.PATCH`; protect release tags from replacement/deletion. Where signing infrastructure is available, sign tags and verify signatures in the release process. Never move an existing release tag to a different commit.
 
@@ -28,7 +29,7 @@ The host deployment record must also capture the consuming application version, 
 
 ## Branch and promotion policy
 
-- Develop on `v2-development`; keep `main` as the stable integration/release branch.
+- Use `main` as the default integration and release-candidate branch in this repository. Create short-lived development branches from `main` and merge through reviewed pull requests.
 - Promote through reviewed pull requests. Do not deploy directly from a developer working tree or a moving branch name.
 - Require CI checks, review, and a clean dependency audit before merge/promotion.
 - Protect `main` and release tags with repository rulesets/branch protection, required reviews, and required status checks before production release. Repository administrators must configure and verify these controls; this document does not enable them.
