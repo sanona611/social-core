@@ -114,3 +114,10 @@ test("rejects empty principals passed to the trusted host bridge", async () => {
   );
   await core.close();
 });
+
+test("normalizes whitespace around verified user identifiers", async () => {
+  const core = await SocialCore.create({ app: { id: "normalized-user" } });
+  const actor = core.issueActor({ userId: "  user-7  " });
+  equal(actor.userId, "user-7");
+  await core.close();
+});
