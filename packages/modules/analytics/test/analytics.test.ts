@@ -11,7 +11,7 @@ const database: DatabaseAdapter = {
   async transaction<T>(appId: string, work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
     const tx: TenantTransaction = { appId, async query<R>(query: { text: string; values?: readonly unknown[] }) {
       calls.push(query);
-      if (query.text.includes("generate_series")) return { rows: [{ day: "2026-12-01", active_users: "3", messages: "7", activity_events: "5" }] as R[], rowCount: 1 };
+      if (query.text.includes("generate_series")) return { rows: [{ day: "2026-12-01", active_users: "3", messages: "7", activity_events: "5" }] as unknown as R[], rowCount: 1 };
       return { rows: [{ users: "20", active_users: "8", friendships: "12", messages: "40", notifications: "30", activity_events: "25" }] as R[], rowCount: 1 };
     }};
     return work(tx);
