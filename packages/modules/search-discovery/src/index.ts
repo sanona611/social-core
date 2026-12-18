@@ -12,7 +12,7 @@ export interface SearchUser {
   readonly displayName: string;
   readonly bio: string;
   readonly avatarKey: string | null;
-  readonly relationship: "self" | "friend" | "none";
+  readonly relationship: "friend" | "none";
   readonly createdAt: Date;
 }
 export interface SearchDiscoveryServices {
@@ -26,7 +26,7 @@ export class SearchDiscoveryError extends Error {
 }
 interface SearchRow {
   user_id: string; display_name: string; bio: string; avatar_key: string | null;
-  relationship: "self" | "friend" | "none"; created_at: Date | string;
+  relationship: "friend" | "none"; created_at: Date | string;
 }
 const validId = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0 && v.trim().length <= 128;
 const encodeCursor = (name: string, id: string): string => Buffer.from(JSON.stringify({ n: name, id }), "utf8").toString("base64url");
@@ -76,8 +76,7 @@ export function createSearchDiscoveryModule(options: { readonly database: Databa
           return options.database.transaction(appId, async tx => {
             const result = await tx.query<SearchRow>({
               text: `SELECT p.user_id,p.display_name,p.bio,p.avatar_key,p.created_at,
-                CASE WHEN p.user_id=$2 THEN 'self'
-                  WHEN EXISTS (SELECT 1 FROM public.social_friendships f
+                CASE WHEN EXISTS (SELECT 1 FROM public.social_friendships f
                     WHERE f.app_id=p.app_id AND f.status='accepted'
                       AND f.least_user_id=LEAST($2,p.user_id) AND f.greatest_user_id=GREATEST($2,p.user_id))
                   THEN 'friend' ELSE 'none' END AS relationship
