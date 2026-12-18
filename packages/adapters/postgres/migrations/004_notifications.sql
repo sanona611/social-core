@@ -4,7 +4,7 @@ CREATE TABLE public.social_notifications (
   notification_id text NOT NULL,
   recipient_user_id text NOT NULL CHECK (length(btrim(recipient_user_id)) BETWEEN 1 AND 128),
   actor_user_id text NULL CHECK (actor_user_id IS NULL OR length(btrim(actor_user_id)) BETWEEN 1 AND 128),
-  type text NOT NULL CHECK (type ~ '^[a-z][a-z0-9_.-]{0,63}$'),
+  type text NOT NULL CHECK (char_length(type) BETWEEN 1 AND 64 AND type ~ '^[a-z][a-z0-9_.-]*' AND type !~ '[^a-z0-9_.-]'),
   payload jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(payload) = 'object' AND octet_length(payload::text) <= 8192),
   created_at timestamptz NOT NULL DEFAULT now(),
   read_at timestamptz NULL,
