@@ -25,9 +25,13 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
     const migrationFile = readFileSync(new URL("../../migrations/001_initial_schema.sql", import.meta.url), "utf8");
     equal(migration.sql.trim(), migrationFile.trim());
 
+    const avatarMigration = INITIAL_POSTGRES_MIGRATIONS[1]!;
+    const avatarMigrationFile = readFileSync(new URL("../../migrations/002_profile_avatar_key.sql", import.meta.url), "utf8");
+    equal(avatarMigration.sql.trim(), avatarMigrationFile.trim());
+
     const applied = await manager.migrate(INITIAL_POSTGRES_MIGRATIONS);
-    deepEqual(applied, { applied: [1], pending: [] });
-    deepEqual(await manager.status(INITIAL_POSTGRES_MIGRATIONS), { applied: [1], pending: [] });
+    deepEqual(applied, { applied: [1, 2], pending: [] });
+    deepEqual(await manager.status(INITIAL_POSTGRES_MIGRATIONS), { applied: [1, 2], pending: [] });
 
     await adminPool.query(`
       DO $$
