@@ -226,7 +226,7 @@ const updateResult = await runtime.client.gameData.player.update({
 });
 ```
 
-The persistence adapter applies a shallow top-level JSONB merge: keys present in `patch` replace the corresponding top-level values, while other top-level keys remain unchanged. Nested objects are replaced as values; they are not recursively merged.
+The persistence adapter applies a shallow top-level JSONB merge: keys present in `patch` replace the corresponding top-level values, while other top-level keys remain unchanged. Nested objects are replaced as values; they are not recursively merged. The SQL operation is atomic, so concurrent updates to different keys are preserved. If concurrent updates target the same key, the last transaction to commit wins. Stage 19.2 returns an incrementing `version` but does not yet accept an `expectedVersion` precondition; callers needing conflict detection must serialize those writes until a compare-and-set API is added.
 
 Future extensions (not implemented in Stage 19.2):
 
