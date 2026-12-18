@@ -26,6 +26,7 @@ const concurrency = positiveInt("BENCH_CONCURRENCY", 100, 2000);
 const durationSeconds = positiveInt("BENCH_DURATION_SECONDS", 60, 3600);
 const warmupSeconds = positiveInt("BENCH_WARMUP_SECONDS", 10, 600);
 const poolMax = positiveInt("BENCH_POOL_MAX", Math.min(concurrency + 10, 100), 500);
+const keepData = process.env.BENCH_KEEP_DATA === "1";
 
 
 const appId = "sc-bench-" + randomUUID();
@@ -49,6 +50,7 @@ const counts = {
 const errors = { heartbeat: 0, friends: 0 };
 const errorLogCounts = { heartbeat: 0, friends: 0 };
 const poolSamples = { count: 0, total: 0, idle: 0, waiting: 0, maxTotal: 0, maxIdle: 0, maxWaiting: 0 };
+let preserveSeededData = false;
 let heartbeatSequence = 0;
 const friendSequences = Object.fromEntries(degreeCohorts.map(degree => [String(degree), 0]));
 const cohortDefinitions = degreeCohorts.map((degree, index) => ({
@@ -231,6 +233,17 @@ try {
       ])),
     },
     errors,
+    diagnostics: {
+      retained: keepData,
+      cleanupCommand: keepData ? [
+        "DELETE FROM social_user_blocks WHERE app_id = '" + appId + "'",
+        "DELETE FROM social_friendships WHERE app_id = '" + appId + "'",
+        "DELETE FROM social_presence_leases WHERE app_id = '" + appId + "'",
+        "DELETE FROM social_user_presence WHERE app_id = '" + appId + "'",
+        "DELETE FROM social_app_accounts WHERE app_id = '" + appId + "'",
+        "DELETE FROM social_apps WHERE app_id = '" + appId + "'"
+      ].join("; ") + ";" : null,
+    },
     process: {
       cpu_user_ms: Math.round(cpu.user / 1000),
       cpu_system_ms: Math.round(cpu.system / 1000),
@@ -265,14 +278,18 @@ try {
     note: "Application-side benchmark only. Friend-read workers are assigned to exact-degree cohorts and report per-cohort latency. The graph is synthetic and uses disjoint cohorts; 10% of seeded edges have a one-way block. Pool metrics are sampled every 100ms. Collect PostgreSQL host metrics and EXPLAIN (ANALYZE, BUFFERS) separately. BENCH_CONCURRENCY is worker count, not online-session capacity; no capacity claim is implied.",
   };
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+  preserveSeededData = keepData;
+  if (keepData) process.stdout.write("Benchmark data retained; execute diagnostics.cleanupCommand after inspection.\n");
 } finally {
   try {
+    if (!preserveSeededData) {
     await pool.query("DELETE FROM social_user_blocks WHERE app_id=$1", [appId]);
     await pool.query("DELETE FROM social_friendships WHERE app_id=$1", [appId]);
     await pool.query("DELETE FROM social_presence_leases WHERE app_id=$1", [appId]);
     await pool.query("DELETE FROM social_user_presence WHERE app_id=$1", [appId]);
     await pool.query("DELETE FROM social_app_accounts WHERE app_id=$1", [appId]);
     await pool.query("DELETE FROM social_apps WHERE app_id=$1", [appId]);
+    }
   } finally {
     await pool.end();
   }
