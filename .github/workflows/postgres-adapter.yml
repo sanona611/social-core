@@ -13,6 +13,7 @@ on:
       - "packages/modules/notifications/**"
       - "packages/modules/messaging/**"
       - "packages/modules/presence/**"
+      - "packages/modules/activity-feed/**"
       - ".github/workflows/postgres-adapter.yml"
   pull_request:
     paths:
@@ -94,6 +95,12 @@ jobs:
           npm test
       - name: Install and test Presence module
         working-directory: packages/modules/presence
+        run: |
+          npm install
+          npm run typecheck
+          npm test
+      - name: Install and test Activity Feed module
+        working-directory: packages/modules/activity-feed
         run: |
           npm install
           npm run typecheck
