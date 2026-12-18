@@ -7,7 +7,7 @@ import {
 const DEFAULTS: AppCapabilities = Object.freeze({
   identity: true, profiles: true, friendships: true, messaging: true,
   notifications: true, moderation: true, presence: true,
-  "presence.lastSeen": false, "notifications.readReceipts": true,
+  "presence.lastSeen": false, "notifications.readReceipts": true, gameData: false,
 });
 const DEPENDENCIES: Partial<Record<AppCapabilityKey, readonly AppCapabilityKey[]>> = {
   "presence.lastSeen": ["presence"],
