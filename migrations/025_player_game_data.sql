@@ -30,7 +30,7 @@ CREATE POLICY social_player_game_data_tenant_update ON social_player_game_data
 -- Existing mapped tenant roles receive only the operations required by the
 -- player-facing API. Newly provisioned runtime roles must receive the same
 -- table grants as part of the host's role-provisioning procedure.
-DO $
+DO $$
 DECLARE
   target record;
 BEGIN
@@ -41,6 +41,6 @@ BEGIN
     END IF;
   END LOOP;
 END
-$;
+$$;
 
 COMMIT;
