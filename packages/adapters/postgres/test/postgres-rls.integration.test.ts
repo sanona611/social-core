@@ -49,9 +49,13 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
     const discoveryMigrationFile = readFileSync(new URL("../../migrations/007_profile_discoverability.sql", import.meta.url), "utf8");
     equal(discoveryMigration.sql.trim(), discoveryMigrationFile.trim());
 
+    const moderationMigration = INITIAL_POSTGRES_MIGRATIONS[7]!;
+    const moderationMigrationFile = readFileSync(new URL("../../migrations/008_moderation.sql", import.meta.url), "utf8");
+    equal(moderationMigration.sql.trim(), moderationMigrationFile.trim());
+
     const applied = await manager.migrate(INITIAL_POSTGRES_MIGRATIONS);
-    deepEqual(applied, { applied: [1, 2, 3, 4, 5, 6, 7], pending: [] });
-    deepEqual(await manager.status(INITIAL_POSTGRES_MIGRATIONS), { applied: [1, 2, 3, 4, 5, 6, 7], pending: [] });
+    deepEqual(applied, { applied: [1, 2, 3, 4, 5, 6, 7, 8], pending: [] });
+    deepEqual(await manager.status(INITIAL_POSTGRES_MIGRATIONS), { applied: [1, 2, 3, 4, 5, 6, 7, 8], pending: [] });
 
     await adminPool.query(`
       DO $$
@@ -71,6 +75,12 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
     await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_conversations TO socialcore_app");
     await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_messages TO socialcore_app");
     await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_activity_events TO socialcore_app");
+    await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_moderation_reports TO socialcore_app");
+    await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_moderation_evidence TO socialcore_app");
+    await adminPool.query("GRANT SELECT, INSERT, UPDATE ON public.social_moderation_actions TO socialcore_app");
+    await adminPool.query("GRANT SELECT, INSERT, UPDATE ON public.social_moderation_restrictions TO socialcore_app");
+    await adminPool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_moderation_appeals TO socialcore_app");
+
 
     await database.transaction("app-alpha", async (tx) => {
       await tx.query({
@@ -116,6 +126,34 @@ test("PostgreSQL RLS isolates apps and clears tenant context on pooled connectio
         values: [tx.appId, "alpha-notification", "bob", "alice", "friend.request", "{}"],
       });
     });
+
+    await database.transaction("app-alpha", async (tx) => {
+      await tx.query({ text: "INSERT INTO public.social_moderation_reports(app_id,report_id,reporter_id,target_user_id,reason) VALUES($1,$2,$3,$4,'spam')", values: [tx.appId,"alpha-report","alice","bob"] });
+      await tx.query({ text: "INSERT INTO public.social_moderation_actions(app_id,action_id,actor_id,target_user_id,action_type,reason_code) VALUES($1,$2,$3,$4,'warn','spam')", values: [tx.appId,"alpha-action","moderator","alice"] });
+      await tx.query({ text: "INSERT INTO public.social_moderation_restrictions(app_id,action_id,target_user_id,restriction_type) VALUES($1,$2,$3,'account')", values: [tx.appId,"alpha-action","alice"] });
+      await tx.query({ text: "INSERT INTO public.social_moderation_appeals(app_id,appeal_id,action_id,appellant_id,statement) VALUES($1,$2,$3,$4,'This action was not justified.')", values: [tx.appId,"alpha-appeal","alpha-action","alice"] });
+      await tx.query({ text: "INSERT INTO public.social_moderation_evidence(app_id,report_id,message_id,sender_id,message_body,message_created_at) VALUES($1,$2,$3,$4,$5,now())", values: [tx.appId,"alpha-report","alpha-message","alice","captured evidence"] });
+    });
+
+    await database.transaction("app-beta", async (tx) => {
+      const reports = await tx.query({ text: "SELECT report_id FROM public.social_moderation_reports" });
+      const evidence = await tx.query({ text: "SELECT report_id FROM public.social_moderation_evidence" });
+      const actions = await tx.query({ text: "SELECT action_id FROM public.social_moderation_actions" });
+      const restrictions = await tx.query({ text: "SELECT action_id FROM public.social_moderation_restrictions" });
+      const appeals = await tx.query({ text: "SELECT appeal_id FROM public.social_moderation_appeals" });
+      deepEqual(reports.rows, []); deepEqual(evidence.rows, []); deepEqual(actions.rows, []);
+      deepEqual(restrictions.rows, []); deepEqual(appeals.rows, []);
+    }, { readOnly: true });
+
+    await rejects(database.transaction("app-beta", (tx) => tx.query({
+      text: "INSERT INTO public.social_moderation_reports(app_id,report_id,reporter_id,target_user_id,reason) VALUES($1,$2,$3,$4,'spam')",
+      values: ["app-alpha","injected-report","eve","mallory"],
+    })), /row-level security policy/i);
+
+    await rejects(database.transaction("app-alpha", (tx) => tx.query({
+      text: "UPDATE public.social_moderation_evidence SET message_body='tampered' WHERE app_id=$1 AND report_id=$2",
+      values: [tx.appId,"alpha-report"],
+    })), /immutable/i);
 
     await database.transaction("app-alpha", async (tx) => {
       await tx.query({
