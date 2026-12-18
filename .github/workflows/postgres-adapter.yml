@@ -6,6 +6,7 @@ on:
     paths:
       - "packages/core/**"
       - "packages/adapters/postgres/**"
+      - "packages/modules/profiles/**"
       - ".github/workflows/postgres-adapter.yml"
   pull_request:
     paths:
@@ -39,6 +40,12 @@ jobs:
           node-version: 20
       - name: Install and test Core
         working-directory: packages/core
+        run: |
+          npm install
+          npm run typecheck
+          npm test
+      - name: Install and test Profiles module
+        working-directory: packages/modules/profiles
         run: |
           npm install
           npm run typecheck
