@@ -103,6 +103,42 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
         assert.equal(role.rolcanlogin, true);
       }
     });
+    await t.test("runtime login roles are not table owners and cannot bypass RLS", async () => {
+      const ownership = await pool.query(
+        "SELECT r.rolname, count(c.oid)::int AS owned_tables " +
+        "FROM pg_roles r LEFT JOIN pg_class c ON c.relowner=r.oid AND c.relkind IN ('r','p') " +
+        "WHERE r.rolname = ANY($1::name[]) GROUP BY r.rolname ORDER BY r.rolname",
+        [[roleA, roleB, unmappedRole]],
+      );
+      assert.equal(ownership.rows.length, 3);
+      for (const role of ownership.rows) {
+        assert.equal(Number(role.owned_tables), 0, `${role.rolname} must not own application tables`);
+      }
+      const bypass = await pool.query(
+        "SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = ANY($1::name[])",
+        [[roleA, roleB, unmappedRole]],
+      );
+      for (const role of bypass.rows) {
+        assert.equal(role.rolsuper, false);
+        assert.equal(role.rolbypassrls, false);
+      }
+    });
+
+    await t.test("every RLS-enabled table is forced, including tables without tenant grants", async () => {
+      const result = await pool.query(
+        "SELECT n.nspname, c.relname, c.relforcerowsecurity " +
+        "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace " +
+        "WHERE c.relkind IN ('r','p') AND c.relrowsecurity=true " +
+        "AND n.nspname NOT IN ('pg_catalog','information_schema') " +
+        "ORDER BY n.nspname,c.relname",
+      );
+      assert.ok(result.rows.length > 0, "expected RLS-protected application tables");
+      for (const table of result.rows) {
+        assert.equal(table.relforcerowsecurity, true,
+          `${table.nspname}.${table.relname} must FORCE ROW LEVEL SECURITY`);
+      }
+    });
+
     await pool.query(
       "INSERT INTO social_global_identities(global_user_id,created_at) VALUES ($1,$2)",
       [globalUser, now],
