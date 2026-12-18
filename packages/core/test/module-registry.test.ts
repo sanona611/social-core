@@ -1,5 +1,5 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { test } from "node:test";
+import { deepEqual, equal, rejects, throws } from "node:assert/strict";
 import { ModuleRegistry, SocialCore, SocialCoreError } from "../src/index.js";
 
 test("initializes dependencies before dependent modules", async () => {
@@ -12,8 +12,8 @@ test("initializes dependencies before dependent modules", async () => {
     ],
   });
 
-  assert.deepEqual(calls, ["profiles", "messaging"]);
-  assert.equal(core.state, "ready");
+  deepEqual(calls, ["profiles", "messaging"]);
+  equal(core.state, "ready");
   assert.deepEqual(core.modules.initializedModules, ["profiles", "messaging"]);
   await core.close();
   assert.equal(core.state, "closed");
@@ -22,14 +22,14 @@ test("initializes dependencies before dependent modules", async () => {
 test("rejects duplicate module names", () => {
   const registry = new ModuleRegistry();
   registry.register({ name: "profiles", register: () => ({}) });
-  assert.throws(
+  throws(
     () => registry.register({ name: "profiles", register: () => ({}) }),
     (error: unknown) => error instanceof SocialCoreError && error.code === "DUPLICATE_MODULE",
   );
 });
 
 test("rejects missing dependencies", async () => {
-  await assert.rejects(
+  await rejects(
     SocialCore.create({
       app: { id: "test-app" },
       modules: [{ name: "messaging", dependencies: ["friendships"], register: () => ({}) }],
