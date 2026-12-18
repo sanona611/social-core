@@ -80,10 +80,11 @@ export class RedisPresenceStore implements PresenceStore {
   async heartbeat(appId: string, userId: string, now: Date, expiresAt: Date): Promise<void> {
     const base = this.base(appId, userId);
     const ttl = Math.max(1, expiresAt.getTime() - now.getTime());
+    const retention = 30 * 24 * 60 * 60 * 1000;
     const previous = await this.redis.get(base + ":record");
     const visible = previous ? (JSON.parse(previous) as { visible?: boolean }).visible !== false : true;
     const record = { userId, lastSeenAt: now.toISOString(), expiresAt: expiresAt.toISOString(), visible };
-    await this.redis.set(base + ":record", JSON.stringify(record));
+    await this.redis.set(base + ":record", JSON.stringify(record), { PX: retention });
     await this.redis.set(base + ":online", "1", { PX: ttl });
   }
   async setOffline(appId: string, userId: string, _now: Date): Promise<void> {
@@ -95,7 +96,7 @@ export class RedisPresenceStore implements PresenceStore {
     const record = raw ? JSON.parse(raw) as Record<string, unknown> : {
       userId, lastSeenAt: new Date(0).toISOString(), expiresAt: null,
     };
-    await this.redis.set(key, JSON.stringify({ ...record, visible }));
+    await this.redis.set(key, JSON.stringify({ ...record, visible }), { PX: 30 * 24 * 60 * 60 * 1000 });
   }
   async get(appId: string, userId: string, _now: Date): Promise<PresenceRecord | null> {
     const base = this.base(appId, userId);
