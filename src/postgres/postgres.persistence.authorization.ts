@@ -21,6 +21,8 @@ import { MessagingConflictError, MessagingNotFoundError, MessagingPermissionErro
 import type { ModerationPort, ModerationReport, ModerationReportReason, ModerationReportStatus, ModerationEvidence, ModerationAction, ModerationActionType } from "../moderation/moderation.types.js";
 import { ModerationPermissionError } from "../moderation/moderation.types.js";
 import { PostgresPersistenceBase } from "./postgres.persistence.base.js";
+import { mapConversation, mapMessage, mapFriendship, mapProfile, mapNotification, mapNotificationPreference, stableJson, inTransaction } from "./postgres.persistence.base.js";
+import type { ChainHeadRow, RefreshTokenRow, FriendshipRow, ConversationRow, MessageRow, ProfileRow, NotificationRow, NotificationPreferenceRow } from "./postgres.persistence.base.js";
 
 export class PostgresAuthorizationPersistence extends PostgresPersistenceBase {
   async defineRoleAtomically(input: { appId: AppId; roleId: string; name: string; permissions: readonly string[]; createdAt: Date }
