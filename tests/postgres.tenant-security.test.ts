@@ -173,18 +173,19 @@ test("PostgreSQL tenant security integration", { skip: !adminDatabaseUrl }, asyn
 
     await t.test("every tenant-granted table has row-level security and a policy", async () => {
       const result = await pool.query(
-        "SELECT c.relname, c.relrowsecurity, count(p.policyname)::int AS policy_count " +
+        "SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity, count(p.policyname)::int AS policy_count " +
         "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace " +
         "LEFT JOIN pg_policies p ON p.schemaname=n.nspname AND p.tablename=c.relname " +
         "WHERE n.nspname='public' AND c.relkind='r' " +
         "AND (has_table_privilege($1,c.oid,'SELECT') OR " +
         "has_table_privilege($1,c.oid,'INSERT') OR has_table_privilege($1,c.oid,'UPDATE')) " +
-        "GROUP BY c.relname,c.relrowsecurity ORDER BY c.relname",
+        "GROUP BY c.relname,c.relrowsecurity,c.relforcerowsecurity ORDER BY c.relname",
         [roleA],
       );
       assert.ok(result.rows.length > 0, "tenant role must have explicitly granted tables");
       for (const table of result.rows) {
         assert.equal(table.relrowsecurity, true, `${table.relname} must enable RLS`);
+        assert.equal(table.relforcerowsecurity, true, `${table.relname} must FORCE RLS for table owners`);
         assert.ok(table.policy_count > 0, `${table.relname} must define an explicit tenant policy`);
       }
     });
