@@ -20,18 +20,19 @@ export class PostgresMigrationManager {
   ) {}
 
   async status(migrations: readonly PostgresMigration[]): Promise<MigrationStatus> {
+    const ordered = [...migrations].sort((a, b) => a.version - b.version);
+    this.validateSequence(ordered);
     const client = await this.pool.connect();
     try {
       await this.ensureHistory(client);
-      const rows = await client.query<{ version: number }>(
-        "SELECT version FROM social_core_schema_migrations ORDER BY version",
+      const rows = await client.query<{ version: number; name: string; checksum: string }>(
+        "SELECT version, name, checksum FROM social_core_schema_migrations ORDER BY version",
       );
+      this.validateApplied(ordered, rows.rows);
       const applied = rows.rows.map((row) => Number(row.version));
-      this.validateSequence(migrations);
-      this.validateKnownVersions(migrations, applied);
       return {
         applied,
-        pending: migrations.filter((migration) => !applied.includes(migration.version)).map((migration) => migration.version),
+        pending: ordered.filter((migration) => !applied.includes(migration.version)).map((migration) => migration.version),
       };
     } finally {
       client.release();
