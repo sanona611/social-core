@@ -50,10 +50,10 @@ export function assertGameDataSchemaValue(schema: GameDataSchema, value: unknown
   const fail = () => { throw new GameDataSchemaValidationError(`${path}: value does not match schema type ${schema.type}.`); };
   if (schema.type === "null") { if (value !== null) fail(); return; }
   if (schema.type === "boolean" || schema.type === "string" || schema.type === "number" || schema.type === "integer") {
-    const ok = schema.type === "integer" ? Number.isSafeInteger(value) : schema.type === "number" ? typeof value === "number" && Number.isFinite(value) : typeof value === schema.type;
+    const ok = schema.type === "integer" ? typeof value === "number" && Number.isSafeInteger(value) : schema.type === "number" ? typeof value === "number" && Number.isFinite(value) : typeof value === schema.type;
     if (!ok) fail();
     if ("enum" in schema && schema.enum && !schema.enum.includes(value as never)) fail();
-    if (schema.type === "string" && ((schema.minLength !== undefined && value.length < schema.minLength) || (schema.maxLength !== undefined && value.length > schema.maxLength))) fail();
+    if (schema.type === "string" && ((schema.minLength !== undefined && (value as string).length < schema.minLength) || (schema.maxLength !== undefined && (value as string).length > schema.maxLength))) fail();
     if ((schema.type === "number" || schema.type === "integer") && ((schema.minimum !== undefined && (value as number) < schema.minimum) || (schema.maximum !== undefined && (value as number) > schema.maximum))) fail();
     return;
   }
