@@ -88,6 +88,11 @@ export function createAvatarsModule(options: AvatarsModuleOptions): SocialModule
           let oldKey: string | null = null;
           try {
             await options.database.transaction(appId, async (tx) => {
+              // Serialize first-time and replacement uploads for this app/user, including when no profile row exists yet.
+              await tx.query({
+                text: "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                values: [appId + ":" + actor.userId],
+              });
               const result = await tx.query<{ previous_avatar_key: string | null }>({
                 text: "WITH previous AS (SELECT avatar_key FROM public.social_profiles WHERE app_id=$1 AND user_id=$2 FOR UPDATE), upserted AS (INSERT INTO public.social_profiles(app_id,user_id,display_name,bio,avatar_key) VALUES($1,$2,$3,'',$4) ON CONFLICT(app_id,user_id) DO UPDATE SET avatar_key=EXCLUDED.avatar_key, updated_at=now() RETURNING user_id) SELECT (SELECT avatar_key FROM previous) AS previous_avatar_key FROM upserted",
                 values: [tx.appId, actor.userId, actor.userId, stored.key],
