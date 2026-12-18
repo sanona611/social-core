@@ -10,6 +10,7 @@ CREATE TABLE public.social_profiles (
   app_id text NOT NULL CHECK (length(btrim(app_id)) > 0),
   user_id text NOT NULL CHECK (length(btrim(user_id)) > 0),
   display_name text NOT NULL,
+  bio text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (app_id, user_id)
