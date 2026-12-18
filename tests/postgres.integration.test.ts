@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { PostgresPersistence } from "../src/postgres/postgres.persistence.js";
+import { PostgresAppRegistryPersistence } from "../src/postgres/app-registry.persistence.js";
 import { PostgresPresencePersistence } from "../src/postgres/presence.persistence.js";
 import type { AppId, AppUserId, GlobalUserId, IdentityId } from "../src/identity/identity.types.js";
 import type { AppRegistration } from "../src/app-registry/app-registry.types.js";
@@ -12,6 +13,7 @@ const databaseUrl = process.env.DATABASE_URL;
 test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => {
   const pool = new Pool({ connectionString: databaseUrl, max: 12 });
   const persistence = new PostgresPersistence(pool);
+  const appRegistry = new PostgresAppRegistryPersistence(pool);
   const suffix = randomUUID().replaceAll("-", "");
   const appA = `it-a-${suffix}` as AppId;
   const appB = `it-b-${suffix}` as AppId;
@@ -23,8 +25,8 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
     const app: AppRegistration = {
       appId, slug, displayName: slug, status: "active", createdAt: now, updatedAt: now,
     };
-    await persistence.create(app);
-    assert.equal((await persistence.findById(appId))?.slug, slug);
+    await appRegistry.create(app);
+    assert.equal((await appRegistry.findById(appId))?.slug, slug);
   };
 
   try {
@@ -37,7 +39,7 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
           displayName: "duplicate", status: "active", createdAt: now, updatedAt: now,
         }),
       );
-      assert.equal((await persistence.list()).some((app) => app.appId === appA), true);
+      assert.equal((await appRegistry.list()).some((app) => app.appId === appA), true);
     });
 
 
