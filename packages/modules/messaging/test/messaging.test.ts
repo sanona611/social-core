@@ -11,7 +11,7 @@ const database: DatabaseAdapter = {
   async close() {},
 };
 const module = createMessagingModule({ database });
-const services = module.register({
+const services = await module.register({
   app: Object.freeze({ id: "app-one" }),
   appId: "app-one",
   logger: { info() {}, warn() {}, error() {} },
