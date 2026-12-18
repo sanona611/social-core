@@ -35,6 +35,7 @@ export interface ModerationServices {
   revokeAction(actor: ActorContext, actionId: string, reasonCode: string): Promise<boolean>;
   appeal(actor: ActorContext, actionId: string, statement: string): Promise<ModerationAppeal>;
   myAppeals(actor: ActorContext): Promise<readonly ModerationAppeal[]>;
+  withdrawAppeal(actor: ActorContext, appealId: string): Promise<boolean>;
   appealQueue(actor: ActorContext, limit?: number): Promise<readonly ModerationAppeal[]>;
   decideAppeal(actor: ActorContext, appealId: string, decision: "upheld" | "overturned", note?: string): Promise<ModerationAppeal>;
 }
@@ -179,6 +180,14 @@ export function createModerationModule(options: {
         async myAppeals(actor) {
           assertActor(actor);
           return options.database.transaction(appId, async tx => { const r = await tx.query<Row>({ text: "SELECT * FROM public.social_moderation_appeals WHERE app_id=$1 AND appellant_id=$2 ORDER BY created_at DESC,appeal_id DESC", values: [tx.appId,actor.userId] }); return Object.freeze(r.rows.map(mapAppeal)); }, { readOnly: true });
+        },
+        async withdrawAppeal(actor, appealId) {
+          assertActor(actor);
+          if (!validId(appealId)) throw new ModerationError("INVALID_INPUT", "appealId is invalid.");
+          return options.database.transaction(appId, async tx => {
+            const r = await tx.query({ text: "UPDATE public.social_moderation_appeals SET status='withdrawn',decided_at=now() WHERE app_id=$1 AND appeal_id=$2 AND appellant_id=$3 AND status='pending'", values: [tx.appId,appealId.trim(),actor.userId] });
+            return r.rowCount === 1;
+          });
         },
         async appealQueue(actor, limit = 50) {
           assertActor(actor); await reviewer(actor,"moderation.appeals.review");
