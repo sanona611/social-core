@@ -7,7 +7,7 @@ import {
 const DEFAULTS: AppCapabilities = Object.freeze({
   identity: true, profiles: true, friendships: true, messaging: true,
   notifications: true, moderation: true, presence: true,
-  "presence.lastSeen": false, "notifications.readReceipts": true,
+  "presence.lastSeen": false, "notifications.readReceipts": true, gameData: false,
 });
 const DEPENDENCIES: Partial<Record<AppCapabilityKey, readonly AppCapabilityKey[]>> = {
   "presence.lastSeen": ["presence"],
@@ -18,6 +18,7 @@ const DEPENDENCIES: Partial<Record<AppCapabilityKey, readonly AppCapabilityKey[]
   profiles: ["identity"],
   friendships: ["identity"],
   presence: ["identity"],
+  gameData: ["identity"],
 };
 
 export class AppCapabilitiesService implements AppCapabilityChecker {
@@ -39,7 +40,7 @@ export class AppCapabilitiesService implements AppCapabilityChecker {
   async get(appId: AppId): Promise<AppCapabilities> {
     this.validateAppId(appId);
     const stored = await this.port.getCapabilities(appId);
-    return { ...(stored ?? DEFAULTS) };
+    return { ...DEFAULTS, ...(stored ?? {}) };
   }
 
   async update(appId: AppId, changes: Partial<Record<AppCapabilityKey, boolean>>): Promise<AppCapabilities> {
@@ -55,7 +56,7 @@ export class AppCapabilitiesService implements AppCapabilityChecker {
 
     const updatedAt = this.currentTime();
     const persisted = await this.port.updateCapabilities(appId, (stored) => {
-      const next = { ...(stored ?? DEFAULTS), ...changes } as Record<AppCapabilityKey, boolean>;
+      const next = { ...DEFAULTS, ...(stored ?? {}), ...changes } as Record<AppCapabilityKey, boolean>;
       for (const key of APP_CAPABILITY_KEYS) {
         if (!next[key]) {
           for (const dependent of APP_CAPABILITY_KEYS) {

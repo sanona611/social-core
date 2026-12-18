@@ -12,6 +12,8 @@ import type { NotificationDeadLetterPage, NotificationOutboxStats, NotificationP
 import type { RequestAuthenticationInput } from "./request-guard.js";
 import type { SocialCoreRequestContext } from "./request-context.js";
 import type { SocialCoreApiExecution } from "../api-errors/guarded-api-execution.js";
+import type { GameDataService } from "../game-data/game-data.service.js";
+import type { PlayerGameData, PlayerGameDataDocument } from "../game-data/game-data.types.js";
 
 export type ProtectedRequest = RequestAuthenticationInput;
 
@@ -76,6 +78,12 @@ export class SocialCoreClient {
     appealQueue(input: ProtectedRequest & { limit?: number; offset?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ModerationService["appealQueue"]>>>>;
     decideAppeal(input: ProtectedRequest & { appealId: string; decision: "upheld" | "overturned"; decisionNote?: string }): Promise<SocialCoreApiExecution<Awaited<ReturnType<ModerationService["decideAppeal"]>>>>;
   };
+  readonly gameData: {
+    readonly player: {
+      get(input: ProtectedRequest): Promise<SocialCoreApiExecution<PlayerGameData>>;
+      update(input: ProtectedRequest & { readonly patch: PlayerGameDataDocument }): Promise<SocialCoreApiExecution<PlayerGameData>>;
+    };
+  };
   readonly notifications: {
     list(input: ProtectedRequest & { before?: string | null; limit?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<NotificationsService["list"]>>>>;
     unreadCount(input: ProtectedRequest): Promise<SocialCoreApiExecution<number>>;
@@ -95,7 +103,20 @@ export class SocialCoreClient {
     profiles: ProfileService,
     presence: PresenceService,
     moderation: ModerationService,
+    gameData?: GameDataService,
   ) {
+    this.gameData = {
+      player: {
+        get: input => gameData
+          ? this.execute({ ...input, permission: "gameData.player.read" }, context =>
+              gameData.get({ appId: context.principal.appId, appUserId: context.principal.appUserId }))
+          : Promise.reject(new Error("Game Data service is not configured.")),
+        update: input => gameData
+          ? this.execute({ ...input, permission: "gameData.player.write" }, context =>
+              gameData.update({ appId: context.principal.appId, appUserId: context.principal.appUserId, patch: input.patch }))
+          : Promise.reject(new Error("Game Data service is not configured.")),
+      },
+    };
     this.messaging = {
       sendMessage: input => this.execute({ ...input, permission: "messaging.send" }, context =>
         messaging.sendMessage({ appId: context.principal.appId, senderId: context.principal.appUserId, recipientId: input.recipientId, clientMessageId: input.clientMessageId, body: input.body })),

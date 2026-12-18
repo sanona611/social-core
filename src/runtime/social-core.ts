@@ -18,7 +18,7 @@ import { NotificationOutboxWorker, type NotificationDeliveryHandler } from "../n
 import type { NotificationDeadLetterPage, NotificationOutboxStats } from "../notifications/notifications.types.js";
 import { ModerationService } from "../moderation/moderation.service.js";
 import { PresenceService } from "../presence/presence.service.js";
-import { PostgresPersistence, PostgresPresencePersistence, PostgresAppCapabilitiesPersistence, PostgresRateLimitPersistence, PostgresAppRegistryPersistence } from "../postgres/index.js";
+import { PostgresPersistence, PostgresPresencePersistence, PostgresAppCapabilitiesPersistence, PostgresRateLimitPersistence, PostgresAppRegistryPersistence, PostgresGameDataPersistence } from "../postgres/index.js";
 import { RateLimitService } from "../rate-limit/rate-limit.service.js";
 import type { TokenBucketPolicy } from "../rate-limit/rate-limit.types.js";
 import type { SessionManagerOptions } from "../authentication/session.types.js";
@@ -36,6 +36,7 @@ import { SocialCoreMaintenance } from "./maintenance.js";
 import { SocialCoreHealth } from "./health.js";
 import { SocialCoreClient, SocialCoreAdmin } from "./facades.js";
 import { SocialCoreAdminMonitoring } from "../admin/admin-monitoring.service.js";
+import { GameDataService } from "../game-data/game-data.service.js";
 
 const DEFAULT_API_RATE_LIMIT: TokenBucketPolicy = Object.freeze({
   key: "api.default",
@@ -119,6 +120,7 @@ export class SocialCoreRuntime {
   };
   readonly moderation: ModerationService;
   readonly presence: PresenceService;
+  readonly gameData: GameDataService;
   readonly audit: AuditService;
   readonly auditVerification: AuditChainVerificationService;
   readonly client: SocialCoreClient;
@@ -230,9 +232,10 @@ export class SocialCoreRuntime {
       : null;
     this.moderation = new ModerationService(this.persistence, this.authorization, { now, capabilities: this.capabilities });
     this.presence = new PresenceService(this.presencePersistence, { now, capabilities: this.capabilities });
+    this.gameData = new GameDataService(new PostgresGameDataPersistence(pool), { now, capabilities: this.capabilities });
     this.audit = new AuditService(this.persistence, { generate: randomUUID }, now);
     this.auditVerification = new AuditChainVerificationService(this.persistence);
-    this.client = new SocialCoreClient((input, operation) => this.executeApiRequest(input, operation), this.messaging, this.friendships, this.notifications, this.sessions, this.profiles, this.presence, this.moderation);
+    this.client = new SocialCoreClient((input, operation) => this.executeApiRequest(input, operation), this.messaging, this.friendships, this.notifications, this.sessions, this.profiles, this.presence, this.moderation, this.gameData);
     this.admin = new SocialCoreAdmin(this.notificationOutboxOperations, new SocialCoreAdminMonitoring(pool));
   }
 

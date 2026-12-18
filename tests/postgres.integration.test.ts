@@ -5,6 +5,7 @@ import { Pool } from "pg";
 import { PostgresPersistence } from "../src/postgres/postgres.persistence.js";
 import { PostgresAppRegistryPersistence } from "../src/postgres/app-registry.persistence.js";
 import { PostgresPresencePersistence } from "../src/postgres/presence.persistence.js";
+import { PostgresGameDataPersistence } from "../src/postgres/game-data.persistence.js";
 import type { AppId, AppUserId, IdentityId } from "../src/identity/identity.types.js";
 import type { AppRegistration } from "../src/app-registry/app-registry.types.js";
 import type { AuditEvent } from "../src/audit/audit.types.js";
@@ -63,6 +64,107 @@ test("PostgreSQL persistence integration", { skip: !databaseUrl }, async (t) => 
       assert.equal((await appRegistry.list()).some((app) => app.appId === appA), true);
     });
 
+
+    await t.test("Game Data JSONB saves merge atomically, enforce size limits, and isolate tenant roles", async () => {
+      const gameData = new PostgresGameDataPersistence(pool);
+      const playerId = ("game-data-player-" + suffix) as AppUserId;
+      await pool.query(
+        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2),($3,$2)",
+        [appA, playerId, appB],
+      );
+
+      const initial = await gameData.mergePlayerData({
+        appId: appA, appUserId: playerId, patch: { tutorialCompleted: true }, now,
+      });
+      assert.equal(initial.version, 1);
+      assert.deepEqual(initial.data, { tutorialCompleted: true });
+
+      const concurrent = await Promise.all(Array.from({ length: 8 }, (_, index) =>
+        gameData.mergePlayerData({
+          appId: appA, appUserId: playerId,
+          patch: { ["progress_" + index]: index },
+          now: new Date(now.getTime() + index + 1),
+        }),
+      ));
+      const merged = await gameData.findPlayerData({ appId: appA, appUserId: playerId });
+      assert.ok(merged);
+      assert.equal(merged.version, 9);
+      assert.equal(Object.keys(merged.data).length, 9);
+      for (let index = 0; index < 8; index++) {
+        assert.equal(merged.data["progress_" + index], index);
+      }
+      assert.equal(concurrent.length, 8);
+
+      await assert.rejects(gameData.mergePlayerData({
+        appId: appA, appUserId: playerId,
+        patch: { oversized: "x".repeat(16_384) }, now,
+      }));
+      const afterRejectedWrite = await gameData.findPlayerData({ appId: appA, appUserId: playerId });
+      assert.ok(afterRejectedWrite);
+      assert.equal(afterRejectedWrite.version, 9);
+
+      // JSON.stringify omits formatting whitespace that PostgreSQL jsonb::text adds.
+      // This payload fits the JS byte check but exceeds the database's canonical JSONB limit.
+      const canonicalSizePlayer = ("game-data-jsonb-size-" + suffix) as AppUserId;
+      await pool.query(
+        "INSERT INTO social_app_accounts(app_id,app_user_id) VALUES($1,$2)",
+        [appA, canonicalSizePlayer],
+      );
+      await assert.rejects(gameData.mergePlayerData({
+        appId: appA, appUserId: canonicalSizePlayer,
+        patch: { a: "x".repeat(16_376) }, now,
+      }));
+      assert.equal(await gameData.findPlayerData({ appId: appA, appUserId: canonicalSizePlayer }), null);
+
+      const otherApp = await gameData.mergePlayerData({
+        appId: appB, appUserId: playerId, patch: { appMarker: "app-b" }, now,
+      });
+      assert.deepEqual(otherApp.data, { appMarker: "app-b" });
+      assert.equal((await gameData.findPlayerData({ appId: appA, appUserId: playerId }))?.data.appMarker, undefined);
+
+      const roleName = "gdr_" + suffix.slice(0, 20);
+      const roleClient = await pool.connect();
+      try {
+        await pool.query(
+          'CREATE ROLE "' + roleName + '" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS',
+        );
+        await pool.query('GRANT USAGE ON SCHEMA public TO "' + roleName + '"');
+        await pool.query('GRANT SELECT, INSERT, UPDATE ON social_player_game_data TO "' + roleName + '"');
+        await pool.query(
+          "INSERT INTO social_app_runtime_roles(role_name,app_id) VALUES($1,$2)",
+          [roleName, appA],
+        );
+
+        await roleClient.query("BEGIN");
+        await roleClient.query('SET SESSION AUTHORIZATION "' + roleName + '"');
+        const tenantScope = await roleClient.query(
+          "SELECT session_user, social_current_app_id() AS app_id",
+        );
+        assert.equal(tenantScope.rows[0].session_user, roleName);
+        assert.equal(tenantScope.rows[0].app_id, appA);
+
+        const visible = await roleClient.query(
+          "SELECT app_id, data FROM social_player_game_data WHERE app_user_id=$1",
+          [playerId],
+        );
+        assert.equal(visible.rowCount, 1);
+        assert.equal(visible.rows[0].app_id, appA);
+
+        await assert.rejects(roleClient.query(
+          "INSERT INTO social_player_game_data(app_id,app_user_id,data) VALUES($1,$2,'{}'::jsonb)",
+          [appB, playerId],
+        ));
+        await roleClient.query("ROLLBACK");
+      } finally {
+        try { await roleClient.query("ROLLBACK"); } catch {}
+        try { await roleClient.query("RESET SESSION AUTHORIZATION"); } catch {}
+        roleClient.release();
+        await pool.query("DELETE FROM social_app_runtime_roles WHERE role_name=$1", [roleName]);
+        await pool.query('REVOKE ALL PRIVILEGES ON TABLE social_player_game_data FROM "' + roleName + '"');
+        await pool.query('REVOKE ALL PRIVILEGES ON SCHEMA public FROM "' + roleName + '"');
+        await pool.query('DROP ROLE IF EXISTS "' + roleName + '"');
+      }
+    });
 
     await t.test("session and friendship security mutations write audit events atomically", async () => {
       const first = `audit-user-a-${suffix}` as AppUserId;

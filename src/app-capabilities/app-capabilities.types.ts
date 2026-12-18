@@ -2,7 +2,7 @@ import type { AppId } from "../identity/identity.types.js";
 
 export const APP_CAPABILITY_KEYS = [
   "identity", "profiles", "friendships", "messaging", "notifications",
-  "moderation", "presence", "presence.lastSeen", "notifications.readReceipts",
+  "moderation", "presence", "presence.lastSeen", "notifications.readReceipts", "gameData",
 ] as const;
 export type AppCapabilityKey = typeof APP_CAPABILITY_KEYS[number];
 export type AppCapabilities = Readonly<Record<AppCapabilityKey, boolean>>;

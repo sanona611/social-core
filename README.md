@@ -15,6 +15,7 @@ It is designed to be embedded in an existing backend. SocialCore is **not** a ho
 - **Presence** — multi-session presence leases, friend-aware visibility, block-aware privacy, and configurable last-seen visibility.
 - **Notifications** — app-scoped inbox and preferences, read receipts, transactional outbox, leased worker processing, retries, and dead-letter operations.
 - **Moderation** — reports, review workflows, immutable message evidence, reversible enforcement actions, and user appeals.
+- **Game Data** — opt-in, app-scoped player save documents with bounded JSONB storage and a protected read/patch API. Catalog, inventory, wallet, and economy modules are not included yet.
 - **Platform controls** — per-app capability flags, PostgreSQL-backed distributed rate limiting, bounded maintenance operations, readiness checks, and graceful runtime shutdown.
 - **Auditability** — append-only, per-app SHA-256 hash-chained audit records.
 
@@ -167,6 +168,7 @@ The PostgreSQL test suite writes test data. Use a dedicated disposable test data
 
 | Document | Scope |
 |---|---|
+| [Game Data architecture](docs/GAME_DATA_ARCHITECTURE.md) | Progressive player saves, storage boundaries, tenant isolation, and future game-domain modules |
 | [Tenant database security](docs/tenant-security.md) | PostgreSQL RLS, tenant roles, and database isolation |
 | [Trusted API boundary](docs/trusted-api-boundary.md) | Tenant-facing facades versus privileged in-process APIs |
 | [Deployment and runtime configuration](docs/DEPLOYMENT_RUNTIME.md) | Runtime lifecycle, configuration, startup, readiness, and shutdown |

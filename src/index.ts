@@ -62,3 +62,7 @@ export type { SocialCoreHealthStatus, SocialCoreHealthResult } from "./runtime/h
 
 export { AdminMonitoringApi } from "./admin/admin-monitoring.api.js";
 export type { AdminMonitoringPrincipal, AdminMonitoringRequest, AdminMonitoringResponse, AdminMonitoringAuthenticator } from "./admin/admin-monitoring.api.js";
+
+export { GameDataService, InvalidGameDataInputError } from "./game-data/index.js";
+export type { GameDataServiceOptions, PlayerGameData, PlayerGameDataDocument, PlayerGameDataRepository, GameDataValue } from "./game-data/index.js";
+export { PostgresGameDataPersistence } from "./postgres/index.js";
