@@ -11,6 +11,7 @@ on:
       - "packages/modules/avatars/**"
       - "packages/modules/friendships/**"
       - "packages/modules/notifications/**"
+      - "packages/modules/messaging/**"
       - ".github/workflows/postgres-adapter.yml"
   pull_request:
     paths:
@@ -21,6 +22,7 @@ on:
       - "packages/modules/avatars/**"
       - "packages/modules/friendships/**"
       - "packages/modules/notifications/**"
+      - "packages/modules/messaging/**"
       - ".github/workflows/postgres-adapter.yml"
 
 jobs:
@@ -79,6 +81,12 @@ jobs:
           npm test
       - name: Install and test Notifications module
         working-directory: packages/modules/notifications
+        run: |
+          npm install
+          npm run typecheck
+          npm test
+      - name: Install and test Messaging module
+        working-directory: packages/modules/messaging
         run: |
           npm install
           npm run typecheck
