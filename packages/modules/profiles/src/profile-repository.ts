@@ -6,6 +6,7 @@ export interface ProfileRecord {
   readonly user_id: string;
   readonly display_name: string;
   readonly bio: string;
+  readonly avatar_key?: string | null;
   readonly created_at: Date | string;
   readonly updated_at: Date | string;
 }
@@ -16,7 +17,7 @@ export class ProfileRepository {
 
   async findByUserId(userId: string): Promise<ProfileRecord | null> {
     const result = await this.transaction.query<ProfileRecord>({
-      text: `SELECT app_id, user_id, display_name, bio, created_at, updated_at
+      text: `SELECT app_id, user_id, display_name, bio, avatar_key, created_at, updated_at
              FROM public.social_profiles
              WHERE app_id = $1 AND user_id = $2`,
       values: [this.transaction.appId, userId],
@@ -32,7 +33,7 @@ export class ProfileRepository {
              SET display_name = EXCLUDED.display_name,
                  bio = EXCLUDED.bio,
                  updated_at = now()
-             RETURNING app_id, user_id, display_name, bio, created_at, updated_at`,
+             RETURNING app_id, user_id, display_name, bio, avatar_key, created_at, updated_at`,
       values: [this.transaction.appId, userId, input.displayName, input.bio],
     });
     const row = result.rows[0];
