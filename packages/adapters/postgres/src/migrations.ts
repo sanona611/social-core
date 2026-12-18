@@ -1,0 +1,119 @@
+import { createHash } from "node:crypto";
+import type { Pool } from "pg";
+
+export interface PostgresMigration {
+  readonly version: number;
+  readonly name: string;
+  readonly sql: string;
+}
+
+export interface MigrationStatus {
+  readonly applied: readonly number[];
+  readonly pending: readonly number[];
+}
+
+/** Ordered, checksum-verified migration runner with a PostgreSQL advisory lock. */
+export class PostgresMigrationManager {
+  constructor(
+    private readonly pool: Pool,
+    private readonly lockKey = "social-core-v2-migrations",
+  ) {}
+
+  async status(migrations: readonly PostgresMigration[]): Promise<MigrationStatus> {
+    const client = await this.pool.connect();
+    try {
+      await this.ensureHistory(client);
+      const rows = await client.query<{ version: number }>(
+        "SELECT version FROM social_core_schema_migrations ORDER BY version",
+      );
+      const applied = rows.rows.map((row) => Number(row.version));
+      this.validateSequence(migrations);
+      this.validateKnownVersions(migrations, applied);
+      return {
+        applied,
+        pending: migrations.filter((migration) => !applied.includes(migration.version)).map((migration) => migration.version),
+      };
+    } finally {
+      client.release();
+    }
+  }
+
+  async migrate(migrations: readonly PostgresMigration[]): Promise<MigrationStatus> {
+    this.validateSequence(migrations);
+    const client = await this.pool.connect();
+    let locked = false;
+    try {
+      await client.query("SELECT pg_advisory_lock(hashtext($1))", [this.lockKey]);
+      locked = true;
+      await this.ensureHistory(client);
+      const rows = await client.query<{ version: number; name: string; checksum: string }>(
+        "SELECT version, name, checksum FROM social_core_schema_migrations ORDER BY version",
+      );
+      const applied = rows.rows;
+      this.validateKnownVersions(migrations, applied.map((row) => Number(row.version)));
+
+      const byVersion = new Map(migrations.map((migration) => [migration.version, migration]));
+      for (const row of applied) {
+        const migration = byVersion.get(Number(row.version));
+        if (!migration || migration.name !== row.name || this.checksum(migration.sql) !== row.checksum.trim()) {
+          throw new Error(`Migration drift detected at version ${row.version}; applied migrations are immutable.`);
+        }
+      }
+
+      for (const migration of migrations) {
+        if (applied.some((row) => Number(row.version) === migration.version)) continue;
+        await client.query("BEGIN");
+        try {
+          await client.query(migration.sql);
+          await client.query(
+            "INSERT INTO social_core_schema_migrations(version,name,checksum) VALUES($1,$2,$3)",
+            [migration.version, migration.name, this.checksum(migration.sql)],
+          );
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw new Error(`Migration ${migration.version} (${migration.name}) failed.`, { cause: error });
+        }
+      }
+      return {
+        applied: migrations.map((migration) => migration.version),
+        pending: [],
+      };
+    } finally {
+      if (locked) await client.query("SELECT pg_advisory_unlock(hashtext($1))", [this.lockKey]);
+      client.release();
+    }
+  }
+
+  private async ensureHistory(client: import("pg").PoolClient): Promise<void> {
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS social_core_schema_migrations (
+        version integer PRIMARY KEY CHECK (version > 0),
+        name text NOT NULL UNIQUE,
+        checksum char(64) NOT NULL,
+        applied_at timestamptz NOT NULL DEFAULT now()
+      )
+    `);
+  }
+
+  private validateSequence(migrations: readonly PostgresMigration[]): void {
+    let expected = 1;
+    for (const migration of [...migrations].sort((a, b) => a.version - b.version)) {
+      if (!Number.isInteger(migration.version) || migration.version !== expected++) {
+        throw new Error("Migration versions must be contiguous, unique, and start at 1.");
+      }
+      if (!migration.name.trim() || !migration.sql.trim()) throw new Error("Migration name and SQL are required.");
+    }
+  }
+
+  private validateKnownVersions(migrations: readonly PostgresMigration[], applied: readonly number[]): void {
+    const known = new Set(migrations.map((migration) => migration.version));
+    for (const version of applied) {
+      if (!known.has(version)) throw new Error(`Database contains unknown migration version ${version}.`);
+    }
+  }
+
+  private checksum(sql: string): string {
+    return createHash("sha256").update(sql.replace(/\r\n/g, "\n")).digest("hex");
+  }
+}
