@@ -355,8 +355,10 @@ ALTER TABLE public.social_messages ADD COLUMN moderation_action_id text NULL;
     sql: String.raw`-- App-scoped append-only audit log with per-app SHA-256 hash chains.
 CREATE TABLE public.social_audit_chain_heads (
   app_id text PRIMARY KEY CHECK (length(btrim(app_id)) > 0),
-  sequence bigint NOT NULL CHECK (sequence > 0),
-  last_hash char(64) NOT NULL CHECK (last_hash ~ '^[0-9a-f]{64}),
+  sequence bigint NOT NULL CHECK (sequence >= 0),
+  last_hash char(64) NOT NULL CHECK (last_hash ~ '^[0-9a-f]{64}
+]);
+),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE public.social_audit_events (
@@ -373,8 +375,12 @@ CREATE TABLE public.social_audit_events (
   correlation_id text NOT NULL,
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(metadata)='object'),
   occurred_at timestamptz NOT NULL,
-  previous_hash char(64) NOT NULL CHECK (previous_hash ~ '^[0-9a-f]{64}),
-  event_hash char(64) NOT NULL CHECK (event_hash ~ '^[0-9a-f]{64}),
+  previous_hash char(64) NOT NULL CHECK (previous_hash ~ '^[0-9a-f]{64}
+]);
+),
+  event_hash char(64) NOT NULL CHECK (event_hash ~ '^[0-9a-f]{64}
+]);
+),
   PRIMARY KEY (app_id, sequence),
   UNIQUE (app_id, event_id)
 );
