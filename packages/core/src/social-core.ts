@@ -9,6 +9,7 @@ import type {
   SocialCoreState,
   SocialModule,
   TrustedIdentityProvider,
+  VerifiedPrincipal,
 } from "./types.js";
 
 const noopLogger: SocialCoreLogger = {
@@ -39,7 +40,7 @@ export class SocialCore {
     if (!options.app.id.trim()) {
       throw new SocialCoreError("INVALID_CONFIGURATION", "app.id must not be empty.");
     }
-    this.appId = options.app.id;
+    this.appId = options.app.id.trim();
     this.app = Object.freeze({ id: this.appId });
     this.#identityProvider = options.identityProvider;
     this.modules = new ModuleRegistry();
@@ -87,7 +88,7 @@ export class SocialCore {
       );
     }
 
-    let principal;
+    let principal: VerifiedPrincipal | null;
     try {
       principal = await this.#identityProvider.authenticate(credentials, this.app);
     } catch (cause) {
