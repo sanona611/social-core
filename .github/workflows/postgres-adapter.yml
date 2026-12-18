@@ -6,13 +6,17 @@ on:
     paths:
       - "packages/core/**"
       - "packages/adapters/postgres/**"
+      - "packages/adapters/local-storage/**"
       - "packages/modules/profiles/**"
+      - "packages/modules/avatars/**"
       - ".github/workflows/postgres-adapter.yml"
   pull_request:
     paths:
       - "packages/core/**"
       - "packages/adapters/postgres/**"
+      - "packages/adapters/local-storage/**"
       - "packages/modules/profiles/**"
+      - "packages/modules/avatars/**"
       - ".github/workflows/postgres-adapter.yml"
 
 jobs:
@@ -47,6 +51,18 @@ jobs:
           npm test
       - name: Install and test Profiles module
         working-directory: packages/modules/profiles
+        run: |
+          npm install
+          npm run typecheck
+          npm test
+      - name: Install and test Local Storage adapter
+        working-directory: packages/adapters/local-storage
+        run: |
+          npm install
+          npm run typecheck
+          npm test
+      - name: Install and test Avatars module
+        working-directory: packages/modules/avatars
         run: |
           npm install
           npm run typecheck
