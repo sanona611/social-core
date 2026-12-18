@@ -1,7 +1,7 @@
 -- App-scoped append-only audit log with per-app SHA-256 hash chains.
 CREATE TABLE public.social_audit_chain_heads (
   app_id text PRIMARY KEY CHECK (length(btrim(app_id)) > 0),
-  sequence bigint NOT NULL CHECK (sequence > 0),
+  sequence bigint NOT NULL CHECK (sequence >= 0),
   last_hash char(64) NOT NULL CHECK (last_hash ~ '^[0-9a-f]{64}$'),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
