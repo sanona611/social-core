@@ -48,6 +48,8 @@ import { GameProgressionService } from "../game-data/game-progression.service.js
 import { PostgresGameProgressionPersistence } from "../postgres/game-progression.persistence.js";
 import { GameAchievementService } from "../game-data/game-achievement.service.js";
 import { PostgresGameAchievementPersistence } from "../postgres/game-achievement.persistence.js";
+import { GameQuestService } from "../game-data/game-quest.service.js";
+import { PostgresGameQuestPersistence } from "../postgres/game-quest.persistence.js";
 
 const DEFAULT_API_RATE_LIMIT: TokenBucketPolicy = Object.freeze({
   key: "api.default",
@@ -145,6 +147,8 @@ export class SocialCoreRuntime {
   readonly gameProgression: GameProgressionService;
   /** Trusted-host achievement registration and unlocks, optionally linked to progression and rewards. */
   readonly gameAchievements: GameAchievementService;
+  /** Trusted-host quest registration, progress, completion, XP and reward integration. */
+  readonly gameQuests: GameQuestService;
   readonly audit: AuditService;
   readonly auditVerification: AuditChainVerificationService;
   readonly client: SocialCoreClient;
@@ -264,6 +268,7 @@ export class SocialCoreRuntime {
     this.gameRewards = new GameRewardService(new PostgresGameRewardPersistence(pool), this.gameWallet, this.capabilities, now);
     this.gameProgression = new GameProgressionService(new PostgresGameProgressionPersistence(pool), this.capabilities, now);
     this.gameAchievements = new GameAchievementService(new PostgresGameAchievementPersistence(pool), this.gameProgression, this.gameRewards, this.capabilities, now);
+    this.gameQuests = new GameQuestService(new PostgresGameQuestPersistence(pool), this.gameProgression, this.gameRewards, this.capabilities, now);
     this.audit = new AuditService(this.persistence, { generate: randomUUID }, now);
     this.auditVerification = new AuditChainVerificationService(this.persistence);
     this.client = new SocialCoreClient((input, operation) => this.executeApiRequest(input, operation), this.messaging, this.friendships, this.notifications, this.sessions, this.profiles, this.presence, this.moderation, this.gameData, this.gameDataCollections, this.gameDataInventory, this.gameWallet);
