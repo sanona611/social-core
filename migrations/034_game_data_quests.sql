@@ -127,7 +127,16 @@ BEGIN
       t||'_tenant_insert',t
     );
   END LOOP;
-END $$;
+END $;
+
+CREATE POLICY social_game_player_quest_update
+  ON social_game_player_quests FOR UPDATE
+  USING (app_id=social_current_app_id())
+  WITH CHECK (app_id=social_current_app_id());
+CREATE POLICY social_game_quest_objective_progress_update
+  ON social_game_quest_objective_progress FOR UPDATE
+  USING (app_id=social_current_app_id())
+  WITH CHECK (app_id=social_current_app_id());
 
 REVOKE ALL ON social_game_quest_definitions,social_game_quest_objectives,
   social_game_player_quests,social_game_quest_objective_progress,
