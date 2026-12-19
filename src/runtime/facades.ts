@@ -18,6 +18,8 @@ import type { GameDataCollectionDocument } from "../game-data/game-data-collecti
 import type { GameDataInventoryPage } from "../game-data/game-data-inventory.types.js";
 import type { GameDataInventoryService } from "../game-data/game-data-inventory.service.js";
 import type { GameDataCollectionService } from "../game-data/game-data-collection.service.js";
+import type { GameWalletService } from "../game-data/game-wallet.service.js";
+import type { GameWalletBalance, GameWalletLedgerEntry } from "../game-data/game-wallet.types.js";
 
 export type ProtectedRequest = RequestAuthenticationInput;
 
@@ -87,6 +89,10 @@ export class SocialCoreClient {
       get(input: ProtectedRequest): Promise<SocialCoreApiExecution<PlayerGameData>>;
       update(input: ProtectedRequest & { readonly patch: PlayerGameDataDocument }): Promise<SocialCoreApiExecution<PlayerGameData>>;
     };
+    readonly wallet: {
+      balance(input: ProtectedRequest & { currencyCode: string }): Promise<SocialCoreApiExecution<GameWalletBalance>>;
+      history(input: ProtectedRequest & { currencyCode: string; limit?: number }): Promise<SocialCoreApiExecution<readonly GameWalletLedgerEntry[]>>;
+    };
     readonly inventory: {
       list(input: ProtectedRequest & { limit?: number }): Promise<SocialCoreApiExecution<GameDataInventoryPage>>;
       equip(input: ProtectedRequest & { slot: string; instanceId: string }): Promise<SocialCoreApiExecution<import("../game-data/game-data-inventory.types.js").GameDataEquippedItem>>;
@@ -121,6 +127,7 @@ export class SocialCoreClient {
     gameData?: GameDataService,
     gameDataCollections?: GameDataCollectionService,
     gameDataInventory?: GameDataInventoryService,
+    gameWallet?: GameWalletService,
   ) {
     this.gameData = {
       player: {
@@ -132,6 +139,16 @@ export class SocialCoreClient {
           ? this.execute({ ...input, permission: "gameData.player.write" }, context =>
               gameData.update({ appId: context.principal.appId, appUserId: context.principal.appUserId, patch: input.patch }))
           : Promise.reject(new Error("Game Data service is not configured.")),
+      },
+      wallet: {
+        balance: input => gameWallet
+          ? this.execute({ ...input, permission: "gameData.wallet.read" }, context =>
+              gameWallet.balance({ appId: context.principal.appId, appUserId: context.principal.appUserId, currencyCode: input.currencyCode }))
+          : Promise.reject(new Error("Game Data wallet service is not configured.")),
+        history: input => gameWallet
+          ? this.execute({ ...input, permission: "gameData.wallet.read" }, context =>
+              gameWallet.history({ appId: context.principal.appId, appUserId: context.principal.appUserId, currencyCode: input.currencyCode, ...(input.limit === undefined ? {} : { limit: input.limit }) }))
+          : Promise.reject(new Error("Game Data wallet service is not configured.")),
       },
       inventory: {
         list: input => gameDataInventory

@@ -79,3 +79,7 @@ export { PostgresGameDataCollectionPersistence } from "./postgres/index.js";
 export { GameDataInventoryService, InvalidGameDataInventoryInputError, GameDataCatalogConflictError, GameDataInventoryConflictError } from "./game-data/index.js";
 export type { GameDataCatalogItem, GameDataEquippedItem, GameDataItemMode, GameDataStackBalance, GameDataUniqueItem, GameDataInventoryPage, GameDataInventoryRepository } from "./game-data/index.js";
 export { PostgresGameDataInventoryPersistence } from "./postgres/index.js";
+
+export { GameWalletService, GameWalletConflictError, InvalidGameWalletInputError } from "./game-data/index.js";
+export type { GameWalletCurrency, GameWalletBalance, GameWalletLedgerEntry, GameWalletRepository } from "./game-data/index.js";
+export { PostgresGameWalletPersistence } from "./postgres/index.js";
