@@ -39,7 +39,7 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Audit npm dependencies
         run: npm audit --audit-level=high
       - name: Apply database migrations
@@ -74,16 +74,6 @@ jobs:
       - name: Build Telegram bot and Mini App
         run: |
           cd examples/telegram-bot
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm run build
           npm test
-
-      - name: Upload generated lockfiles for reproducible dependency setup
-        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.2
-        with:
-          name: generated-npm-lockfiles
-          path: |
-            package-lock.json
-            examples/telegram-bot/package-lock.json
-          if-no-files-found: error
-
