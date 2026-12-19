@@ -16,6 +16,7 @@ test("PostgreSQL wallet is atomic, app-scoped, immutable, and idempotent under c
   const appA = `wal-a-${suffix}` as AppId, appB = `wal-b-${suffix}` as AppId;
   const alice = `wal-alice-${suffix}` as AppUserId, bob = `wal-bob-${suffix}` as AppUserId;
   const role = `sc_wal_${suffix.slice(0, 18)}`;
+  const now = new Date();
   let roleCreated = false;
   const service = new GameWalletService(new PostgresGameWalletPersistence(pool), capabilities);
   try {
