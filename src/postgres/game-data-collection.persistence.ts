@@ -29,7 +29,8 @@ export class PostgresGameDataCollectionPersistence implements GameDataCollection
     const result = await this.pool.query<CollectionRow>(
       `INSERT INTO social_game_data_collection_documents
        (app_id, app_user_id, collection_name, document_id, schema_version, data, version, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6::jsonb,1,$7,$7)
+       SELECT $1,$2,$3,$4,$5,$6::jsonb,1,$7,$7
+       WHERE $8 = 0
        ON CONFLICT (app_id, app_user_id, collection_name, document_id) DO UPDATE
        SET schema_version=EXCLUDED.schema_version, data=EXCLUDED.data,
            version=social_game_data_collection_documents.version+1, updated_at=EXCLUDED.updated_at
