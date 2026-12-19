@@ -5,7 +5,9 @@ import type { GameWalletRepository,GameWalletCurrency,GameWalletBalance,GameWall
 import { InvalidGameWalletInputError } from "./game-wallet.types.js";
 const CODE=/^[A-Z][A-Z0-9_]{0,15}$/;
 const KEY=/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
-const AMOUNT=/^[1-9][0-9]{0,37}$/;\n/** Internal capability shared only by the reward service module. */\nexport const GAME_REWARD_CREDIT_TOKEN = Symbol("game-reward-credit");
+const AMOUNT=/^[1-9][0-9]{0,37}$/;
+/** Internal capability shared only by the reward service module. */
+export const GAME_REWARD_CREDIT_TOKEN = Symbol("game-reward-credit");
 function metadataOk(v:unknown,allowRewardCode=false):v is Readonly<Record<string,unknown>> { if(!v||typeof v!=="object"||Array.isArray(v)||(!allowRewardCode&&Object.prototype.hasOwnProperty.call(v,"_rewardCode")))return false;try{return Buffer.byteLength(JSON.stringify(v))<=4096;}catch{return false;} }
 export class GameWalletService {
  constructor(private readonly repo:GameWalletRepository,private readonly caps:AppCapabilityChecker,private readonly now:()=>Date=()=>new Date()){}
@@ -18,7 +20,14 @@ export class GameWalletService {
   await this.caps.assertEnabled(x.appId,"gameData");return this.repo.provisionSystemAccount({...x,accountId:randomUUID()});
  }
  async credit(x:{appId:AppId;appUserId:AppUserId;currencyCode:string;amountMinor:string;idempotencyKey:string;systemAccountKey:string;metadata?:Readonly<Record<string,unknown>>}):Promise<GameWalletLedgerEntry>{
-  this.validateMove(x);await this.caps.assertEnabled(x.appId,"gameData");const sys=await this.system(x.appId,x.currencyCode,x.systemAccountKey);
+  return this.creditInternal(x,false);
+ }
+ async creditReward(x:{appId:AppId;appUserId:AppUserId;currencyCode:string;amountMinor:string;idempotencyKey:string;systemAccountKey:string;metadata?:Readonly<Record<string,unknown>>},token:symbol):Promise<GameWalletLedgerEntry>{
+  if(token!==GAME_REWARD_CREDIT_TOKEN)throw new InvalidGameWalletInputError("Reserved reward credit path.");
+  return this.creditInternal(x,true);
+ }
+ private async creditInternal(x:{appId:AppId;appUserId:AppUserId;currencyCode:string;amountMinor:string;idempotencyKey:string;systemAccountKey:string;metadata?:Readonly<Record<string,unknown>>},allowRewardCode:boolean):Promise<GameWalletLedgerEntry>{
+  this.validateMove(x,allowRewardCode);await this.caps.assertEnabled(x.appId,"gameData");const sys=await this.system(x.appId,x.currencyCode,x.systemAccountKey);
   const player=await this.playerAccount(x.appId,x.appUserId,x.currencyCode);return this.move({...x,kind:"credit",source:sys,destination:player});
  }
  async debit(x:{appId:AppId;appUserId:AppUserId;currencyCode:string;amountMinor:string;idempotencyKey:string;systemAccountKey:string;metadata?:Readonly<Record<string,unknown>>}):Promise<GameWalletLedgerEntry>{
