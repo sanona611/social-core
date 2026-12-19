@@ -10,8 +10,11 @@ const KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 const AMOUNT = /^[1-9][0-9]{0,37}$/;
 function validMetadata(value: unknown): value is Readonly<Record<string, unknown>> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  try { return Buffer.byteLength(JSON.stringify(value)) <= 3000 && !Object.hasOwn(value, "_rewardCode"); }
-  catch { return false; }
+  try {
+    const encoded = JSON.stringify(value);
+    return typeof encoded === "string" && Buffer.byteLength(encoded) <= 3000
+      && !Object.prototype.hasOwnProperty.call(value, "_rewardCode");
+  } catch { return false; }
 }
 
 /** Trusted-host reward definitions and execution. Never expose this service to clients. */
