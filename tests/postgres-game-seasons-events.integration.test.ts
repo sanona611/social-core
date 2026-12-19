@@ -39,7 +39,7 @@ test("PostgreSQL seasons and events enforce time windows, score idempotency and 
   const audit=await live.history({appId,seasonCode:"winter.2026",eventCode:"launch.week",limit:20});
   assert.equal(audit.length,3);
   assert.equal(audit[0]?.actorId,operator);
-  await live.leave({appId,seasonCode:"winter.2026",eventCode:"launch.week",appUserId:player});
+  await live.leave({appId,seasonCode:"winter.2026",eventCode:"launch.week",appUserId:player});\n  await live.join({appId,seasonCode:"winter.2026",eventCode:"launch.week",appUserId:player});\n  await live.leave({appId,seasonCode:"winter.2026",eventCode:"launch.week",appUserId:player});\n  await assert.rejects(()=>live.join({appId,seasonCode:"winter.2026",eventCode:"launch.week",appUserId:player}),/participation limit/);\n  const cancelled=await live.cancel({appId,seasonCode:"winter.2026",eventCode:"launch.week",actorId:operator,reason:"Operator cancelled the live event."});\n  assert.ok(cancelled.cancelledAt);\n  assert.equal(cancelled.cancellationReason,"Operator cancelled the live event.");\n  await assert.rejects(()=>live.setEnabled({appId,seasonCode:"winter.2026",eventCode:"launch.week",actorId:operator,enabled:true}),/cancelled/);
   await assert.rejects(()=>pool.query("UPDATE social_game_event_score_events SET points=1 WHERE app_id=$1",[appId]),/append-only/);
   await assert.rejects(()=>pool.query("DELETE FROM social_game_seasons WHERE app_id=$1",[appId]),/immutable/);
   clock=new Date("2026-01-21T00:00:00Z");
