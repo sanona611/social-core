@@ -1,6 +1,6 @@
 # Game Data seasons and events
 
-Stage 19.11 adds app-scoped seasonal windows, time-bounded events, trusted score events, and bounded leaderboards.
+Stage 19.11 adds app-scoped seasonal windows, time-bounded events, trusted score events, and bounded leaderboards. Stage 19.12 adds trusted live-operation controls, participant capacity, per-player participation limits, and immutable operator history.
 
 ## Seasons
 
@@ -63,3 +63,33 @@ const leaderboard = await social.gameSeasonsEvents.getSeasonLeaderboard({
 ~~~
 
 This stage does not implement client score submission, automatic event scheduling, recurring event generation, season rollover, prize distribution, or a frontend leaderboard. Hosts can use the existing quest, progression, and reward services to implement game-specific season completion and prize policies; this module does not automatically grant them.
+
+
+## Live operations (Stage 19.12)
+
+Live controls are stored separately from immutable event definitions. They do not rewrite the scheduled event window:
+
+- `social.gameLiveOperations.get(...)` reads operational state and active participant count.
+- `setEnabled(..., enabled)` pauses or resumes a non-cancelled event.
+- `cancel(..., reason)` permanently cancels an event and requires a 1–500 character reason. A cancelled event cannot be re-enabled.
+- `setLimits(..., capacity, maxParticipationsPerPlayer)` configures an optional active-participant capacity and a lifetime join-count limit per player.
+- `join(...)` and `leave(...)` manage participation. Joining is serialized per event so concurrent requests cannot exceed capacity. Rejoining consumes another participation allowance.
+- `participants(...)` and `history(...)` return bounded pages.
+
+Only trusted host code may call the management methods. Supply `actorId` from the authenticated operator context, never from an untrusted request body. The append-only operation history records actor, action, details, and timestamp in the same transaction as each successful management mutation. Participation is required before score submission; disabled or cancelled events reject new scores. Idempotent score retries still return the original result after the event closes or is disabled.
+
+Example:
+
+~~~ts
+await social.gameLiveOperations.setLimits({
+  appId, seasonCode: "winter.2026", eventCode: "launch.week",
+  actorId: trustedOperatorId, capacity: 500, maxParticipationsPerPlayer: 1,
+});
+await social.gameLiveOperations.setEnabled({
+  appId, seasonCode: "winter.2026", eventCode: "launch.week",
+  actorId: trustedOperatorId, enabled: false,
+});
+const operations = await social.gameLiveOperations.history({
+  appId, seasonCode: "winter.2026", eventCode: "launch.week", limit: 50,
+});
+~~~
