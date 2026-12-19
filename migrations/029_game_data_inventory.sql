@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS social_game_data_inventory_stacks (
   app_user_id varchar(128) NOT NULL,
   item_key varchar(64) NOT NULL,
   definition_version integer NOT NULL,
-  quantity integer NOT NULL CHECK (quantity > 0 AND quantity <= 1000000),
+  quantity integer NOT NULL CHECK (quantity >= 0 AND quantity <= 1000000),
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (app_id,app_user_id,item_key,definition_version),
   FOREIGN KEY (app_id,app_user_id) REFERENCES social_app_accounts(app_id,app_user_id) ON DELETE CASCADE,
