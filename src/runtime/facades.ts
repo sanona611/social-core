@@ -15,6 +15,8 @@ import type { SocialCoreApiExecution } from "../api-errors/guarded-api-execution
 import type { GameDataService } from "../game-data/game-data.service.js";
 import type { PlayerGameData, PlayerGameDataDocument } from "../game-data/game-data.types.js";
 import type { GameDataCollectionDocument } from "../game-data/game-data-collection.types.js";
+import type { GameDataInventoryPage } from "../game-data/game-data-inventory.types.js";
+import type { GameDataInventoryService } from "../game-data/game-data-inventory.service.js";
 import type { GameDataCollectionService } from "../game-data/game-data-collection.service.js";
 
 export type ProtectedRequest = RequestAuthenticationInput;
@@ -85,6 +87,9 @@ export class SocialCoreClient {
       get(input: ProtectedRequest): Promise<SocialCoreApiExecution<PlayerGameData>>;
       update(input: ProtectedRequest & { readonly patch: PlayerGameDataDocument }): Promise<SocialCoreApiExecution<PlayerGameData>>;
     };
+    readonly inventory: {
+      list(input: ProtectedRequest & { limit?: number }): Promise<SocialCoreApiExecution<GameDataInventoryPage>>;
+    };
     readonly collections: {
       get(input: ProtectedRequest & { collection: string; documentId: string }): Promise<SocialCoreApiExecution<GameDataCollectionDocument | null>>;
       put(input: ProtectedRequest & { collection: string; documentId: string; schemaVersion: number; data: Readonly<Record<string, unknown>>; expectedVersion: number }): Promise<SocialCoreApiExecution<GameDataCollectionDocument>>;
@@ -113,6 +118,7 @@ export class SocialCoreClient {
     moderation: ModerationService,
     gameData?: GameDataService,
     gameDataCollections?: GameDataCollectionService,
+    gameDataInventory?: GameDataInventoryService,
   ) {
     this.gameData = {
       player: {
@@ -124,6 +130,12 @@ export class SocialCoreClient {
           ? this.execute({ ...input, permission: "gameData.player.write" }, context =>
               gameData.update({ appId: context.principal.appId, appUserId: context.principal.appUserId, patch: input.patch }))
           : Promise.reject(new Error("Game Data service is not configured.")),
+      },
+      inventory: {
+        list: input => gameDataInventory
+          ? this.execute({ ...input, permission: "gameData.inventory.read" }, context =>
+              gameDataInventory.list({ appId: context.principal.appId, appUserId: context.principal.appUserId, ...(input.limit === undefined ? {} : { limit: input.limit }) }))
+          : Promise.reject(new Error("Game Data inventory service is not configured.")),
       },
       collections: {
         get: input => gameDataCollections
