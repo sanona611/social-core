@@ -10,6 +10,7 @@ import type { ProfileService } from "../src/profile/profile.service.js";
 import type { PresenceService } from "../src/presence/presence.service.js";
 import type { ModerationService } from "../src/moderation/moderation.service.js";
 import type { AppId, AppUserId } from "../src/identity/identity.types.js";
+import type { GameDataCollectionService } from "../src/game-data/game-data-collection.service.js";
 
 const trustedContext: SocialCoreRequestContext = Object.freeze({
   principal: Object.freeze({
@@ -313,4 +314,43 @@ test("Game Data facade derives app/player identity from the verified principal a
     { method: "update", input: { appId: trustedContext.principal.appId, appUserId: trustedContext.principal.appUserId, patch } },
   ]);
   assert.deepEqual(calls.map(call => call.permission), ["gameData.player.read", "gameData.player.write"]);
+});
+
+
+test("Game Data collection facade derives app and player identity from the verified principal", async () => {
+  const calls: Array<{ permission: string; args: unknown }> = [];
+  const execute: ProtectedExecutor = async (input, operation) => {
+    const value = await operation(trustedContext);
+    calls.push({ permission: input.permission, args: value });
+    return { status: "success", context: trustedContext, value };
+  };
+  let received: unknown;
+  const collections = {
+    put: async (input: unknown) => { received = input; return { version: 1 }; },
+  } as unknown as GameDataCollectionService;
+  const client = new SocialCoreClient(
+    execute, {} as MessagingService, {} as FriendshipService, {} as NotificationsService,
+    {} as SessionManagerService, {} as ProfileService, {} as PresenceService, {} as ModerationService,
+    undefined, collections,
+  );
+  await client.gameData.collections.put({
+    authorizationHeader: "Bearer token",
+    appId: "forged-app" as AppId,
+    appUserId: "forged-player" as AppUserId,
+    collection: "inventory",
+    documentId: "main",
+    schemaVersion: 1,
+    data: { coins: 3 },
+    expectedVersion: 0,
+  } as never);
+  assert.deepEqual(received, {
+    appId: trustedContext.principal.appId,
+    appUserId: trustedContext.principal.appUserId,
+    collection: "inventory",
+    documentId: "main",
+    schemaVersion: 1,
+    data: { coins: 3 },
+    expectedVersion: 0,
+  });
+  assert.equal(calls[0]?.permission, "gameData.collections.write");
 });
