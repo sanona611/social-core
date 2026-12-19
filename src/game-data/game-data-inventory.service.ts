@@ -9,7 +9,8 @@ const IDEMPOTENCY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 function safeJson(value: unknown, depth = 0, count = { keys: 0 }): boolean {
   if (value === null || typeof value === "string" || typeof value === "boolean") return true;
   if (typeof value === "number") return Number.isFinite(value);
-  if (depth >= 8 || typeof value !== "object" || Array.isArray(value)) return false;
+  if (depth >= 8 || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.every(item => safeJson(item, depth + 1, count));
   const proto = Object.getPrototypeOf(value);
   if (proto !== Object.prototype && proto !== null) return false;
   for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
