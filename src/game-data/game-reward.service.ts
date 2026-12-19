@@ -1,6 +1,6 @@
 import type { AppId, AppUserId } from "../identity/identity.types.js";
 import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
-import type { GameWalletService } from "./game-wallet.service.js";
+import { GAME_REWARD_CREDIT_TOKEN, type GameWalletService } from "./game-wallet.service.js";
 import type { GameWalletLedgerEntry } from "./game-wallet.types.js";
 import type { GameRewardRepository, GameRewardDefinition, GameRewardGrant } from "./game-reward.types.js";
 import { InvalidGameRewardInputError } from "./game-reward.types.js";
@@ -53,7 +53,7 @@ export class GameRewardService {
       || !validMetadata(input.metadata ?? {})) throw new InvalidGameRewardInputError();
     await this.capabilities.assertEnabled(input.appId, "gameData");
     const definition = await this.repo.get({ appId: input.appId, rewardCode: input.rewardCode });
-    const ledger = await this.wallet.credit({
+    const ledger = await this.wallet.creditReward({
       appId: input.appId, appUserId: input.appUserId, currencyCode: definition.currencyCode,
       amountMinor: definition.amountMinor, idempotencyKey: input.idempotencyKey,
       systemAccountKey: definition.systemAccountKey,
