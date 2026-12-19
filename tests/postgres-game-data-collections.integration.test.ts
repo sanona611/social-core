@@ -102,7 +102,6 @@ test("PostgreSQL Game Data collections enforce schema, concurrency, pagination, 
       await client.query("ROLLBACK TO SAVEPOINT cross_tenant_write");
       await client.query("RELEASE SAVEPOINT cross_tenant_write");
       assert.ok(denied && typeof denied === "object" && "code" in denied && denied.code === "42501");
-      await client.query("ROLLBACK");
     } finally {
       try { await client.query("ROLLBACK"); } catch {}
       try { await client.query("RESET SESSION AUTHORIZATION"); } catch {}
@@ -117,6 +116,7 @@ test("PostgreSQL Game Data collections enforce schema, concurrency, pagination, 
     } finally {
       await pool.query("ALTER TABLE social_game_data_schema_versions ENABLE TRIGGER social_game_data_schema_versions_immutable");
     }
+    await pool.query("DELETE FROM social_app_accounts WHERE app_id IN ($1,$2)", [appA, appB]);
     await pool.query("DELETE FROM social_apps WHERE app_id IN ($1,$2)", [appA, appB]);
     await pool.query(`DROP ROLE IF EXISTS "${role}"`);
     await pool.end();
