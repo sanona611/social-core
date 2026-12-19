@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AppId, AppUserId } from "../identity/identity.types.js";
+import type { AppId } from "../identity/identity.types.js";
 import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
 import type { GameRewardService } from "./game-reward.service.js";
 import type { GameEventSettlementRepository, GameEventSettlement, GameEventSettlementTier } from "./game-event-settlement.types.js";
@@ -57,6 +57,15 @@ export class GameEventSettlementService {
     return this.repo.get(input);
   }
 
+  async entries(input: { appId: AppId; settlementId: string; limit?: number }) {
+    if (!input.appId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.settlementId)) throw new InvalidGameEventSettlementInputError();
+    const limit = input.limit ?? 100;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 10000) throw new InvalidGameEventSettlementInputError("Settlement entry limit must be between 1 and 10000.");
+    await this.capabilities.assertEnabled(input.appId, "gameData");
+    await this.repo.get({ appId: input.appId, settlementId: input.settlementId });
+    return this.repo.listEntries({ appId: input.appId, settlementId: input.settlementId, limit });
+  }
+
   async distribute(input: { appId: AppId; settlementId: string; batchSize?: number }): Promise<{ readonly granted: number; readonly remaining: number }> {
     if (!input.appId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.settlementId)) {
       throw new InvalidGameEventSettlementInputError();
@@ -80,7 +89,7 @@ export class GameEventSettlementService {
       });
       granted++;
     }
-    const remaining = (await this.repo.listPending({ appId: input.appId, settlementId: input.settlementId, limit: batchSize })).length;
+    const remaining = await this.repo.countPending({ appId: input.appId, settlementId: input.settlementId });
     return { granted, remaining };
   }
 
