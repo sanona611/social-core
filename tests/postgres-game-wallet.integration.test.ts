@@ -64,6 +64,7 @@ test("PostgreSQL wallet is atomic, app-scoped, immutable, and idempotent under c
     roleCreated = true;
     const db = await pool.query("SELECT current_database() AS name");
     await pool.query(`GRANT CONNECT ON DATABASE "${db.rows[0].name}" TO "${role}"`);
+    await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}"`);
     await pool.query("INSERT INTO social_app_runtime_roles(role_name,app_id) VALUES($1,$2)", [role, appA]);
     await pool.query(`GRANT SELECT ON social_game_wallet_currencies,social_game_wallet_accounts,social_game_wallet_ledger TO "${role}"`);
     const client = await pool.connect();
