@@ -6,14 +6,25 @@ import { GameDataCatalogConflictError, InvalidGameDataInventoryInputError } from
 
 const ITEM_KEY = /^[a-z][a-z0-9._-]{0,63}$/;
 const IDEMPOTENCY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
-function validAttributes(value: unknown): value is Readonly<Record<string, unknown>> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+function safeJson(value: unknown, depth = 0, count = { keys: 0 }): boolean {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (depth >= 8 || typeof value !== "object" || Array.isArray(value)) return false;
   const proto = Object.getPrototypeOf(value);
   if (proto !== Object.prototype && proto !== null) return false;
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    count.keys += 1;
+    if (count.keys > 128 || !key || key.length > 128 ||
+        ["__proto__", "prototype", "constructor"].includes(key) ||
+        !safeJson(child, depth + 1, count)) return false;
+  }
+  return true;
+}
+function validAttributes(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (!value || typeof value !== "object" || Array.isArray(value) || !safeJson(value)) return false;
   let json: string | undefined;
   try { json = JSON.stringify(value); } catch { return false; }
-  return json !== undefined && Buffer.byteLength(json, "utf8") <= 4096 &&
-    !Object.keys(value).some(key => ["__proto__", "prototype", "constructor"].includes(key));
+  return json !== undefined && Buffer.byteLength(json, "utf8") <= 4096;
 }
 export class GameDataInventoryService {
   constructor(private readonly repository: GameDataInventoryRepository, private readonly capabilities: AppCapabilityChecker, private readonly now: () => Date = () => new Date()) {}
