@@ -22,6 +22,7 @@ import { InvalidGameAchievementInputError, GameAchievementConflictError } from "
 import { InvalidGameQuestInputError, GameQuestConflictError } from "../game-data/game-quest.types.js";
 import { InvalidGameSeasonEventInputError, GameSeasonEventConflictError } from "../game-data/game-seasons-events.types.js";
 import { InvalidGameLiveOperationsInputError, GameLiveOperationsConflictError } from "../game-data/game-live-operations.types.js";
+import { InvalidGameEventSettlementInputError, GameEventSettlementConflictError } from "../game-data/game-event-settlement.types.js";
 import { ApiErrorMapper, type ApiErrorDefinition } from "./api-error-mapper.js";
 
 const definitions = {
@@ -42,7 +43,7 @@ export function createSocialCoreApiErrorMapper(): ApiErrorMapper {
     InvalidFriendshipInputError, InvalidMessagingInputError,
     InvalidNotificationInputError, InvalidModerationInputError, InvalidPresenceInputError, InvalidProfileInputError,
     InvalidAuditEventError, InvalidRateLimitInputError, InvalidGameDataInputError,
-    InvalidGameDataSchemaError, GameDataSchemaValidationError, InvalidGameDataCollectionInputError, InvalidGameDataInventoryInputError, InvalidGameRewardInputError, InvalidGameProgressionInputError, InvalidGameAchievementInputError, InvalidGameQuestInputError, InvalidGameSeasonEventInputError, InvalidGameLiveOperationsInputError],
+    InvalidGameDataSchemaError, GameDataSchemaValidationError, InvalidGameDataCollectionInputError, InvalidGameDataInventoryInputError, InvalidGameRewardInputError, InvalidGameProgressionInputError, InvalidGameAchievementInputError, InvalidGameQuestInputError, InvalidGameSeasonEventInputError, InvalidGameLiveOperationsInputError, InvalidGameEventSettlementInputError],
     definitions.validation.status, definitions.validation.category, "INVALID_REQUEST", definitions.validation.message);
   add([InvalidRefreshTokenError, RefreshTokenReuseError, CredentialVerificationError, TelegramInitDataReplayError],
     definitions.unauthenticated.status, definitions.unauthenticated.category, "AUTHENTICATION_FAILED", definitions.unauthenticated.message);
@@ -51,7 +52,7 @@ export function createSocialCoreApiErrorMapper(): ApiErrorMapper {
   add([AppNotFoundError, FriendshipNotFoundError, MessagingNotFoundError, NotificationNotFoundError],
     definitions.notFound.status, definitions.notFound.category, "RESOURCE_NOT_FOUND", definitions.notFound.message);
   add([AppRegistryConflictError, FriendshipConflictError, MessagingConflictError, ProfileUsernameConflictError,
-    GameDataSchemaConflictError, GameDataCollectionConflictError, GameDataCollectionQueryIndexConflictError, GameDataCatalogConflictError, GameDataInventoryConflictError, GameRewardConflictError, GameProgressionConflictError, GameAchievementConflictError, GameQuestConflictError, GameSeasonEventConflictError, GameLiveOperationsConflictError],
+    GameDataSchemaConflictError, GameDataCollectionConflictError, GameDataCollectionQueryIndexConflictError, GameDataCatalogConflictError, GameDataInventoryConflictError, GameRewardConflictError, GameProgressionConflictError, GameAchievementConflictError, GameQuestConflictError, GameSeasonEventConflictError, GameLiveOperationsConflictError, GameEventSettlementConflictError],
     definitions.conflict.status, definitions.conflict.category, "RESOURCE_CONFLICT", definitions.conflict.message);
   return mapper;
 }

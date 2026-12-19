@@ -44,6 +44,8 @@ export class PostgresGameSeasonsEventsPersistence implements GameSeasonsEventsRe
    const eventRef=await c.query<{season_code:string;event_code:string}>("SELECT season_code,event_code FROM social_game_season_events WHERE app_id=$1 AND event_id=$2",[x.appId,x.eventId]);
    if(!eventRef.rows[0])throw new GameSeasonEventConflictError("Season event was not found.");
    await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[`${x.appId}:${eventRef.rows[0].season_code}:${eventRef.rows[0].event_code}`]);
+   const settled=await c.query("SELECT 1 FROM social_game_event_settlements WHERE app_id=$1 AND season_code=$2 AND event_code=$3",[x.appId,eventRef.rows[0].season_code,eventRef.rows[0].event_code]);
+   if(settled.rowCount)throw new GameSeasonEventConflictError("Event scores are finalized by settlement.");
    const w=await c.query<Window>(`SELECT s.starts_at AS season_starts_at,s.ends_at AS season_ends_at,
     e.starts_at AS event_starts_at,e.ends_at AS event_ends_at,e.event_id,e.event_code,e.season_code,
     COALESCE(o.enabled,true) AS enabled,o.cancelled_at,
