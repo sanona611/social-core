@@ -6,3 +6,4 @@ export { PostgresAppCapabilitiesPersistence } from "./app-capabilities.persisten
 export { PostgresRateLimitPersistence } from "./rate-limit.persistence.js";
 export { PostgresGameDataPersistence } from "./game-data.persistence.js";
 export { PostgresGameDataSchemaPersistence } from "./game-data-schema.persistence.js";
+export { PostgresGameDataCollectionPersistence } from "./game-data-collection.persistence.js";
