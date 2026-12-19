@@ -1,4 +1,4 @@
-import type { Pool, PoolClient, QueryResultRow } from "pg";
+import type { Pool, QueryResultRow } from "pg";
 import type { AppId, AppUserId } from "../identity/identity.types.js";
 import type {
   GameEventSettlementRepository, GameEventSettlement, GameEventSettlementEntry, GameEventSettlementTier,
@@ -85,6 +85,15 @@ export class PostgresGameEventSettlementPersistence implements GameEventSettleme
     return this.map(r.rows[0]);
   }
 
+  async listEntries(x:{appId:AppId;settlementId:string;limit:number}):Promise<readonly GameEventSettlementEntry[]>{
+    const r=await this.pool.query<EntryRow>(
+      `SELECT app_id,settlement_id,app_user_id,rank,score::text,reward_code,grant_id,ledger_id
+       FROM social_game_event_settlement_entries WHERE app_id=$1 AND settlement_id=$2
+       ORDER BY rank ASC,app_user_id ASC LIMIT $3`,
+      [x.appId,x.settlementId,x.limit]);
+    return r.rows.map(row=>this.entry(row));
+  }
+
   async listPending(x:{appId:AppId;settlementId:string;limit:number}):Promise<readonly GameEventSettlementEntry[]>{
     const r=await this.pool.query<EntryRow>(
       `SELECT app_id,settlement_id,app_user_id,rank,score::text,reward_code,grant_id,ledger_id
@@ -93,6 +102,14 @@ export class PostgresGameEventSettlementPersistence implements GameEventSettleme
        ORDER BY rank ASC,app_user_id ASC LIMIT $3`,
       [x.appId,x.settlementId,x.limit]);
     return r.rows.map(row=>this.entry(row));
+  }
+
+  async countPending(x:{appId:AppId;settlementId:string}):Promise<number>{
+    const r=await this.pool.query<{count:string}>(
+      `SELECT count(*)::text AS count FROM social_game_event_settlement_entries
+       WHERE app_id=$1 AND settlement_id=$2 AND reward_code IS NOT NULL AND grant_id IS NULL`,
+      [x.appId,x.settlementId]);
+    return Number(r.rows[0]?.count??"0");
   }
 
   async markGranted(x:{appId:AppId;settlementId:string;appUserId:AppUserId;grantId:string;ledgerId:string}):Promise<void>{
