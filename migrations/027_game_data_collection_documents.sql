@@ -21,8 +21,7 @@ CREATE TABLE IF NOT EXISTS social_game_data_collection_documents (
     ON DELETE RESTRICT
 );
 
-CREATE INDEX IF NOT EXISTS social_game_data_collection_page_idx
-  ON social_game_data_collection_documents(app_id, app_user_id, collection_name, document_id);
+-- The primary-key B-tree already supports tenant/player/collection keyset reads.
 
 ALTER TABLE social_game_data_collection_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE social_game_data_collection_documents FORCE ROW LEVEL SECURITY;
