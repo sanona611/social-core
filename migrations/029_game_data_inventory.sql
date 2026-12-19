@@ -40,7 +40,7 @@ CREATE INDEX IF NOT EXISTS social_game_data_inventory_instances_owner_idx
   ON social_game_data_inventory_instances(app_id,app_user_id,item_key,created_at,instance_id);
 
 CREATE TABLE IF NOT EXISTS social_game_data_inventory_operations (
-  app_id varchar(128) NOT NULL,
+  app_id varchar(128) NOT NULL REFERENCES social_apps(app_id) ON DELETE CASCADE,
   idempotency_key varchar(128) NOT NULL,
   operation_kind varchar(16) NOT NULL CHECK (operation_kind IN ('grant_stack','consume_stack','grant_unique')),
   request_hash char(64) NOT NULL,
@@ -54,7 +54,7 @@ RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'game data catalog definitions are immutable'; END;
 $$;
 DROP TRIGGER IF EXISTS social_game_data_catalog_immutable ON social_game_data_catalog_items;
-CREATE TRIGGER social_game_data_catalog_immutable BEFORE UPDATE OR DELETE ON social_game_data_catalog_items
+CREATE TRIGGER social_game_data_catalog_immutable BEFORE UPDATE ON social_game_data_catalog_items
 FOR EACH ROW EXECUTE FUNCTION social_reject_game_data_catalog_mutation();
 
 DO $$
