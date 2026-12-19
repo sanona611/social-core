@@ -36,7 +36,7 @@ export function createSocialCoreApiErrorMapper(): ApiErrorMapper {
     InvalidFriendshipInputError, InvalidMessagingInputError,
     InvalidNotificationInputError, InvalidModerationInputError, InvalidPresenceInputError, InvalidProfileInputError,
     InvalidAuditEventError, InvalidRateLimitInputError, InvalidGameDataInputError,
-    InvalidGameDataSchemaError, GameDataSchemaValidationError, InvalidGameDataCollectionInputError],
+    InvalidGameDataSchemaError, GameDataSchemaValidationError, InvalidGameDataCollectionInputError, InvalidGameDataInventoryInputError],
     definitions.validation.status, definitions.validation.category, "INVALID_REQUEST", definitions.validation.message);
   add([InvalidRefreshTokenError, RefreshTokenReuseError, CredentialVerificationError, TelegramInitDataReplayError],
     definitions.unauthenticated.status, definitions.unauthenticated.category, "AUTHENTICATION_FAILED", definitions.unauthenticated.message);
@@ -45,7 +45,7 @@ export function createSocialCoreApiErrorMapper(): ApiErrorMapper {
   add([AppNotFoundError, FriendshipNotFoundError, MessagingNotFoundError, NotificationNotFoundError],
     definitions.notFound.status, definitions.notFound.category, "RESOURCE_NOT_FOUND", definitions.notFound.message);
   add([AppRegistryConflictError, FriendshipConflictError, MessagingConflictError, ProfileUsernameConflictError,
-    GameDataSchemaConflictError, GameDataCollectionConflictError, GameDataCollectionQueryIndexConflictError],
+    GameDataSchemaConflictError, GameDataCollectionConflictError, GameDataCollectionQueryIndexConflictError, GameDataCatalogConflictError, GameDataInventoryConflictError],
     definitions.conflict.status, definitions.conflict.category, "RESOURCE_CONFLICT", definitions.conflict.message);
   return mapper;
 }
