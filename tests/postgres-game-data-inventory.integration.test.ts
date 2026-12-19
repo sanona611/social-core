@@ -15,6 +15,7 @@ test("PostgreSQL Game Data inventory enforces idempotency, stack bounds, unique 
  const suffix=randomUUID().replaceAll("-","");
  const appA=`inv-a-${suffix}` as AppId,appB=`inv-b-${suffix}` as AppId;
  const user=`inv-player-${suffix}` as AppUserId,role=`sc_inv_${suffix.slice(0,18)}`;
+ let roleCreated=false;
  const service=new GameDataInventoryService(new PostgresGameDataInventoryPersistence(pool),capabilities);
  const now=new Date();
  try{
@@ -53,6 +54,7 @@ test("PostgreSQL Game Data inventory enforces idempotency, stack bounds, unique 
   assert.equal((await service.list({appId:appB,appUserId:user})).instances.length,0);
 
   await pool.query(`CREATE ROLE "${role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`);
+  roleCreated=true;
   const db=await pool.query("SELECT current_database() AS name");
   await pool.query(`GRANT CONNECT ON DATABASE "${db.rows[0].name}" TO "${role}"`);
   await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}"`);
@@ -76,11 +78,13 @@ test("PostgreSQL Game Data inventory enforces idempotency, stack bounds, unique 
   finally{await pool.query("ALTER TABLE social_game_data_catalog_items ENABLE TRIGGER social_game_data_catalog_immutable");}
   await pool.query("DELETE FROM social_app_accounts WHERE app_id IN ($1,$2)",[appA,appB]);
   await pool.query("DELETE FROM social_apps WHERE app_id IN ($1,$2)",[appA,appB]);
-  await pool.query(`REVOKE ALL PRIVILEGES ON social_game_data_catalog_items,social_game_data_inventory_stacks,social_game_data_inventory_instances,social_game_data_inventory_operations FROM "${role}"`);
-  await pool.query(`REVOKE ALL PRIVILEGES ON SCHEMA public FROM "${role}"`);
-  const db=await pool.query("SELECT current_database() AS name");
-  await pool.query(`REVOKE CONNECT ON DATABASE "${db.rows[0].name}" FROM "${role}"`);
-  await pool.query(`DROP ROLE IF EXISTS "${role}"`);
+  if(roleCreated){
+   await pool.query(`REVOKE ALL PRIVILEGES ON social_game_data_catalog_items,social_game_data_inventory_stacks,social_game_data_inventory_instances,social_game_data_inventory_operations,social_game_data_equipped_slots FROM "${role}"`);
+   await pool.query(`REVOKE ALL PRIVILEGES ON SCHEMA public FROM "${role}"`);
+   const db=await pool.query("SELECT current_database() AS name");
+   await pool.query(`REVOKE CONNECT ON DATABASE "${db.rows[0].name}" FROM "${role}"`);
+   await pool.query(`DROP ROLE IF EXISTS "${role}"`);
+  }
   await pool.end();
  }
 });
