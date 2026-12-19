@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS social_game_player_quests (
   completed_at timestamptz,
   PRIMARY KEY (app_id,quest_id),
   UNIQUE (app_id,quest_code,app_user_id),
+  UNIQUE (app_id,quest_id,quest_code),
+  UNIQUE (app_id,quest_id,app_user_id),
+  UNIQUE (app_id,quest_id,quest_code,app_user_id),
   UNIQUE (app_id,start_idempotency_key),
   CHECK ((status='completed') = (completed_at IS NOT NULL)),
   FOREIGN KEY (app_id,quest_code)
@@ -59,8 +62,8 @@ CREATE TABLE IF NOT EXISTS social_game_quest_objective_progress (
   progress_count numeric(38,0) NOT NULL CHECK (progress_count >= 0),
   updated_at timestamptz NOT NULL,
   PRIMARY KEY (app_id,quest_id,objective_code),
-  FOREIGN KEY (app_id,quest_id)
-    REFERENCES social_game_player_quests(app_id,quest_id) ON DELETE RESTRICT,
+  FOREIGN KEY (app_id,quest_id,quest_code)
+    REFERENCES social_game_player_quests(app_id,quest_id,quest_code) ON DELETE RESTRICT,
   FOREIGN KEY (app_id,quest_code,objective_code)
     REFERENCES social_game_quest_objectives(app_id,quest_code,objective_code) ON DELETE RESTRICT
 );
@@ -78,8 +81,8 @@ CREATE TABLE IF NOT EXISTS social_game_quest_progress_events (
   created_at timestamptz NOT NULL,
   PRIMARY KEY (app_id,event_id),
   UNIQUE (app_id,idempotency_key),
-  FOREIGN KEY (app_id,quest_id)
-    REFERENCES social_game_player_quests(app_id,quest_id) ON DELETE RESTRICT,
+  FOREIGN KEY (app_id,quest_id,quest_code,app_user_id)
+    REFERENCES social_game_player_quests(app_id,quest_id,quest_code,app_user_id) ON DELETE RESTRICT,
   FOREIGN KEY (app_id,quest_code,objective_code)
     REFERENCES social_game_quest_objectives(app_id,quest_code,objective_code) ON DELETE RESTRICT
 );
