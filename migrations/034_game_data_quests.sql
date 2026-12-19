@@ -89,11 +89,11 @@ CREATE INDEX IF NOT EXISTS social_game_quest_progress_events_player_history_idx
   ON social_game_quest_progress_events(app_id,app_user_id,created_at DESC,event_id DESC);
 
 CREATE OR REPLACE FUNCTION social_reject_game_quest_definition_mutation()
-RETURNS trigger LANGUAGE plpgsql AS $$$
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'game quest definitions are immutable'; END;
 $$;
 CREATE OR REPLACE FUNCTION social_validate_game_player_quest_transition()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.app_id <> OLD.app_id OR NEW.quest_id <> OLD.quest_id
     OR NEW.quest_code <> OLD.quest_code OR NEW.app_user_id <> OLD.app_user_id
@@ -117,9 +117,9 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 CREATE OR REPLACE FUNCTION social_validate_game_quest_progress_update()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE target numeric(38,0);
 BEGIN
   IF NEW.app_id <> OLD.app_id OR NEW.quest_id <> OLD.quest_id
