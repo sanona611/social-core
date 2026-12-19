@@ -35,7 +35,7 @@ test("trusted reward grants use registered amount and wallet idempotency", async
     createdAt: new Date("2026-01-01T00:00:00Z"),
   };
   const wallet = {
-    credit: async (x: { appId: AppId; appUserId: AppUserId; currencyCode: string; amountMinor: string; idempotencyKey: string; systemAccountKey: string; metadata?: Readonly<Record<string, unknown>> }) => {
+    creditReward: async (x: { appId: AppId; appUserId: AppUserId; currencyCode: string; amountMinor: string; idempotencyKey: string; systemAccountKey: string; metadata?: Readonly<Record<string, unknown>> }) => {
       assert.equal(x.amountMinor, "250");
       assert.equal(x.systemAccountKey, "rewards");
       const grant: GameRewardGrant = {
