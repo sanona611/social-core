@@ -80,6 +80,7 @@ test("wallet rejects invalid amounts, keys, metadata, self transfers and insuffi
   await assert.rejects(() => service.credit({ ...base, amountMinor: "1", idempotencyKey: "short" }), InvalidGameWalletInputError);
   await assert.rejects(() => service.credit({ ...base, amountMinor: "1", metadata: { bad: "x".repeat(5000) } }), InvalidGameWalletInputError);
   await assert.rejects(() => service.credit({ ...base, amountMinor: "1", metadata: { _rewardCode: "daily.login" } }), InvalidGameWalletInputError);
+  await assert.rejects(() => service.creditReward({ ...base, amountMinor: "1", metadata: { _rewardCode: "daily.login" } }, Symbol("forged") as never), InvalidGameWalletInputError);
   await assert.rejects(() => service.transfer({ appId: app, fromUserId: alice, toUserId: alice, currencyCode: "COIN", amountMinor: "1", idempotencyKey: "self-transfer-001" }), InvalidGameWalletInputError);
   await assert.rejects(() => service.debit({ ...base, amountMinor: "1", idempotencyKey: "debit-empty-001" }), GameWalletConflictError);
   assert.equal(repo.ledger.length, 0);
