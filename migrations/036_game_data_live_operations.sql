@@ -18,13 +18,13 @@ CREATE TABLE social_game_event_operations (
 );
 
 CREATE TABLE social_game_event_participants (
+  participation_id uuid PRIMARY KEY,
   app_id varchar(128) NOT NULL,
   season_code varchar(64) NOT NULL,
   event_code varchar(64) NOT NULL,
   app_user_id varchar(128) NOT NULL,
   joined_at timestamptz NOT NULL,
   left_at timestamptz,
-  PRIMARY KEY (app_id,season_code,event_code,app_user_id),
   FOREIGN KEY (app_id,season_code,event_code)
     REFERENCES social_game_season_events(app_id,season_code,event_code) ON DELETE RESTRICT,
   FOREIGN KEY (app_id,app_user_id)
