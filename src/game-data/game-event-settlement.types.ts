@@ -31,7 +31,9 @@ export interface GameEventSettlementRepository {
     actorId: string; tiers: readonly GameEventSettlementTier[]; requestHash: string; now: Date;
   }): Promise<GameEventSettlement>;
   get(input: { appId: AppId; settlementId: string }): Promise<GameEventSettlement>;
+  listEntries(input: { appId: AppId; settlementId: string; limit: number }): Promise<readonly GameEventSettlementEntry[]>;
   listPending(input: { appId: AppId; settlementId: string; limit: number }): Promise<readonly GameEventSettlementEntry[]>;
+  countPending(input: { appId: AppId; settlementId: string }): Promise<number>;
   markGranted(input: { appId: AppId; settlementId: string; appUserId: AppUserId; grantId: string; ledgerId: string }): Promise<void>;
 }
 export class InvalidGameEventSettlementInputError extends Error {
