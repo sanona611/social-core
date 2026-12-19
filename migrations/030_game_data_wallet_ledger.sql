@@ -87,7 +87,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 DROP TRIGGER IF EXISTS social_game_wallet_ledger_validate_accounts ON social_game_wallet_ledger;
 CREATE TRIGGER social_game_wallet_ledger_validate_accounts
   BEFORE INSERT ON social_game_wallet_ledger
