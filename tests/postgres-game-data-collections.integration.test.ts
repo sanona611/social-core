@@ -74,7 +74,7 @@ test("PostgreSQL Game Data collections enforce schema, concurrency, pagination, 
     await pool.query(`GRANT CONNECT ON DATABASE "${db.rows[0].name}" TO "${role}"`);
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}"`);
     await pool.query(`GRANT SELECT, INSERT ON social_game_data_schema_versions TO "${role}"`);
-    await pool.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON social_game_data_collection_documents TO "${role}"`);
+    await pool.query(`GRANT SELECT, INSERT, UPDATE ON social_game_data_collection_documents TO "${role}"`);
     await pool.query("INSERT INTO social_app_runtime_roles(role_name,app_id) VALUES($1,$2)", [role, appA]);
 
     const client = await pool.connect();
