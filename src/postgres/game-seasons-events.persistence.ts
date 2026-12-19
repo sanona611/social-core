@@ -42,12 +42,17 @@ export class PostgresGameSeasonsEventsPersistence implements GameSeasonsEventsRe
     await c.query("COMMIT");return{event:this.scoreEvent(prior.rows[0]),score:this.score(score)};
    }
    const w=await c.query<Window>(`SELECT s.starts_at AS season_starts_at,s.ends_at AS season_ends_at,
-    e.starts_at AS event_starts_at,e.ends_at AS event_ends_at,e.event_id,e.event_code,e.season_code
+    e.starts_at AS event_starts_at,e.ends_at AS event_ends_at,e.event_id,e.event_code,e.season_code,
+    COALESCE(o.enabled,true) AS enabled,o.cancelled_at,
+    EXISTS(SELECT 1 FROM social_game_event_participants p WHERE p.app_id=e.app_id AND p.season_code=e.season_code AND p.event_code=e.event_code AND p.app_user_id=$3 AND p.left_at IS NULL) AS is_participant
     FROM social_game_season_events e JOIN social_game_seasons s
      ON s.app_id=e.app_id AND s.season_code=e.season_code
-    WHERE e.app_id=$1 AND e.event_id=$2 FOR SHARE OF e,s`,[x.appId,x.eventId]);
+    LEFT JOIN social_game_event_operations o ON o.app_id=e.app_id AND o.season_code=e.season_code AND o.event_code=e.event_code
+    WHERE e.app_id=$1 AND e.event_id=$2 FOR SHARE OF e,s`,[x.appId,x.eventId,x.appUserId]);
    const window=w.rows[0];
    if(!window)throw new GameSeasonEventConflictError("Season event was not found.");
+   if(!window.enabled||window.cancelled_at)throw new GameSeasonEventConflictError("Event scoring is disabled or the event is cancelled.");
+   if(!window.is_participant)throw new GameSeasonEventConflictError("Player must have an active event participation before scoring.");
    if(x.now<window.season_starts_at||x.now>=window.season_ends_at||x.now<window.event_starts_at||x.now>=window.event_ends_at)
     throw new GameSeasonEventConflictError("Scores can only be recorded while both the season and event are active.");
    const up=await c.query<Score>(`INSERT INTO social_game_event_player_scores(app_id,event_id,event_code,season_code,app_user_id,score,updated_at)
