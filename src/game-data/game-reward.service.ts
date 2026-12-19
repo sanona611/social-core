@@ -58,7 +58,7 @@ export class GameRewardService {
       amountMinor: definition.amountMinor, idempotencyKey: input.idempotencyKey,
       systemAccountKey: definition.systemAccountKey,
       metadata: { ...(input.metadata ?? {}), _rewardCode: definition.rewardCode },
-    });
+    }, GAME_REWARD_CREDIT_TOKEN);
     const grant = await this.repo.getGrant({ appId: input.appId, idempotencyKey: input.idempotencyKey });
     if (!grant || grant.ledgerId !== ledger.ledgerId) throw new Error("Reward grant record is missing or inconsistent.");
     return { grant, ledger };
