@@ -258,15 +258,15 @@ The following delivery history reflects the implementation merged into `main`. T
 - **19.2 Minimal Player Data:** app-scoped JSONB player saves and protected player read/patch facade.
 - **19.3 Schema and Collections:** opt-in schema validation/versioning, collection documents, bounded pagination, and declared query support.
 - **19.4 Catalog and Inventory:** app-scoped catalog, player ownership/instances, and equipped state.
-- **19.5 Wallet & Economy Foundation:** integer minor-unit balances, double-entry ledger, transactional operations, and idempotency.
-- **19.6 Rewards:** immutable reward definitions and trusted, retry-safe grants integrated with the wallet.
-- **19.7 Progression:** immutable XP tracks, append-only award events, aggregate progress, and level calculation.
-- **19.8 Achievements:** immutable definitions, progression gates, idempotent unlocks, and optional reward integration.
-- **19.9 Quests:** immutable multi-objective quest definitions, trusted progress events, idempotent completion, and optional XP/wallet rewards.
-- **19.10 Seasons and Events:** immutable time windows, trusted score events, and bounded leaderboards.
-- **19.11 Live Operations:** event enablement/cancellation, participant limits, join/leave history, and operator audit history.
-- **19.12 Event Settlement:** immutable final ranking snapshots and idempotent rank-based reward distribution.
-- **19.13 Integration and hardening:** transaction serialization across score writes and settlement, tenant isolation, real PostgreSQL integration coverage, and operational consistency.
+- **19.5 Catalog and Inventory:** app-scoped catalog, player ownership/instances, and equipped state.
+- **19.6 Wallet & Economy Foundation:** integer minor-unit balances, double-entry ledger, transactional operations, and idempotency.
+- **19.7 Rewards:** immutable reward definitions and trusted, retry-safe grants integrated with the wallet.
+- **19.8 Progression:** immutable XP tracks, append-only award events, aggregate progress, and level calculation.
+- **19.9 Achievements:** immutable definitions, progression gates, idempotent unlocks, and optional reward integration.
+- **19.10 Quests:** immutable multi-objective quest definitions, trusted progress events, idempotent completion, and optional XP/wallet rewards.
+- **19.11 Seasons and Events:** immutable time windows, trusted score events, and bounded leaderboards.
+- **19.12 Live Operations:** event enablement/cancellation, participant limits, join/leave history, and operator audit history.
+- **19.13 Event Settlement:** immutable final ranking snapshots and idempotent rank-based reward distribution.
 
 > Stage numbering in historical PR titles and migration numbers may not align one-to-one. The feature documents and migration history are authoritative for exact implementation details.
 
