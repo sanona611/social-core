@@ -76,7 +76,7 @@ Live controls are stored separately from immutable event definitions. They do no
 - `join(...)` and `leave(...)` manage participation. Joining is serialized per event so concurrent requests cannot exceed capacity. Rejoining consumes another participation allowance.
 - `participants(...)` and `history(...)` return bounded pages.
 
-Only trusted host code may call the management methods. Supply `actorId` from the authenticated operator context, never from an untrusted request body. The append-only operation history records actor, action, details, and timestamp in the same transaction as each successful management mutation. Participation is required before score submission; disabled or cancelled events reject new scores. Idempotent score retries still return the original result after the event closes or is disabled.
+Only trusted host code may call this service. Supply `actorId` from the authenticated operator context, never from an untrusted request body. For `join` and `leave`, derive `appUserId` from the verified player principal rather than client-supplied identity. The append-only operation history records actor, action, details, and timestamp in the same transaction as each successful management mutation. Participation is required before score submission; disabled or cancelled events reject new scores. Idempotent score retries still return the original result after the event closes or is disabled.
 
 Example:
 
