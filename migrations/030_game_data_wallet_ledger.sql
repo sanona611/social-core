@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS social_game_wallet_accounts (
   account_type varchar(16) NOT NULL CHECK (account_type IN ('player','system')),
   account_key varchar(128) NOT NULL CHECK (length(account_key) BETWEEN 1 AND 128),
   app_user_id varchar(128),
-  balance_minor numeric(38,0) NOT NULL DEFAULT 0 CHECK (balance_minor >= 0),
+  balance_minor numeric(38,0) NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (app_id,account_id),
