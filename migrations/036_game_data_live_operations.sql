@@ -31,6 +31,9 @@ CREATE TABLE social_game_event_participants (
     REFERENCES social_app_accounts(app_id,app_user_id) ON DELETE RESTRICT,
   CHECK (left_at IS NULL OR left_at >= joined_at)
 );
+CREATE UNIQUE INDEX social_game_event_participants_one_active_idx
+  ON social_game_event_participants(app_id,season_code,event_code,app_user_id)
+  WHERE left_at IS NULL;
 CREATE INDEX social_game_event_participants_active_idx
   ON social_game_event_participants(app_id,season_code,event_code,joined_at)
   WHERE left_at IS NULL;
