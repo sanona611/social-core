@@ -15,14 +15,22 @@ export class PostgresGameDataSchemaPersistence implements GameDataSchemaReposito
   constructor(private readonly pool: Pool) {}
 
   async createSchemaVersion(input: GameDataSchemaVersion): Promise<GameDataSchemaVersion> {
-    const result = await this.pool.query<SchemaVersionRow>(
+    try {
+      const result = await this.pool.query<SchemaVersionRow>(
       `INSERT INTO social_game_data_schema_versions
          (app_id, collection_name, schema_version, schema_document, created_at)
        VALUES ($1, $2, $3, $4::jsonb, $5)
        RETURNING app_id, collection_name, schema_version, schema_document, created_at`,
       [input.appId, input.collection, input.version, JSON.stringify(input.schema), input.createdAt],
     );
-    return this.map(result.rows[0]!);
+      return this.map(result.rows[0]!);
+    } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === "23505") {
+        const { GameDataSchemaConflictError } = await import("../game-data/game-data-schema.types.js");
+        throw new GameDataSchemaConflictError();
+      }
+      throw error;
+    }
   }
 
   async getSchemaVersion(input: {
