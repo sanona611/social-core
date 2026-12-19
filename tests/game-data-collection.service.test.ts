@@ -53,6 +53,7 @@ test("collection documents require schema validation and optimistic versions", a
   assert.equal(updated.version,2);
   await assert.rejects(()=>service.put({appId:app,appUserId:user,collection:"inventory",documentId:"main",schemaVersion:1,data:{coins:9},expectedVersion:1}),GameDataCollectionConflictError);
   await assert.rejects(()=>service.put({appId:app,appUserId:user,collection:"inventory",documentId:"bad",schemaVersion:1,data:{coins:-1},expectedVersion:0}),{code:"GAME_DATA_SCHEMA_VALIDATION_FAILED"});
+  await assert.rejects(()=>service.put({appId:app,appUserId:user,collection:"inventory",documentId:"unsafe",schemaVersion:1,data:JSON.parse('{"__proto__":{"polluted":true}}'),expectedVersion:0}),{code:"INVALID_GAME_DATA_COLLECTION_INPUT"});
 });
 
 test("collection listing uses bounded keyset cursors and app/player scope", async () => {
