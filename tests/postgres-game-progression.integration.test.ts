@@ -38,9 +38,9 @@ test("PostgreSQL progression awards are idempotent, append-only and update level
   assert.equal((await service.getProgress({appId,trackCode:"account.level",appUserId:player})).totalXp,"210");
   assert.equal((await service.history({appId,trackCode:"account.level",appUserId:player})).length,3);
  }finally{
-  await pool.query("ALTER TABLE social_game_progression_tracks DISABLE TRIGGER social_game_progression_track_immutable");
-  await pool.query("ALTER TABLE social_game_progression_events DISABLE TRIGGER social_game_progression_event_immutable");
   try{
+   await pool.query("ALTER TABLE social_game_progression_tracks DISABLE TRIGGER social_game_progression_track_immutable");
+   await pool.query("ALTER TABLE social_game_progression_events DISABLE TRIGGER social_game_progression_event_immutable");
    await pool.query("DELETE FROM social_game_player_progress WHERE app_id=$1",[appId]);
    await pool.query("DELETE FROM social_game_progression_events WHERE app_id=$1",[appId]);
    await pool.query("DELETE FROM social_game_progression_tracks WHERE app_id=$1",[appId]);
