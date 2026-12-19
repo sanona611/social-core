@@ -41,7 +41,10 @@ export class PostgresGameSeasonsEventsPersistence implements GameSeasonsEventsRe
     const score=await this.scoreRow(c,x.appId,prior.rows[0].event_id,prior.rows[0].app_user_id);
     await c.query("COMMIT");return{event:this.scoreEvent(prior.rows[0]),score:this.score(score)};
    }
-   const eventRef=await c.query<{season_code:string;event_code:string}>("SELECT season_code,event_code FROM social_game_season_events WHERE app_id=$1 AND event_id=$2",[x.appId,x.eventId]);\n   if(!eventRef.rows[0])throw new GameSeasonEventConflictError("Season event was not found.");\n   await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[`${x.appId}:${eventRef.rows[0].season_code}:${eventRef.rows[0].event_code}`]);\n   const w=await c.query<Window>(`SELECT s.starts_at AS season_starts_at,s.ends_at AS season_ends_at,
+   const eventRef=await c.query<{season_code:string;event_code:string}>("SELECT season_code,event_code FROM social_game_season_events WHERE app_id=$1 AND event_id=$2",[x.appId,x.eventId]);
+   if(!eventRef.rows[0])throw new GameSeasonEventConflictError("Season event was not found.");
+   await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[`${x.appId}:${eventRef.rows[0].season_code}:${eventRef.rows[0].event_code}`]);
+   const w=await c.query<Window>(`SELECT s.starts_at AS season_starts_at,s.ends_at AS season_ends_at,
     e.starts_at AS event_starts_at,e.ends_at AS event_ends_at,e.event_id,e.event_code,e.season_code,
     COALESCE(o.enabled,true) AS enabled,o.cancelled_at,
     EXISTS(SELECT 1 FROM social_game_event_participants p WHERE p.app_id=e.app_id AND p.season_code=e.season_code AND p.event_code=e.event_code AND p.app_user_id=$3 AND p.left_at IS NULL) AS is_participant
