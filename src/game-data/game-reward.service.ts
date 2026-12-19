@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { AppId, AppUserId } from "../identity/identity.types.js";
 import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
 import type { GameWalletService } from "./game-wallet.service.js";
