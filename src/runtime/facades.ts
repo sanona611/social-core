@@ -89,6 +89,7 @@ export class SocialCoreClient {
       get(input: ProtectedRequest & { collection: string; documentId: string }): Promise<SocialCoreApiExecution<GameDataCollectionDocument | null>>;
       put(input: ProtectedRequest & { collection: string; documentId: string; schemaVersion: number; data: Readonly<Record<string, unknown>>; expectedVersion: number }): Promise<SocialCoreApiExecution<GameDataCollectionDocument>>;
       list(input: ProtectedRequest & { collection: string; cursor?: string | null; limit?: number }): Promise<SocialCoreApiExecution<{ readonly items: readonly GameDataCollectionDocument[]; readonly nextCursor: string | null }>>;
+      query(input: ProtectedRequest & { collection: string; schemaVersion: number; field: string; equals: string | number | boolean; cursor?: string | null; limit?: number }): Promise<SocialCoreApiExecution<{ readonly items: readonly GameDataCollectionDocument[]; readonly nextCursor: string | null }>>;
     };
   };
   readonly notifications: {
@@ -136,6 +137,10 @@ export class SocialCoreClient {
         list: input => gameDataCollections
           ? this.execute({ ...input, permission: "gameData.collections.read" }, context =>
               gameDataCollections.list({ appId: context.principal.appId, appUserId: context.principal.appUserId, collection: input.collection, ...(input.cursor === undefined ? {} : { cursor: input.cursor }), ...(input.limit === undefined ? {} : { limit: input.limit }) }))
+          : Promise.reject(new Error("Game Data collection service is not configured.")),
+        query: input => gameDataCollections
+          ? this.execute({ ...input, permission: "gameData.collections.read" }, context =>
+              gameDataCollections.query({ appId: context.principal.appId, appUserId: context.principal.appUserId, collection: input.collection, schemaVersion: input.schemaVersion, field: input.field, equals: input.equals, ...(input.cursor === undefined ? {} : { cursor: input.cursor }), ...(input.limit === undefined ? {} : { limit: input.limit }) }))
           : Promise.reject(new Error("Game Data collection service is not configured.")),
       },
     };

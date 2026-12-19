@@ -54,6 +54,16 @@ test("PostgreSQL Game Data collections enforce schema, concurrency, pagination, 
       schemaVersion: 1, data: { coins: 11 }, expectedVersion: 1,
     });
     assert.equal(changed.version, 2);
+    await collectionService.declareQueryIndex({ appId: appA, collection: "inventory", schemaVersion: 1, field: "coins" });
+    const queried = await collectionService.query({
+      appId: appA, appUserId: user, collection: "inventory", schemaVersion: 1,
+      field: "coins", equals: 11, limit: 10,
+    });
+    assert.ok(queried.items.some(row => row.documentId === "main" && row.data.coins === 11));
+    await assert.rejects(() => collectionService.query({
+      appId: appB, appUserId: user, collection: "inventory", schemaVersion: 1,
+      field: "coins", equals: 20,
+    }), { code: "INVALID_GAME_DATA_COLLECTION_INPUT" });
     await assert.rejects(() => collectionService.put({
       appId: appA, appUserId: user, collection: "inventory", documentId: "main",
       schemaVersion: 1, data: { coins: 12 }, expectedVersion: 1,
@@ -74,6 +84,7 @@ test("PostgreSQL Game Data collections enforce schema, concurrency, pagination, 
     await pool.query(`GRANT CONNECT ON DATABASE "${db.rows[0].name}" TO "${role}"`);
     await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}"`);
     await pool.query(`GRANT SELECT, INSERT ON social_game_data_schema_versions TO "${role}"`);
+    await pool.query(`GRANT SELECT ON social_game_data_collection_query_indexes TO "${role}"`);
     await pool.query(`GRANT SELECT, INSERT, UPDATE ON social_game_data_collection_documents TO "${role}"`);
     await pool.query("INSERT INTO social_app_runtime_roles(role_name,app_id) VALUES($1,$2)", [role, appA]);
 
@@ -86,6 +97,9 @@ test("PostgreSQL Game Data collections enforce schema, concurrency, pagination, 
       const schemas = await client.query("SELECT app_id FROM social_game_data_schema_versions WHERE collection_name='inventory'");
       assert.ok(schemas.rows.length >= 1);
       assert.ok(schemas.rows.every(row => row.app_id === appA));
+      const indexes = await client.query("SELECT app_id, field_name FROM social_game_data_collection_query_indexes WHERE collection_name='inventory'");
+      assert.ok(indexes.rows.length >= 1);
+      assert.ok(indexes.rows.every(row => row.app_id === appA && row.field_name === "coins"));
       const docs = await client.query("SELECT app_id, data FROM social_game_data_collection_documents WHERE app_user_id=$1", [user]);
       assert.ok(docs.rows.length >= 1);
       assert.ok(docs.rows.every(row => row.app_id === appA));
@@ -110,6 +124,12 @@ test("PostgreSQL Game Data collections enforce schema, concurrency, pagination, 
   } finally {
     await pool.query("DELETE FROM social_app_runtime_roles WHERE role_name=$1", [role]);
     await pool.query("DELETE FROM social_game_data_collection_documents WHERE app_id IN ($1,$2)", [appA, appB]);
+    await pool.query("ALTER TABLE social_game_data_collection_query_indexes DISABLE TRIGGER social_game_data_query_indexes_immutable");
+    try {
+      await pool.query("DELETE FROM social_game_data_collection_query_indexes WHERE app_id IN ($1,$2)", [appA, appB]);
+    } finally {
+      await pool.query("ALTER TABLE social_game_data_collection_query_indexes ENABLE TRIGGER social_game_data_query_indexes_immutable");
+    }
     await pool.query("ALTER TABLE social_game_data_schema_versions DISABLE TRIGGER social_game_data_schema_versions_immutable");
     try {
       await pool.query("DELETE FROM social_game_data_schema_versions WHERE app_id IN ($1,$2)", [appA, appB]);
@@ -118,7 +138,7 @@ test("PostgreSQL Game Data collections enforce schema, concurrency, pagination, 
     }
     await pool.query("DELETE FROM social_app_accounts WHERE app_id IN ($1,$2)", [appA, appB]);
     await pool.query("DELETE FROM social_apps WHERE app_id IN ($1,$2)", [appA, appB]);
-    await pool.query(`REVOKE ALL PRIVILEGES ON TABLE social_game_data_schema_versions, social_game_data_collection_documents FROM "${role}"`);
+    await pool.query(`REVOKE ALL PRIVILEGES ON TABLE social_game_data_schema_versions, social_game_data_collection_documents, social_game_data_collection_query_indexes FROM "${role}"`);
     await pool.query(`REVOKE ALL PRIVILEGES ON SCHEMA public FROM "${role}"`);
     const db = await pool.query("SELECT current_database() AS name");
     await pool.query(`REVOKE CONNECT ON DATABASE "${db.rows[0].name}" FROM "${role}"`);
