@@ -29,6 +29,10 @@ export class PostgresGameWalletPersistence implements GameWalletRepository {
    const ids=[x.sourceAccountId,x.destinationAccountId].sort();
    const locked=await c.query<A>(`SELECT account_id,balance_minor::text,updated_at FROM social_game_wallet_accounts WHERE app_id=$1 AND currency_code=$2 AND account_id=ANY($3::uuid[]) ORDER BY account_id FOR UPDATE`,[x.appId,x.currencyCode,ids]);
    if(locked.rowCount!==2)throw new GameWalletConflictError("Wallet account not found.");
+   // Recheck after acquiring account locks: a concurrent retry may have
+   // committed while this transaction was waiting.
+   const raced=await c.query<L&{request_hash:string}>(`SELECT ledger_id,app_id,currency_code,operation_kind,source_account_id,destination_account_id,amount_minor::text,created_at,request_hash FROM social_game_wallet_ledger WHERE app_id=$1 AND idempotency_key=$2`,[x.appId,x.idempotencyKey]);
+   if(raced.rows[0]){if(raced.rows[0].request_hash!==x.requestHash)throw new GameWalletConflictError("Idempotency key was already used with a different request.");await c.query("COMMIT");return this.entry(raced.rows[0]);}
    const source=locked.rows.find(a=>a.account_id===x.sourceAccountId)!;
    if(BigInt(source.balance_minor)<BigInt(x.amountMinor))throw new GameWalletConflictError("Insufficient wallet funds.");
    await c.query("UPDATE social_game_wallet_accounts SET balance_minor=balance_minor-$3::numeric,updated_at=$4 WHERE app_id=$1 AND account_id=$2",[x.appId,x.sourceAccountId,x.amountMinor,x.now]);
