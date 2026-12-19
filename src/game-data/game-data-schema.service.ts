@@ -42,7 +42,7 @@ export class GameDataSchemaService {
     await this.options.capabilities.assertEnabled(input.appId, "gameData");
     validateGameDataSchema(input.schema);
     const serialized = JSON.stringify(input.schema);
-    if (Buffer.byteLength(serialized, "utf8") > this.maxSchemaBytes) {
+    if (serialized === undefined || Buffer.byteLength(serialized, "utf8") > this.maxSchemaBytes) {
       throw new InvalidGameDataSchemaError(`Schema cannot exceed ${this.maxSchemaBytes} bytes.`);
     }
     const now = this.now();
