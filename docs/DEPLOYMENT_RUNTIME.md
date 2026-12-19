@@ -64,7 +64,7 @@ Use a CI-built immutable artifact and a separate, serialized migration job.
 5. Deploy the immutable host artifact to staging, run readiness and application smoke tests, then promote the same artifact to production after approval.
 6. Keep rollback code compatible with the database schema. Database migrations are not automatically reversed by rolling back an application artifact.
 
-The repository CI currently uses `npm install`; host-application release pipelines should use the host's committed lockfile and `npm ci` where supported. Do not assume the library repository's CI artifact is itself a deployable service.
+The repository CI uses the committed root and Telegram example lockfiles with `npm ci --no-audit --no-fund`; it also runs `npm audit --audit-level=high`. Host-application release pipelines should use the host's committed lockfile and `npm ci` where supported. Do not assume the library repository's CI artifact is itself a deployable service.
 
 ## Runtime construction
 
