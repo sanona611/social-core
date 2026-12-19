@@ -72,6 +72,7 @@ CREATE POLICY social_game_data_inventory_stack_insert ON social_game_data_invent
 CREATE POLICY social_game_data_inventory_stack_update ON social_game_data_inventory_stacks FOR UPDATE USING (app_id=social_current_app_id()) WITH CHECK (app_id=social_current_app_id());
 CREATE POLICY social_game_data_inventory_instance_insert ON social_game_data_inventory_instances FOR INSERT WITH CHECK (app_id=social_current_app_id());
 CREATE POLICY social_game_data_inventory_operation_insert ON social_game_data_inventory_operations FOR INSERT WITH CHECK (app_id=social_current_app_id());
+CREATE POLICY social_game_data_inventory_operation_update ON social_game_data_inventory_operations FOR UPDATE USING (app_id=social_current_app_id()) WITH CHECK (app_id=social_current_app_id());
 
 REVOKE ALL ON social_game_data_catalog_items,social_game_data_inventory_stacks,social_game_data_inventory_instances,social_game_data_inventory_operations FROM PUBLIC;
 DO $$
@@ -82,7 +83,8 @@ BEGIN
       EXECUTE format('GRANT SELECT ON social_game_data_catalog_items,social_game_data_inventory_stacks,social_game_data_inventory_instances TO %I',target.role_name);
       EXECUTE format('GRANT SELECT,INSERT ON social_game_data_catalog_items TO %I',target.role_name);
       EXECUTE format('GRANT SELECT,INSERT,UPDATE ON social_game_data_inventory_stacks TO %I',target.role_name);
-      EXECUTE format('GRANT SELECT,INSERT ON social_game_data_inventory_instances,social_game_data_inventory_operations TO %I',target.role_name);
+      EXECUTE format('GRANT SELECT,INSERT ON social_game_data_inventory_instances TO %I',target.role_name);
+      EXECUTE format('GRANT SELECT,INSERT,UPDATE ON social_game_data_inventory_operations TO %I',target.role_name);
     END IF;
   END LOOP;
 END $$;
