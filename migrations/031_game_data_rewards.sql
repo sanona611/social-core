@@ -36,8 +36,9 @@ CREATE TABLE IF NOT EXISTS social_game_reward_grants (
 
 CREATE OR REPLACE FUNCTION social_validate_game_reward_ledger()
 RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE reward social_game_reward_definitions%ROWTYPE;
-DECLARE player_id varchar(128);
+DECLARE
+  reward social_game_reward_definitions%ROWTYPE;
+  player_id varchar(128);
 BEGIN
   IF NEW.metadata ? '_rewardCode' THEN
     IF NEW.operation_kind <> 'credit' THEN
