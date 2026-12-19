@@ -21,7 +21,7 @@ CREATE TABLE social_game_event_settlement_entries (
   app_user_id varchar(128) NOT NULL,
   rank integer NOT NULL CHECK (rank BETWEEN 1 AND 10000),
   score numeric(38,0) NOT NULL CHECK (score >= 0),
-  reward_code varchar(64) CHECK (reward_code IS NULL OR reward_code ~ '^[a-z][a-z0-9._-]{0,63}
+  reward_code varchar(64) CHECK (reward_code IS NULL OR length(reward_code) BETWEEN 1 AND 64),
   grant_id uuid,
   ledger_id uuid,
   PRIMARY KEY (app_id,settlement_id,app_user_id),
