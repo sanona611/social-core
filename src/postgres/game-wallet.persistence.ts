@@ -37,8 +37,7 @@ export class PostgresGameWalletPersistence implements GameWalletRepository {
    if(raced.rows[0]){if(raced.rows[0].request_hash!==x.requestHash)throw new GameWalletConflictError("Idempotency key was already used with a different request.");await c.query("COMMIT");return this.entry(raced.rows[0]);}
    const source=locked.rows.find(a=>a.account_id===x.sourceAccountId)!;
    if(source.account_type==="player"&&BigInt(source.balance_minor)<BigInt(x.amountMinor))throw new GameWalletConflictError("Insufficient wallet funds.");
-   await c.query("UPDATE social_game_wallet_accounts SET balance_minor=balance_minor-$3::numeric,updated_at=$4 WHERE app_id=$1 AND account_id=$2",[x.appId,x.sourceAccountId,x.amountMinor,x.now]);
-   await c.query("UPDATE social_game_wallet_accounts SET balance_minor=balance_minor+$3::numeric,updated_at=$4 WHERE app_id=$1 AND account_id=$2",[x.appId,x.destinationAccountId,x.amountMinor,x.now]);
+   // The ledger INSERT trigger applies both balance legs atomically.
    const r=await c.query<L>(`INSERT INTO social_game_wallet_ledger(ledger_id,app_id,currency_code,idempotency_key,operation_kind,source_account_id,destination_account_id,amount_minor,request_hash,metadata,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9,$10::jsonb,$11) RETURNING ledger_id,app_id,currency_code,operation_kind,source_account_id,destination_account_id,amount_minor::text,created_at`,[x.ledgerId,x.appId,x.currencyCode,x.idempotencyKey,x.kind,x.sourceAccountId,x.destinationAccountId,x.amountMinor,x.requestHash,JSON.stringify(x.metadata),x.now]);
    await c.query("COMMIT");return this.entry(r.rows[0]!);
   }catch(e){try{await c.query("ROLLBACK");}catch{}if((e as {code?:string})?.code==="23505")throw new GameWalletConflictError("Concurrent idempotent wallet operation.");throw e;}finally{c.release();}
