@@ -23,7 +23,7 @@ export class PostgresGameDataInventoryPersistence implements GameDataInventoryRe
     return r.rows[0]?this.mapCatalog(r.rows[0]):null;
   }
   async grantStack(input:{appId:AppId;appUserId:AppUserId;itemKey:string;definitionVersion:number;quantity:number;idempotencyKey:string;now:Date}):Promise<GameDataStackBalance>{
-    return this.idempotent(input.appId,input.idempotencyKey,"grant_stack",{...input},async c=>{
+    return this.idempotent(input.appId,input.idempotencyKey,"grant_stack",{appId:input.appId,appUserId:input.appUserId,itemKey:input.itemKey,definitionVersion:input.definitionVersion,quantity:input.quantity},async c=>{
       const r=await c.query<StackRow>(`INSERT INTO social_game_data_inventory_stacks(app_id,app_user_id,item_key,definition_version,quantity,updated_at)
       SELECT $1,$2,$3,$4,$5,$6 FROM social_game_data_catalog_items i
       WHERE i.app_id=$1 AND i.item_key=$3 AND i.definition_version=$4 AND i.item_mode='stackable'
@@ -38,56 +38,15 @@ export class PostgresGameDataInventoryPersistence implements GameDataInventoryRe
     });
   }
   async consumeStack(input:{appId:AppId;appUserId:AppUserId;itemKey:string;definitionVersion:number;quantity:number;idempotencyKey:string;now:Date}):Promise<GameDataStackBalance>{
-    return this.idempotent(input.appId,input.idempotencyKey,"consume_stack",{...input},async c=>{
-      const r=await c.query<StackRow>(`UPDATE social_game_data_inventory_stacks SET quantity=quantity-$5,updated_at=$6
-      WHERE app_id=$1 AND app_user_id=$2 AND item_key=$3 AND definition_version=$4 AND quantity >= $5
+    return this.idempotent(input.appId,input.idempotencyKey,"consume_stack",{appId:input.appId,appUserId:input.appUserId,itemKey:input.itemKey,definitionVersion:input.definitionVersion,quantity:input.quantity},async c=>{
+      const updated=await c.query<StackRow>(`UPDATE social_game_data_inventory_stacks SET quantity=quantity-$5,updated_at=$6
+      WHERE app_id=$1 AND app_user_id=$2 AND item_key=$3 AND definition_version=$4 AND quantity > $5
       RETURNING app_id,app_user_id,item_key,definition_version,quantity,updated_at`,
       [input.appId,input.appUserId,input.itemKey,input.definitionVersion,input.quantity,input.now]);
-      if(!r.rows[0]) throw new GameDataInventoryConflictError("Insufficient item quantity.");
-      const row=r.rows[0];
-      if(row.quantity===0) await c.query(`DELETE FROM social_game_data_inventory_stacks WHERE app_id=$1 AND app_user_id=$2 AND item_key=$3 AND definition_version=$4`,[input.appId,input.appUserId,input.itemKey,input.definitionVersion]);
-      return this.mapStack(row);
-    });
-  }
-  async grantUnique(input:{appId:AppId;appUserId:AppUserId;itemKey:string;definitionVersion:number;attributes:Readonly<Record<string,unknown>>;idempotencyKey:string;instanceId:string;now:Date}):Promise<GameDataUniqueItem>{
-    return this.idempotent(input.appId,input.idempotencyKey,"grant_unique",{...input},async c=>{
-      const r=await c.query<InstanceRow>(`INSERT INTO social_game_data_inventory_instances(instance_id,app_id,app_user_id,item_key,definition_version,attributes,created_at)
-      SELECT $1,$2,$3,$4,$5,$6::jsonb,$7 FROM social_game_data_catalog_items i
-      WHERE i.app_id=$2 AND i.item_key=$4 AND i.definition_version=$5 AND i.item_mode='unique'
-      RETURNING instance_id,app_id,app_user_id,item_key,definition_version,attributes,created_at`,
-      [input.instanceId,input.appId,input.appUserId,input.itemKey,input.definitionVersion,JSON.stringify(input.attributes),input.now]);
-      if(!r.rows[0]) throw new GameDataInventoryConflictError("Unique item definition is missing or not unique.");
-      return this.mapInstance(r.rows[0]);
-    });
-  }
-  async listInventory(input:{appId:AppId;appUserId:AppUserId;limit:number}):Promise<GameDataInventoryPage>{
-    const [s,i]=await Promise.all([
-      this.pool.query<StackRow>(`SELECT app_id,app_user_id,item_key,definition_version,quantity,updated_at FROM social_game_data_inventory_stacks WHERE app_id=$1 AND app_user_id=$2 ORDER BY item_key,definition_version LIMIT $3`,[input.appId,input.appUserId,input.limit]),
-      this.pool.query<InstanceRow>(`SELECT instance_id,app_id,app_user_id,item_key,definition_version,attributes,created_at FROM social_game_data_inventory_instances WHERE app_id=$1 AND app_user_id=$2 ORDER BY created_at,instance_id LIMIT $3`,[input.appId,input.appUserId,input.limit])
-    ]);
-    return {stacks:s.rows.map(x=>this.mapStack(x)),instances:i.rows.map(x=>this.mapInstance(x))};
-  }
-  private async idempotent<T>(appId:AppId,key:string,kind:string,payload:unknown,operation:(c:PoolClient)=>Promise<T>):Promise<T>{
-    const hash=createHash("sha256").update(JSON.stringify(payload)).digest("hex");
-    const c=await this.pool.connect();
-    try{
-      await c.query("BEGIN");
-      const inserted=await c.query(`INSERT INTO social_game_data_inventory_operations(app_id,idempotency_key,operation_kind,request_hash,result)
-      VALUES($1,$2,$3,$4,'{}'::jsonb) ON CONFLICT(app_id,idempotency_key) DO NOTHING RETURNING idempotency_key`,[appId,key,kind,hash]);
-      if(!inserted.rowCount){
-        const prior=await c.query<{operation_kind:string;request_hash:string;result:T}>(`SELECT operation_kind,request_hash,result FROM social_game_data_inventory_operations WHERE app_id=$1 AND idempotency_key=$2 FOR UPDATE`,[appId,key]);
-        const row=prior.rows[0];
-        if(!row||row.operation_kind!==kind||row.request_hash!==hash) throw new GameDataInventoryConflictError("Idempotency key was already used for a different request.");
-        if(!row.result||Object.keys(row.result as object).length===0) throw new GameDataInventoryConflictError("The previous idempotent operation has no committed result.");
-        await c.query("COMMIT"); return row.result;
-      }
-      const result=await operation(c);
-      await c.query(`UPDATE social_game_data_inventory_operations SET result=$3::jsonb WHERE app_id=$1 AND idempotency_key=$2`,[appId,key,JSON.stringify(result)]);
-      await c.query("COMMIT"); return result;
-    }catch(e){try{await c.query("ROLLBACK");}catch{} throw e;}finally{c.release();}
-  }
-  private code(e:unknown){return e&&typeof e==="object"&&"code"in e?(e as {code?:unknown}).code:undefined;}
-  private mapCatalog(r:CatalogRow):GameDataCatalogItem{return {appId:r.app_id as AppId,itemKey:r.item_key,version:Number(r.definition_version),mode:r.item_mode,maxStack:r.max_stack===null?null:Number(r.max_stack),equippable:r.equippable,attributes:r.attributes,createdAt:r.created_at};}
-  private mapStack(r:StackRow):GameDataStackBalance{return {appId:r.app_id as AppId,appUserId:r.app_user_id as AppUserId,itemKey:r.item_key,definitionVersion:Number(r.definition_version),quantity:Number(r.quantity),updatedAt:r.updated_at};}
-  private mapInstance(r:InstanceRow):GameDataUniqueItem{return {instanceId:r.instance_id,appId:r.app_id as AppId,appUserId:r.app_user_id as AppUserId,itemKey:r.item_key,definitionVersion:Number(r.definition_version),attributes:r.attributes,createdAt:r.created_at};}
-}
+      if(updated.rows[0]) return this.mapStack(updated.rows[0]);
+      const removed=await c.query<StackRow>(`DELETE FROM social_game_data_inventory_stacks
+      WHERE app_id=$1 AND app_user_id=$2 AND item_key=$3 AND definition_version=$4 AND quantity=$5
+      RETURNING app_id,app_user_id,item_key,definition_version,0::integer AS quantity,$6::timestamptz AS updated_at`,
+      [input.appId,input.appUserId,input.itemKey,input.definitionVersion,input.quantity,input.now]);
+      if(!removed.rows[0]) throw new GameDataInventoryConflictError("Insufficient item quantity.");
+      return this.mapStack(removed.rows[0]);
