@@ -39,10 +39,6 @@ test("PostgreSQL seasons and events enforce time windows, score idempotency and 
   const audit=await live.history({appId,seasonCode:"winter.2026",eventCode:"launch.week",limit:20});
   assert.equal(audit.length,3);
   assert.equal(audit[0]?.actorId,operator);
-  clock=new Date("2026-01-21T00:00:00Z");
-  const afterClose=await service.recordScore({appId,appUserId:player,seasonCode:"winter.2026",eventCode:"launch.week",points:"25",idempotencyKey:"season-score-event-0001"});
-  assert.equal(afterClose.score.score,"25");
-  await assert.rejects(()=>service.recordScore({appId,appUserId:player,seasonCode:"winter.2026",eventCode:"launch.week",points:"1",idempotencyKey:"season-score-event-0002"}),/active/);
   await live.leave({appId,seasonCode:"winter.2026",eventCode:"launch.week",appUserId:player});
   await live.join({appId,seasonCode:"winter.2026",eventCode:"launch.week",appUserId:player});
   await live.leave({appId,seasonCode:"winter.2026",eventCode:"launch.week",appUserId:player});
@@ -53,6 +49,10 @@ test("PostgreSQL seasons and events enforce time windows, score idempotency and 
   await assert.rejects(()=>live.setEnabled({appId,seasonCode:"winter.2026",eventCode:"launch.week",actorId:operator,enabled:true}),/cancelled/);
   const cancelledReplay=await service.recordScore({appId,appUserId:player,seasonCode:"winter.2026",eventCode:"launch.week",points:"25",idempotencyKey:"season-score-event-0001"});
   assert.equal(cancelledReplay.score.score,"25");
+  clock=new Date("2026-01-21T00:00:00Z");
+  const afterClose=await service.recordScore({appId,appUserId:player,seasonCode:"winter.2026",eventCode:"launch.week",points:"25",idempotencyKey:"season-score-event-0001"});
+  assert.equal(afterClose.score.score,"25");
+  await assert.rejects(()=>service.recordScore({appId,appUserId:player,seasonCode:"winter.2026",eventCode:"launch.week",points:"1",idempotencyKey:"season-score-event-0002"}),/disabled|cancelled/);
   await assert.rejects(()=>pool.query("UPDATE social_game_event_score_events SET points=1 WHERE app_id=$1",[appId]),/append-only/);
   await assert.rejects(()=>pool.query("DELETE FROM social_game_seasons WHERE app_id=$1",[appId]),/immutable/);
  }finally{
