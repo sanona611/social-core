@@ -62,7 +62,7 @@ export class GameDataSchemaService {
     readonly version: number;
   }): Promise<GameDataSchemaVersion | null> {
     this.validateIdentity(input.appId, input.collection);
-    if (!Number.isSafeInteger(input.version) || input.version < 1) {
+    if (!Number.isSafeInteger(input.version) || input.version < 1 || input.version > 2_147_483_647) {
       throw new InvalidGameDataSchemaError("Schema version must be a positive integer.");
     }
     await this.options.capabilities.assertEnabled(input.appId, "gameData");
