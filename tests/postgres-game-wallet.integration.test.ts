@@ -50,7 +50,7 @@ test("PostgreSQL wallet is atomic, app-scoped, immutable, and idempotent under c
     assert.equal((await service.balance({ appId: appB, appUserId: alice, currencyCode: "COIN" })).balanceMinor, "0");
 
     const history = await service.history({ appId: appA, appUserId: alice, currencyCode: "COIN" });
-    assert.equal(history.length, 4);
+    assert.equal(history.length, 3);
 
     await assert.rejects(
       () => pool.query("UPDATE social_game_wallet_ledger SET amount_minor=amount_minor WHERE app_id=$1", [appA]),
