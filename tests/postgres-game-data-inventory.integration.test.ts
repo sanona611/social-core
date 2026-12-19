@@ -42,9 +42,14 @@ test("PostgreSQL Game Data inventory enforces idempotency, stack bounds, unique 
   assert.equal(consumed.quantity,0);
   const sword=await service.grantUnique({appId:appA,appUserId:user,itemKey:"sword",version:1,idempotencyKey:"reward-sword-0001"});
   assert.ok(sword.instanceId);
+  const equipped=await service.equip({appId:appA,appUserId:user,slot:"weapon",instanceId:sword.instanceId});
+  assert.equal(equipped.instanceId,sword.instanceId);
+  await assert.rejects(()=>service.equip({appId:appB,appUserId:user,slot:"weapon",instanceId:sword.instanceId}),{code:"GAME_DATA_INVENTORY_CONFLICT"});
   const inventory=await service.list({appId:appA,appUserId:user});
   assert.equal(inventory.stacks.length,0);
   assert.equal(inventory.instances.length,1);
+  assert.equal(inventory.equipped.length,1);
+  assert.equal(await service.unequip({appId:appA,appUserId:user,slot:"weapon"}),true);
   assert.equal((await service.list({appId:appB,appUserId:user})).instances.length,0);
 
   await pool.query(`CREATE ROLE "${role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`);
@@ -52,7 +57,7 @@ test("PostgreSQL Game Data inventory enforces idempotency, stack bounds, unique 
   await pool.query(`GRANT CONNECT ON DATABASE "${db.rows[0].name}" TO "${role}"`);
   await pool.query(`GRANT USAGE ON SCHEMA public TO "${role}"`);
   await pool.query("INSERT INTO social_app_runtime_roles(role_name,app_id) VALUES($1,$2)",[role,appA]);
-  await pool.query(`GRANT SELECT ON social_game_data_catalog_items,social_game_data_inventory_stacks,social_game_data_inventory_instances,social_game_data_inventory_operations TO "${role}"`);
+  await pool.query(`GRANT SELECT ON social_game_data_catalog_items,social_game_data_inventory_stacks,social_game_data_inventory_instances,social_game_data_inventory_operations,social_game_data_equipped_slots TO "${role}"`);
   const client=await pool.connect();
   try{
    await client.query("BEGIN");await client.query(`SET SESSION AUTHORIZATION "${role}"`);
