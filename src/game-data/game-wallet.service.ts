@@ -6,8 +6,8 @@ import { InvalidGameWalletInputError } from "./game-wallet.types.js";
 const CODE=/^[A-Z][A-Z0-9_]{0,15}$/;
 const KEY=/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 const AMOUNT=/^[1-9][0-9]{0,37}$/;
-/** Internal capability shared only by the reward service module. */
-export const GAME_REWARD_CREDIT_TOKEN = Symbol("game-reward-credit");
+/** Internal capability; intentionally absent from the package's public barrel exports. */
+export const GAME_REWARD_CREDIT_TOKEN: unique symbol = Symbol("game-reward-credit");
 function metadataOk(v:unknown,allowRewardCode=false):v is Readonly<Record<string,unknown>> { if(!v||typeof v!=="object"||Array.isArray(v)||(!allowRewardCode&&Object.prototype.hasOwnProperty.call(v,"_rewardCode")))return false;try{return Buffer.byteLength(JSON.stringify(v))<=4096;}catch{return false;} }
 export class GameWalletService {
  constructor(private readonly repo:GameWalletRepository,private readonly caps:AppCapabilityChecker,private readonly now:()=>Date=()=>new Date()){}
@@ -22,7 +22,7 @@ export class GameWalletService {
  async credit(x:{appId:AppId;appUserId:AppUserId;currencyCode:string;amountMinor:string;idempotencyKey:string;systemAccountKey:string;metadata?:Readonly<Record<string,unknown>>}):Promise<GameWalletLedgerEntry>{
   return this.creditInternal(x,false);
  }
- async creditReward(x:{appId:AppId;appUserId:AppUserId;currencyCode:string;amountMinor:string;idempotencyKey:string;systemAccountKey:string;metadata?:Readonly<Record<string,unknown>>},token:symbol):Promise<GameWalletLedgerEntry>{
+ async creditReward(x:{appId:AppId;appUserId:AppUserId;currencyCode:string;amountMinor:string;idempotencyKey:string;systemAccountKey:string;metadata?:Readonly<Record<string,unknown>>},token:typeof GAME_REWARD_CREDIT_TOKEN):Promise<GameWalletLedgerEntry>{
   if(token!==GAME_REWARD_CREDIT_TOKEN)throw new InvalidGameWalletInputError("Reserved reward credit path.");
   return this.creditInternal(x,true);
  }
