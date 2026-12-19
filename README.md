@@ -15,7 +15,7 @@ It is designed to be embedded in an existing backend. SocialCore is **not** a ho
 - **Presence** — multi-session presence leases, friend-aware visibility, block-aware privacy, and configurable last-seen visibility.
 - **Notifications** — app-scoped inbox and preferences, read receipts, transactional outbox, leased worker processing, retries, and dead-letter operations.
 - **Moderation** — reports, review workflows, immutable message evidence, reversible enforcement actions, and user appeals.
-- **Game Data** — opt-in, app-scoped player saves and schema-validated collections with optimistic concurrency, bounded pagination, and declared scalar equality queries. Catalog, inventory ownership, virtual-currency wallet ledger, trusted reward grants, trusted XP progression, unlockable achievements, and multi-objective quests are available.
+- **Game Data** — opt-in, app-scoped player saves and schema-validated collections with optimistic concurrency, bounded pagination, and declared scalar equality queries. Catalog, inventory ownership, virtual-currency wallet ledger, trusted reward grants, trusted XP progression, unlockable achievements, multi-objective quests, timed seasons and events, and event leaderboards are available.
 - **Platform controls** — per-app capability flags, PostgreSQL-backed distributed rate limiting, bounded maintenance operations, readiness checks, and graceful runtime shutdown.
 - **Auditability** — append-only, per-app SHA-256 hash-chained audit records.
 
@@ -176,6 +176,7 @@ The PostgreSQL test suite writes test data. Use a dedicated disposable test data
 | [Game Data progression](docs/GAME_DATA_PROGRESSION.md) | Immutable XP thresholds, idempotent trusted awards, aggregate progress, and level calculation |
 | [Game Data achievements](docs/GAME_DATA_ACHIEVEMENTS.md) | Immutable achievement definitions, progression requirements, idempotent unlocks, and optional wallet rewards |
 | [Game Data quests](docs/GAME_DATA_QUESTS.md) | Immutable multi-objective quests, server-validated progress events, idempotent completion, XP, and wallet rewards |
+| [Game Data seasons and events](docs/GAME_DATA_SEASONS_EVENTS.md) | Immutable seasonal windows, timed events, idempotent trusted score events, and bounded leaderboards |
 | [Game Data wallet and ledger](docs/GAME_DATA_WALLET_LEDGER.md) | Integer currency units, player/system accounts, append-only double-entry movements, and trust boundaries |
 | [Tenant database security](docs/tenant-security.md) | PostgreSQL RLS, tenant roles, and database isolation |
 | [Trusted API boundary](docs/trusted-api-boundary.md) | Tenant-facing facades versus privileged in-process APIs |
