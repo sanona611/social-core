@@ -55,7 +55,7 @@ test("PostgreSQL reward grants are atomic with wallet ledger and idempotent", { 
 
     await assert.rejects(
       () => pool.query(
-        "INSERT INTO social_game_wallet_ledger(ledger_id,app_id,currency_code,idempotency_key,operation_kind,source_account_id,destination_account_id,amount_minor,request_hash,metadata) VALUES($1,$2,'COIN',$3,'credit',(SELECT account_id FROM social_game_wallet_accounts WHERE app_id=$2 AND account_type='system'),(SELECT account_id FROM social_game_wallet_accounts WHERE app_id=$2 AND account_type='player'),999,repeat('a',64),jsonb_build_object('_rewardCode','daily.login'))",
+        "INSERT INTO social_game_wallet_ledger(ledger_id,app_id,currency_code,idempotency_key,operation_kind,source_account_id,destination_account_id,amount_minor,request_hash,metadata) VALUES($1,$2::varchar,'COIN',$3,'credit',(SELECT account_id FROM social_game_wallet_accounts WHERE app_id=$2::varchar AND account_type='system'),(SELECT account_id FROM social_game_wallet_accounts WHERE app_id=$2::varchar AND account_type='player'),999,repeat('a',64),jsonb_build_object('_rewardCode','daily.login'))",
         [randomUUID(), appId, "forged-reward-ledger-001"],
       ),
       /does not match registered game reward/,
