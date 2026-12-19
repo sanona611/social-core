@@ -8,5 +8,5 @@ export type { GameDataSchema, GameDataSchemaType, GameDataSchemaVersion, GameDat
 export { InvalidGameDataSchemaError, GameDataSchemaValidationError, GameDataSchemaConflictError } from "./game-data-schema.types.js";
 export { validateGameDataSchema, assertGameDataSchemaValue } from "./game-data-schema.validator.js";
 export { GameDataCollectionService } from "./game-data-collection.service.js";
-export type { GameDataCollectionDocument, GameDataCollectionRepository, GameDataCollectionSchema } from "./game-data-collection.types.js";
-export { GameDataCollectionConflictError, InvalidGameDataCollectionInputError } from "./game-data-collection.types.js";
+export type { GameDataCollectionDocument, GameDataCollectionRepository, GameDataCollectionSchema, GameDataCollectionQueryIndex } from "./game-data-collection.types.js";
+export { GameDataCollectionConflictError, InvalidGameDataCollectionInputError, GameDataCollectionQueryIndexConflictError } from "./game-data-collection.types.js";
