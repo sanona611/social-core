@@ -129,7 +129,7 @@ BEGIN
       t||'_tenant_insert',t
     );
   END LOOP;
-END $;
+END $$;
 
 CREATE POLICY social_game_player_quest_update
   ON social_game_player_quests FOR UPDATE
