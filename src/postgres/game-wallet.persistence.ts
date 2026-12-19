@@ -2,7 +2,7 @@ import type {Pool,PoolClient,QueryResultRow} from "pg";
 import type {AppId,AppUserId} from "../identity/identity.types.js";
 import type {GameWalletRepository,GameWalletCurrency,GameWalletBalance,GameWalletLedgerEntry} from "../game-data/game-wallet.types.js";
 import {GameWalletConflictError} from "../game-data/game-wallet.types.js";
-interface A extends QueryResultRow {account_id:string;balance_minor:string;updated_at:Date}
+interface A extends QueryResultRow {account_id:string;balance_minor:string;updated_at:Date;account_type?:"player"|"system"}
 interface L extends QueryResultRow {ledger_id:string;app_id:string;currency_code:string;operation_kind:"credit"|"debit"|"transfer";source_account_id:string;destination_account_id:string;amount_minor:string;created_at:Date}
 export class PostgresGameWalletPersistence implements GameWalletRepository {
  constructor(private readonly pool:Pool){}
@@ -29,14 +29,14 @@ export class PostgresGameWalletPersistence implements GameWalletRepository {
    const prior=await c.query<L&{request_hash:string}>(`SELECT ledger_id,app_id,currency_code,operation_kind,source_account_id,destination_account_id,amount_minor::text,created_at,request_hash FROM social_game_wallet_ledger WHERE app_id=$1 AND idempotency_key=$2 FOR UPDATE`,[x.appId,x.idempotencyKey]);
    if(prior.rows[0]){const p=prior.rows[0];if(p.request_hash!==x.requestHash)throw new GameWalletConflictError("Idempotency key was already used with a different request.");await c.query("COMMIT");return this.entry(p);}
    const ids=[x.sourceAccountId,x.destinationAccountId].sort();
-   const locked=await c.query<A>(`SELECT account_id,balance_minor::text,updated_at FROM social_game_wallet_accounts WHERE app_id=$1 AND currency_code=$2 AND account_id=ANY($3::uuid[]) ORDER BY account_id FOR UPDATE`,[x.appId,x.currencyCode,ids]);
+   const locked=await c.query<A>(`SELECT account_id,balance_minor::text,updated_at,account_type FROM social_game_wallet_accounts WHERE app_id=$1 AND currency_code=$2 AND account_id=ANY($3::uuid[]) ORDER BY account_id FOR UPDATE`,[x.appId,x.currencyCode,ids]);
    if(locked.rowCount!==2)throw new GameWalletConflictError("Wallet account not found.");
    // Recheck after acquiring account locks: a concurrent retry may have
    // committed while this transaction was waiting.
    const raced=await c.query<L&{request_hash:string}>(`SELECT ledger_id,app_id,currency_code,operation_kind,source_account_id,destination_account_id,amount_minor::text,created_at,request_hash FROM social_game_wallet_ledger WHERE app_id=$1 AND idempotency_key=$2`,[x.appId,x.idempotencyKey]);
    if(raced.rows[0]){if(raced.rows[0].request_hash!==x.requestHash)throw new GameWalletConflictError("Idempotency key was already used with a different request.");await c.query("COMMIT");return this.entry(raced.rows[0]);}
    const source=locked.rows.find(a=>a.account_id===x.sourceAccountId)!;
-   if(BigInt(source.balance_minor)<BigInt(x.amountMinor))throw new GameWalletConflictError("Insufficient wallet funds.");
+   if(source.account_type==="player"&&BigInt(source.balance_minor)<BigInt(x.amountMinor))throw new GameWalletConflictError("Insufficient wallet funds.");
    await c.query("UPDATE social_game_wallet_accounts SET balance_minor=balance_minor-$3::numeric,updated_at=$4 WHERE app_id=$1 AND account_id=$2",[x.appId,x.sourceAccountId,x.amountMinor,x.now]);
    await c.query("UPDATE social_game_wallet_accounts SET balance_minor=balance_minor+$3::numeric,updated_at=$4 WHERE app_id=$1 AND account_id=$2",[x.appId,x.destinationAccountId,x.amountMinor,x.now]);
    const r=await c.query<L>(`INSERT INTO social_game_wallet_ledger(ledger_id,app_id,currency_code,idempotency_key,operation_kind,source_account_id,destination_account_id,amount_minor,request_hash,metadata,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9,$10::jsonb,$11) RETURNING ledger_id,app_id,currency_code,operation_kind,source_account_id,destination_account_id,amount_minor::text,created_at`,[x.ledgerId,x.appId,x.currencyCode,x.idempotencyKey,x.kind,x.sourceAccountId,x.destinationAccountId,x.amountMinor,x.requestHash,JSON.stringify(x.metadata),x.now]);
