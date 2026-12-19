@@ -89,6 +89,8 @@ export class SocialCoreClient {
     };
     readonly inventory: {
       list(input: ProtectedRequest & { limit?: number }): Promise<SocialCoreApiExecution<GameDataInventoryPage>>;
+      equip(input: ProtectedRequest & { slot: string; instanceId: string }): Promise<SocialCoreApiExecution<import("../game-data/game-data-inventory.types.js").GameDataEquippedItem>>;
+      unequip(input: ProtectedRequest & { slot: string }): Promise<SocialCoreApiExecution<boolean>>;
     };
     readonly collections: {
       get(input: ProtectedRequest & { collection: string; documentId: string }): Promise<SocialCoreApiExecution<GameDataCollectionDocument | null>>;
@@ -135,6 +137,14 @@ export class SocialCoreClient {
         list: input => gameDataInventory
           ? this.execute({ ...input, permission: "gameData.inventory.read" }, context =>
               gameDataInventory.list({ appId: context.principal.appId, appUserId: context.principal.appUserId, ...(input.limit === undefined ? {} : { limit: input.limit }) }))
+          : Promise.reject(new Error("Game Data inventory service is not configured.")),
+        equip: input => gameDataInventory
+          ? this.execute({ ...input, permission: "gameData.inventory.equip" }, context =>
+              gameDataInventory.equip({ appId: context.principal.appId, appUserId: context.principal.appUserId, slot: input.slot, instanceId: input.instanceId }))
+          : Promise.reject(new Error("Game Data inventory service is not configured.")),
+        unequip: input => gameDataInventory
+          ? this.execute({ ...input, permission: "gameData.inventory.equip" }, context =>
+              gameDataInventory.unequip({ appId: context.principal.appId, appUserId: context.principal.appUserId, slot: input.slot }))
           : Promise.reject(new Error("Game Data inventory service is not configured.")),
       },
       collections: {
