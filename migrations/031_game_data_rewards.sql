@@ -46,8 +46,10 @@ BEGIN
     END IF;
     SELECT * INTO reward FROM social_game_reward_definitions
       WHERE app_id=NEW.app_id AND reward_code=NEW.metadata->>'_rewardCode';
-    IF NOT FOUND OR reward.currency_code <> NEW.currency_code
-      OR reward.amount_minor <> NEW.amount_minor THEN
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'registered game reward was not found';
+    END IF;
+    IF reward.currency_code <> NEW.currency_code OR reward.amount_minor <> NEW.amount_minor THEN
       RAISE EXCEPTION 'wallet movement does not match registered game reward';
     END IF;
     SELECT app_user_id INTO player_id FROM social_game_wallet_accounts
