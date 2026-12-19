@@ -101,8 +101,19 @@ BEGIN
     OR NEW.start_request_hash <> OLD.start_request_hash OR NEW.started_at <> OLD.started_at THEN
     RAISE EXCEPTION 'game player quest identity is immutable';
   END IF;
-  IF OLD.status <> 'active' OR NEW.status <> 'completed' OR NEW.completed_at IS NULL THEN
+  IF OLD.status <> 'active' OR NEW.status <> 'completed'
+    OR NEW.completed_at IS NULL OR NEW.completed_at < OLD.started_at THEN
     RAISE EXCEPTION 'game player quest may only transition from active to completed';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM social_game_quest_objectives o
+    LEFT JOIN social_game_quest_objective_progress p
+      ON p.app_id=o.app_id AND p.quest_code=o.quest_code
+      AND p.objective_code=o.objective_code AND p.quest_id=OLD.quest_id
+    WHERE o.app_id=OLD.app_id AND o.quest_code=OLD.quest_code
+      AND COALESCE(p.progress_count,0)<o.target_count
+  ) THEN
+    RAISE EXCEPTION 'game player quest cannot complete before all objectives are satisfied';
   END IF;
   RETURN NEW;
 END;
