@@ -87,16 +87,22 @@ export function assertGameDataSchemaValue(schema: GameDataSchema, value: unknown
     return;
   }
   if (schema.type === "array") {
-    if (!Array.isArray(value) || (schema.minItems !== undefined && value.length < schema.minItems) || (schema.maxItems !== undefined && value.length > schema.maxItems)) fail();
-    if (schema.items) value.forEach((item, i) => assertGameDataSchemaValue(schema.items!, item, `${path}[${i}]`, depth + 1));
+    if (!Array.isArray(value)) fail();
+    const arrayValue = value as unknown[];
+    if ((schema.minItems !== undefined && arrayValue.length < schema.minItems) ||
+        (schema.maxItems !== undefined && arrayValue.length > schema.maxItems)) fail();
+    if (schema.items) arrayValue.forEach((item: unknown, i: number) =>
+      assertGameDataSchemaValue(schema.items!, item, `${path}[${i}]`, depth + 1));
     return;
   }
+  if (schema.type !== "object") fail();
+  const objectSchema = schema as Extract<GameDataSchema, { readonly type: "object" }>;
   if (!value || typeof value !== "object" || Array.isArray(value)) fail();
   const record = value as Record<string, unknown>;
-  for (const key of schema.required ?? []) if (!Object.hasOwn(record, key)) throw new GameDataSchemaValidationError(`${path}.${key}: required property is missing.`);
+  for (const key of objectSchema.required ?? []) if (!Object.hasOwn(record, key)) throw new GameDataSchemaValidationError(`${path}.${key}: required property is missing.`);
   for (const [key, child] of Object.entries(record)) {
-    const childSchema = schema.properties?.[key];
-    if (!childSchema) { if (schema.additionalProperties === false) throw new GameDataSchemaValidationError(`${path}.${key}: additional property is not allowed.`); continue; }
+    const childSchema = objectSchema.properties?.[key];
+    if (!childSchema) { if (objectSchema.additionalProperties === false) throw new GameDataSchemaValidationError(`${path}.${key}: additional property is not allowed.`); continue; }
     assertGameDataSchemaValue(childSchema, child, `${path}.${key}`, depth + 1);
   }
 }
