@@ -46,7 +46,7 @@ class MemoryWallet implements GameWalletRepository {
     if (old) { if (old.hash !== x.requestHash) throw new GameWalletConflictError("idempotency conflict"); return old.entry; }
     const source = [...this.accounts.values()].find(a => a.id === x.sourceAccountId)!;
     const dest = [...this.accounts.values()].find(a => a.id === x.destinationAccountId)!;
-    if (source.balance < BigInt(x.amountMinor)) throw new GameWalletConflictError("insufficient funds");
+    if (source.owner !== null && source.balance < BigInt(x.amountMinor)) throw new GameWalletConflictError("insufficient funds");
     source.balance -= BigInt(x.amountMinor); dest.balance += BigInt(x.amountMinor);
     const entry: GameWalletLedgerEntry = { ledgerId: x.ledgerId, appId: x.appId, currencyCode: x.currencyCode, operation: x.kind, sourceAccountId: x.sourceAccountId, destinationAccountId: x.destinationAccountId, amountMinor: x.amountMinor, createdAt: x.now };
     this.keys.set(key, { hash: x.requestHash, entry }); this.ledger.push(entry); return entry;
