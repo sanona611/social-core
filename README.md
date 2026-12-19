@@ -173,7 +173,8 @@ The PostgreSQL test suite writes test data. Use a dedicated disposable test data
 | [Game Data query indexes](docs/GAME_DATA_QUERY_INDEXES.md) | Declared scalar equality queries, bounded cursors, and PostgreSQL GIN strategy |
 | [Game Data inventory and ownership](docs/GAME_DATA_INVENTORY_OWNERSHIP.md) | Stage 19.5 design for catalog definitions, stack balances, unique instances, and equipped state |
 | [Game Data rewards](docs/GAME_DATA_REWARDS.md) | Trusted reward definitions, server-validated grants, idempotency, and atomic wallet integration |
-| [Game Data progression](docs/GAME_DATA_PROGRESSION.md) | Immutable XP thresholds, idempotent trusted awards, aggregate progress, and level calculation |\n| [Game Data achievements](docs/GAME_DATA_ACHIEVEMENTS.md) | Immutable achievement definitions, progression requirements, idempotent unlocks, and optional wallet rewards |
+| [Game Data progression](docs/GAME_DATA_PROGRESSION.md) | Immutable XP thresholds, idempotent trusted awards, aggregate progress, and level calculation |
+| [Game Data achievements](docs/GAME_DATA_ACHIEVEMENTS.md) | Immutable achievement definitions, progression requirements, idempotent unlocks, and optional wallet rewards |
 | [Game Data wallet and ledger](docs/GAME_DATA_WALLET_LEDGER.md) | Integer currency units, player/system accounts, append-only double-entry movements, and trust boundaries |
 | [Tenant database security](docs/tenant-security.md) | PostgreSQL RLS, tenant roles, and database isolation |
 | [Trusted API boundary](docs/trusted-api-boundary.md) | Tenant-facing facades versus privileged in-process APIs |
