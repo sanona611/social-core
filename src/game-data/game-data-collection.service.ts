@@ -85,6 +85,9 @@ export class GameDataCollectionService {
     });
     const property = version ? queryableProperty(version.schema, input.field) : null;
     if (!property) throw new InvalidGameDataCollectionInputError("The query field is not a scalar property in the selected schema version.");
+    if (!await this.repository.hasQueryIndex({
+      appId: input.appId, collection: input.collection, schemaVersion: input.schemaVersion, field: input.field,
+    })) throw new InvalidGameDataCollectionInputError("The requested field has no declared query index.");
     assertGameDataSchemaValue(property, input.equals, `$.${input.field}`);
     const rows = await this.repository.queryDocuments({
       appId: input.appId, appUserId: input.appUserId, collection: input.collection,
