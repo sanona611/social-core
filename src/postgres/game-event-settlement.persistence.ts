@@ -9,7 +9,7 @@ interface SettlementRow extends QueryResultRow {
   app_id:string; settlement_id:string; season_code:string; event_code:string; actor_id:string;
   participant_count:number; request_hash:string; created_at:Date;
 }
-interface ScoreRow extends QueryResultRow { app_user_id:string; score:string; }
+interface ScoreRow extends QueryResultRow { app_user_id:string; score:string; rank:number; }
 interface EntryRow extends QueryResultRow {
   app_id:string; settlement_id:string; app_user_id:string; rank:number; score:string;
   reward_code:string|null; grant_id:string|null; ledger_id:string|null;
@@ -46,7 +46,9 @@ export class PostgresGameEventSettlementPersistence implements GameEventSettleme
         return this.map(existing.rows[0]);
       }
       const scores=await c.query<ScoreRow>(
-        `SELECT app_user_id,score::text FROM social_game_event_player_scores
+        `SELECT app_user_id,score::text,
+                RANK() OVER (ORDER BY score DESC)::integer AS rank
+         FROM social_game_event_player_scores
          WHERE app_id=$1 AND event_id=$2 ORDER BY score DESC,app_user_id ASC LIMIT 10001`,
         [x.appId,event.rows[0].event_id]);
       if(scores.rows.length>10000)throw new GameEventSettlementConflictError("Event settlement is limited to 10000 scored participants.");
@@ -56,11 +58,8 @@ export class PostgresGameEventSettlementPersistence implements GameEventSettleme
          VALUES($1,$2,$3,$4,$5,$6,$7,$8)
          RETURNING app_id,settlement_id,season_code,event_code,actor_id,participant_count,request_hash,created_at`,
         [x.appId,x.settlementId,x.seasonCode,x.eventCode,x.actorId,scores.rows.length,x.requestHash,x.now]);
-      let rank=0,previousScore:string|null=null;
-      for(let i=0;i<scores.rows.length;i++){
-        const row=scores.rows[i]!;
-        if(previousScore!==row.score)rank=i+1;
-        previousScore=row.score;
+      for(const row of scores.rows){
+        const rank=row.rank;
         const tier=x.tiers.find(t=>rank>=t.fromRank&&rank<=t.toRank);
         await c.query(
           `INSERT INTO social_game_event_settlement_entries
