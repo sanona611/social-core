@@ -29,3 +29,8 @@ export { GameProgressionConflictError, InvalidGameProgressionInputError } from "
 export { GameAchievementService } from "./game-achievement.service.js";
 export type { GameAchievementDefinition, GameAchievementUnlock, GameAchievementRepository } from "./game-achievement.types.js";
 export { GameAchievementConflictError, InvalidGameAchievementInputError } from "./game-achievement.types.js";
+
+
+export { GameQuestService } from "./game-quest.service.js";
+export type { GameQuestDefinition, GameQuestObjective, GamePlayerQuest, GameQuestObjectiveProgress, GameQuestProgressEvent, GameQuestRepository } from "./game-quest.types.js";
+export { GameQuestConflictError, InvalidGameQuestInputError } from "./game-quest.types.js";
