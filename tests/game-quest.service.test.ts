@@ -14,7 +14,7 @@ const caps:AppCapabilityChecker={async assertEnabled(){},async isEnabled(){retur
 class MemoryQuests implements GameQuestRepository {
   definition:GameQuestDefinition|null=null;
   quest:GamePlayerQuest|null=null;
-  event:GameQuestProgressEvent|null=null;
+  events=new Map<string,GameQuestProgressEvent>();
   async register(x:Omit<GameQuestDefinition,"createdAt">&{now:Date}):Promise<GameQuestDefinition>{
     this.definition={...x,createdAt:x.now};return this.definition;
   }
@@ -26,12 +26,14 @@ class MemoryQuests implements GameQuestRepository {
     return this.quest;
   }
   async recordProgress(x:{appId:AppId;questId:string;appUserId:AppUserId;objectiveCode:string;amount:string;eventId:string;idempotencyKey:string;requestHash:string;now:Date}):Promise<{event:GameQuestProgressEvent;quest:GamePlayerQuest}>{
-    if(this.event){if(this.event.idempotencyKey!==x.idempotencyKey)throw new Error("duplicate");return {event:this.event,quest:this.quest!};}
+    const prior=this.events.get(x.idempotencyKey);
+    if(prior)return {event:prior,quest:this.quest!};
     const objectives=this.quest!.objectives.map(o=>o.objectiveCode===x.objectiveCode?{...o,progressCount:(BigInt(o.progressCount)+BigInt(x.amount)>BigInt(o.targetCount)?o.targetCount:(BigInt(o.progressCount)+BigInt(x.amount)).toString()),completed:BigInt(o.progressCount)+BigInt(x.amount)>=BigInt(o.targetCount)}:o);
     const completed=objectives.every(o=>o.completed);
     this.quest={...this.quest!,objectives,status:completed?"completed":"active",completedAt:completed?x.now:null};
-    this.event={appId:x.appId,eventId:x.eventId,questId:x.questId,questCode:this.quest.questCode,appUserId:x.appUserId,objectiveCode:x.objectiveCode,amount:x.amount,idempotencyKey:x.idempotencyKey,createdAt:x.now};
-    return {event:this.event,quest:this.quest};
+    const event={appId:x.appId,eventId:x.eventId,questId:x.questId,questCode:this.quest.questCode,appUserId:x.appUserId,objectiveCode:x.objectiveCode,amount:x.amount,idempotencyKey:x.idempotencyKey,createdAt:x.now};
+    this.events.set(x.idempotencyKey,event);
+    return {event,quest:this.quest};
   }
   async getProgress():Promise<GamePlayerQuest|null>{return this.quest;}
 }
