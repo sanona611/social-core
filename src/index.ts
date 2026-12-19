@@ -75,3 +75,7 @@ export { PostgresGameDataSchemaPersistence } from "./postgres/index.js";
 export { GameDataCollectionService, GameDataCollectionConflictError, InvalidGameDataCollectionInputError, GameDataCollectionQueryIndexConflictError } from "./game-data/index.js";
 export type { GameDataCollectionDocument, GameDataCollectionRepository, GameDataCollectionSchema, GameDataCollectionQueryIndex } from "./game-data/index.js";
 export { PostgresGameDataCollectionPersistence } from "./postgres/index.js";
+
+export { GameDataInventoryService, InvalidGameDataInventoryInputError, GameDataCatalogConflictError, GameDataInventoryConflictError } from "./game-data/index.js";
+export type { GameDataCatalogItem, GameDataEquippedItem, GameDataItemMode, GameDataStackBalance, GameDataUniqueItem, GameDataInventoryPage, GameDataInventoryRepository } from "./game-data/index.js";
+export { PostgresGameDataInventoryPersistence } from "./postgres/index.js";

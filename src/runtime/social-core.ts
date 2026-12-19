@@ -39,7 +39,8 @@ import { SocialCoreAdminMonitoring } from "../admin/admin-monitoring.service.js"
 import { GameDataService } from "../game-data/game-data.service.js";
 import { GameDataSchemaService } from "../game-data/game-data-schema.service.js";
 import { GameDataCollectionService } from "../game-data/game-data-collection.service.js";
-import { PostgresGameDataSchemaPersistence, PostgresGameDataCollectionPersistence } from "../postgres/index.js";
+import { GameDataInventoryService } from "../game-data/game-data-inventory.service.js";
+import { PostgresGameDataSchemaPersistence, PostgresGameDataCollectionPersistence, PostgresGameDataInventoryPersistence } from "../postgres/index.js";
 
 const DEFAULT_API_RATE_LIMIT: TokenBucketPolicy = Object.freeze({
   key: "api.default",
@@ -127,6 +128,8 @@ export class SocialCoreRuntime {
   /** Trusted host API for registering immutable collection schemas. */
   readonly gameDataSchemas: GameDataSchemaService;
   readonly gameDataCollections: GameDataCollectionService;
+  /** Trusted host API for catalog registration and authoritative inventory mutations. */
+  readonly gameDataInventory: GameDataInventoryService;
   readonly audit: AuditService;
   readonly auditVerification: AuditChainVerificationService;
   readonly client: SocialCoreClient;
@@ -241,9 +244,10 @@ export class SocialCoreRuntime {
     this.gameData = new GameDataService(new PostgresGameDataPersistence(pool), { now, capabilities: this.capabilities });
     this.gameDataSchemas = new GameDataSchemaService(new PostgresGameDataSchemaPersistence(pool), { now, capabilities: this.capabilities });
     this.gameDataCollections = new GameDataCollectionService(new PostgresGameDataCollectionPersistence(pool), this.gameDataSchemas, this.capabilities, now);
+    this.gameDataInventory = new GameDataInventoryService(new PostgresGameDataInventoryPersistence(pool), this.capabilities, now);
     this.audit = new AuditService(this.persistence, { generate: randomUUID }, now);
     this.auditVerification = new AuditChainVerificationService(this.persistence);
-    this.client = new SocialCoreClient((input, operation) => this.executeApiRequest(input, operation), this.messaging, this.friendships, this.notifications, this.sessions, this.profiles, this.presence, this.moderation, this.gameData, this.gameDataCollections);
+    this.client = new SocialCoreClient((input, operation) => this.executeApiRequest(input, operation), this.messaging, this.friendships, this.notifications, this.sessions, this.profiles, this.presence, this.moderation, this.gameData, this.gameDataCollections, this.gameDataInventory);
     this.admin = new SocialCoreAdmin(this.notificationOutboxOperations, new SocialCoreAdminMonitoring(pool));
   }
 
