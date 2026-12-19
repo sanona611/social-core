@@ -14,7 +14,7 @@ import { InvalidAuditEventError } from "../audit/audit.types.js";
 import { InvalidRateLimitInputError } from "../rate-limit/rate-limit.types.js";
 import { InvalidGameDataInputError } from "../game-data/game-data.types.js";
 import { InvalidGameDataSchemaError, GameDataSchemaValidationError, GameDataSchemaConflictError } from "../game-data/game-data-schema.types.js";
-import { InvalidGameDataCollectionInputError, GameDataCollectionConflictError } from "../game-data/game-data-collection.types.js";
+import { InvalidGameDataCollectionInputError, GameDataCollectionConflictError, GameDataCollectionQueryIndexConflictError } from "../game-data/game-data-collection.types.js";
 import { ApiErrorMapper, type ApiErrorDefinition } from "./api-error-mapper.js";
 
 const definitions = {
@@ -44,7 +44,7 @@ export function createSocialCoreApiErrorMapper(): ApiErrorMapper {
   add([AppNotFoundError, FriendshipNotFoundError, MessagingNotFoundError, NotificationNotFoundError],
     definitions.notFound.status, definitions.notFound.category, "RESOURCE_NOT_FOUND", definitions.notFound.message);
   add([AppRegistryConflictError, FriendshipConflictError, MessagingConflictError, ProfileUsernameConflictError,
-    GameDataSchemaConflictError, GameDataCollectionConflictError],
+    GameDataSchemaConflictError, GameDataCollectionConflictError, GameDataCollectionQueryIndexConflictError],
     definitions.conflict.status, definitions.conflict.category, "RESOURCE_CONFLICT", definitions.conflict.message);
   return mapper;
 }
