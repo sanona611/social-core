@@ -41,18 +41,18 @@ test("PostgreSQL reward grants are atomic with wallet ledger and idempotent", { 
     assert.equal((await rewards.grant({ ...input, idempotencyKey: "daily-login-grant-002" })).grant.amountMinor, "250");
     assert.equal((await wallet.balance({ appId, appUserId: player, currencyCode: "COIN" })).balanceMinor, "500");
 
-    // The ledger trigger rejects a mismatched reward after the wallet service
-    // has tentatively updated balances; the surrounding transaction must roll back.
+    // Direct wallet credits must reject the reserved marker before reaching persistence.
     await assert.rejects(
       () => wallet.credit({
         appId, appUserId: player, currencyCode: "COIN", amountMinor: "999",
         idempotencyKey: "reward-amount-mismatch-001", systemAccountKey: "rewards",
         metadata: { _rewardCode: "daily.login" },
       }),
-      /does not match registered game reward/,
+      /Invalid amount, idempotency key, or metadata/,
     );
     assert.equal((await wallet.balance({ appId, appUserId: player, currencyCode: "COIN" })).balanceMinor, "500");
 
+    // The database trigger independently rejects forged reward metadata on direct ledger inserts.
     await assert.rejects(
       () => pool.query(
         "INSERT INTO social_game_wallet_ledger(ledger_id,app_id,currency_code,idempotency_key,operation_kind,source_account_id,destination_account_id,amount_minor,request_hash,metadata) VALUES($1,$2::varchar,'COIN',$3,'credit',(SELECT account_id FROM social_game_wallet_accounts WHERE app_id=$2::varchar AND account_type='system'),(SELECT account_id FROM social_game_wallet_accounts WHERE app_id=$2::varchar AND account_type='player'),999,repeat('a',64),jsonb_build_object('_rewardCode','daily.login'))",
