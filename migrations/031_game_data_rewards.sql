@@ -30,8 +30,8 @@ CREATE TABLE IF NOT EXISTS social_game_reward_grants (
     REFERENCES social_game_reward_definitions(app_id,reward_code) ON DELETE RESTRICT,
   FOREIGN KEY (app_id,app_user_id)
     REFERENCES social_app_accounts(app_id,app_user_id) ON DELETE RESTRICT,
-  FOREIGN KEY (app_id,currency_code,ledger_id)
-    REFERENCES social_game_wallet_ledger(app_id,currency_code,ledger_id) DEFERRABLE INITIALLY DEFERRED
+  FOREIGN KEY (app_id,ledger_id)
+    REFERENCES social_game_wallet_ledger(app_id,ledger_id) DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE OR REPLACE FUNCTION social_validate_game_reward_ledger()
