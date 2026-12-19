@@ -26,7 +26,7 @@ export class PostgresGameDataInventoryPersistence implements GameDataInventoryRe
     return this.idempotent(input.appId,input.idempotencyKey,"grant_stack",{appId:input.appId,appUserId:input.appUserId,itemKey:input.itemKey,definitionVersion:input.definitionVersion,quantity:input.quantity},async c=>{
       const r=await c.query<StackRow>(`INSERT INTO social_game_data_inventory_stacks(app_id,app_user_id,item_key,definition_version,quantity,updated_at)
       SELECT $1,$2,$3,$4,$5,$6 FROM social_game_data_catalog_items i
-      WHERE i.app_id=$1 AND i.item_key=$3 AND i.definition_version=$4 AND i.item_mode='stackable'
+      WHERE i.app_id=$1 AND i.item_key=$3 AND i.definition_version=$4 AND i.item_mode='stackable' AND $5 <= i.max_stack
       ON CONFLICT(app_id,app_user_id,item_key,definition_version) DO UPDATE
       SET quantity=social_game_data_inventory_stacks.quantity+EXCLUDED.quantity,updated_at=EXCLUDED.updated_at
       WHERE social_game_data_inventory_stacks.quantity+EXCLUDED.quantity <= (
