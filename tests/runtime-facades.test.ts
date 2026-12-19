@@ -354,3 +354,36 @@ test("Game Data collection facade derives app and player identity from the verif
   });
   assert.equal(calls[0]?.permission, "gameData.collections.write");
 });
+
+
+test("Game Data wallet facade derives player and app identity from the verified principal", async () => {
+  const calls: Array<{ permission: string; args: unknown }> = [];
+  const received: Array<{ method: string; input: unknown }> = [];
+  const execute: ProtectedExecutor = async (input, operation) => {
+    const value = await operation(trustedContext);
+    calls.push({ permission: input.permission, args: value });
+    return { status: "success", context: trustedContext, value };
+  };
+  const wallet = {
+    balance: async (input: unknown) => { received.push({ method: "balance", input }); return { balanceMinor: "25" }; },
+    history: async (input: unknown) => { received.push({ method: "history", input }); return []; },
+  } as unknown as import("../src/game-data/game-wallet.service.js").GameWalletService;
+  const client = new SocialCoreClient(
+    execute, {} as MessagingService, {} as FriendshipService, {} as NotificationsService,
+    {} as SessionManagerService, {} as ProfileService, {} as PresenceService, {} as ModerationService,
+    undefined, undefined, undefined, wallet,
+  );
+  const forged = {
+    authorizationHeader: "Bearer token",
+    appId: "forged-app" as AppId,
+    appUserId: "forged-player" as AppUserId,
+    currencyCode: "COIN",
+  };
+  await client.gameData.wallet.balance(forged);
+  await client.gameData.wallet.history({ ...forged, limit: 20 });
+  assert.deepEqual(received, [
+    { method: "balance", input: { appId: trustedContext.principal.appId, appUserId: trustedContext.principal.appUserId, currencyCode: "COIN" } },
+    { method: "history", input: { appId: trustedContext.principal.appId, appUserId: trustedContext.principal.appUserId, currencyCode: "COIN", limit: 20 } },
+  ]);
+  assert.deepEqual(calls.map(call => call.permission), ["gameData.wallet.read", "gameData.wallet.read"]);
+});
