@@ -63,8 +63,9 @@ $$;
 
 CREATE OR REPLACE FUNCTION social_record_game_reward_grant()
 RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE reward_code_value varchar(64);
-DECLARE player_id varchar(128);
+DECLARE
+  reward_code_value varchar(64);
+  player_id varchar(128);
 BEGIN
   reward_code_value := NEW.metadata->>'_rewardCode';
   IF reward_code_value IS NOT NULL THEN
