@@ -18,3 +18,5 @@ export { PostgresGameAchievementPersistence } from "./game-achievement.persisten
 export { PostgresGameQuestPersistence } from "./game-quest.persistence.js";
 export { PostgresGameSeasonsEventsPersistence } from "./game-seasons-events.persistence.js";
 export { PostgresGameLiveOperationsPersistence } from "./game-live-operations.persistence.js";
+
+export { PostgresGameEventSettlementPersistence } from "./game-event-settlement.persistence.js";
