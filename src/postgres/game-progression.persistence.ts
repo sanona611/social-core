@@ -93,7 +93,7 @@ export class PostgresGameProgressionPersistence implements GameProgressionReposi
        LEFT JOIN LATERAL (
          SELECT u.threshold FROM unnest(t.level_thresholds) WITH ORDINALITY AS u(threshold,ord)
          WHERE u.ord=current_level.level+1 LIMIT 1
-       ) next_level
+       ) next_level ON true
        WHERE t.app_id=$1 AND t.track_code=$2`,
       [x.appId,x.trackCode,x.appUserId],
     );
