@@ -69,6 +69,15 @@ jobs:
           npm run test:postgres
       - name: Build
         run: npm run build
+      - name: Upload generated lockfiles for reproducible dependency setup
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.2
+        with:
+          name: generated-npm-lockfiles
+          path: |
+            package-lock.json
+            examples/telegram-bot/package-lock.json
+          if-no-files-found: error
+
       - name: Validate benchmark script syntax
         run: node --check scripts/benchmark-presence.mjs
       - name: Build Telegram bot and Mini App
