@@ -26,6 +26,7 @@ export interface GameDataCollectionRepository {
   putDocument(input: { appId: AppId; appUserId: AppUserId; collection: string; documentId: string; schemaVersion: number; data: Readonly<Record<string, unknown>>; expectedVersion: number; now: Date }): Promise<GameDataCollectionDocument | null>;
   listDocuments(input: { appId: AppId; appUserId: AppUserId; collection: string; afterId: string | null; limit: number }): Promise<readonly GameDataCollectionDocument[]>;
   createQueryIndex(input: { appId: AppId; collection: string; schemaVersion: number; field: string; now: Date }): Promise<GameDataCollectionQueryIndex>;
+  hasQueryIndex(input: { appId: AppId; collection: string; schemaVersion: number; field: string }): Promise<boolean>;
   queryDocuments(input: { appId: AppId; appUserId: AppUserId; collection: string; schemaVersion: number; field: string; equals: string | number | boolean; afterId: string | null; limit: number }): Promise<readonly GameDataCollectionDocument[]>;
 }
 
