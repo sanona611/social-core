@@ -40,4 +40,4 @@ Financial history is intentionally retained: account foreign keys use restrictiv
 
 ## Stage boundary
 
-This migration is the storage foundation. The service layer, protected client read facade, trusted host API, integration tests, and operational limits must be completed and validated before the wallet feature is considered available to applications. No production-readiness or load-capacity claim is made by this schema alone.
+Stage 19.6 provides the virtual-currency wallet foundation. Stage 19.7 adds immutable reward definitions and trusted-host reward grants; see [Game Data rewards](GAME_DATA_REWARDS.md). Reward grants are validated against definitions and recorded atomically with the wallet ledger. No production-readiness or load-capacity claim is made by these modules alone.
