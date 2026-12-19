@@ -8,7 +8,7 @@ This runbook defines a controlled release process for SocialCore and consuming h
 - The package currently declares version `0.1.0` and `private: true`; this is an npm publication setting and does not make the GitHub repository private. Public npm publication is not enabled.
 - CI validates pushes and pull requests, builds the library, runs runtime/PostgreSQL tests, and builds the Telegram example.
 - There is no dedicated release workflow in the repository at the time this runbook was reviewed.
-- The library has numbered SQL migrations through `024`. Applied migration files must be treated as immutable.
+- The library has numbered SQL migrations through `038` (latest: `038_game_wallet_ledger_balance_guard.sql`). Applied migration files must be treated as immutable.
 - SocialCore is a backend library. The consuming host owns its deployable artifact, image, runtime configuration, and production promotion.
 
 Do not infer production readiness from a Git commit, successful local build, or CI result alone.
