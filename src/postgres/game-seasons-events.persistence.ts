@@ -6,7 +6,7 @@ interface S extends QueryResultRow{app_id:string;season_code:string;title:string
 interface V extends QueryResultRow{app_id:string;event_id:string;season_code:string;event_code:string;title:string;starts_at:Date;ends_at:Date;created_at:Date;}
 interface Score extends QueryResultRow{app_id:string;event_id:string;event_code:string;season_code:string;app_user_id:string;score:string;updated_at:Date;}
 interface ScoreEvent extends QueryResultRow{app_id:string;score_event_id:string;event_id:string;event_code:string;season_code:string;app_user_id:string;points:string;idempotency_key:string;request_hash:string;created_at:Date;}
-interface Window extends QueryResultRow{season_starts_at:Date;season_ends_at:Date;event_starts_at:Date;event_ends_at:Date;event_id:string;event_code:string;season_code:string;}
+interface Window extends QueryResultRow{season_starts_at:Date;season_ends_at:Date;event_starts_at:Date;event_ends_at:Date;event_id:string;event_code:string;season_code:string;enabled:boolean;cancelled_at:Date|null;is_participant:boolean;}
 export class PostgresGameSeasonsEventsPersistence implements GameSeasonsEventsRepository{
  constructor(private readonly pool:Pool){}
  async registerSeason(x:{appId:AppId;seasonCode:string;title:string;timezone:string;startsAt:Date;endsAt:Date;createdAt:Date}):Promise<GameSeason>{
@@ -41,13 +41,21 @@ export class PostgresGameSeasonsEventsPersistence implements GameSeasonsEventsRe
     const score=await this.scoreRow(c,x.appId,prior.rows[0].event_id,prior.rows[0].app_user_id);
     await c.query("COMMIT");return{event:this.scoreEvent(prior.rows[0]),score:this.score(score)};
    }
+   const eventRef=await c.query<{season_code:string;event_code:string}>("SELECT season_code,event_code FROM social_game_season_events WHERE app_id=$1 AND event_id=$2",[x.appId,x.eventId]);
+   if(!eventRef.rows[0])throw new GameSeasonEventConflictError("Season event was not found.");
+   await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[`${x.appId}:${eventRef.rows[0].season_code}:${eventRef.rows[0].event_code}`]);
    const w=await c.query<Window>(`SELECT s.starts_at AS season_starts_at,s.ends_at AS season_ends_at,
-    e.starts_at AS event_starts_at,e.ends_at AS event_ends_at,e.event_id,e.event_code,e.season_code
+    e.starts_at AS event_starts_at,e.ends_at AS event_ends_at,e.event_id,e.event_code,e.season_code,
+    COALESCE(o.enabled,true) AS enabled,o.cancelled_at,
+    EXISTS(SELECT 1 FROM social_game_event_participants p WHERE p.app_id=e.app_id AND p.season_code=e.season_code AND p.event_code=e.event_code AND p.app_user_id=$3 AND p.left_at IS NULL) AS is_participant
     FROM social_game_season_events e JOIN social_game_seasons s
      ON s.app_id=e.app_id AND s.season_code=e.season_code
-    WHERE e.app_id=$1 AND e.event_id=$2 FOR SHARE OF e,s`,[x.appId,x.eventId]);
+    LEFT JOIN social_game_event_operations o ON o.app_id=e.app_id AND o.season_code=e.season_code AND o.event_code=e.event_code
+    WHERE e.app_id=$1 AND e.event_id=$2 FOR SHARE OF e,s`,[x.appId,x.eventId,x.appUserId]);
    const window=w.rows[0];
    if(!window)throw new GameSeasonEventConflictError("Season event was not found.");
+   if(!window.enabled||window.cancelled_at)throw new GameSeasonEventConflictError("Event scoring is disabled or the event is cancelled.");
+   if(!window.is_participant)throw new GameSeasonEventConflictError("Player must have an active event participation before scoring.");
    if(x.now<window.season_starts_at||x.now>=window.season_ends_at||x.now<window.event_starts_at||x.now>=window.event_ends_at)
     throw new GameSeasonEventConflictError("Scores can only be recorded while both the season and event are active.");
    const up=await c.query<Score>(`INSERT INTO social_game_event_player_scores(app_id,event_id,event_code,season_code,app_user_id,score,updated_at)
