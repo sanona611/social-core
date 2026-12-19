@@ -86,3 +86,7 @@ export type { GameRewardDefinition, GameRewardGrant, GameRewardRepository } from
 export { PostgresGameRewardPersistence } from "./postgres/index.js";
 export type { GameWalletCurrency, GameWalletBalance, GameWalletLedgerEntry, GameWalletRepository } from "./game-data/index.js";
 export { PostgresGameWalletPersistence } from "./postgres/index.js";
+
+export { GameProgressionService, GameProgressionConflictError, InvalidGameProgressionInputError } from "./game-data/index.js";
+export type { GameProgressionTrack, GamePlayerProgress, GameProgressionEvent, GameProgressionRepository } from "./game-data/index.js";
+export { PostgresGameProgressionPersistence } from "./postgres/index.js";
