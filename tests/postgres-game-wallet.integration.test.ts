@@ -94,6 +94,7 @@ test("PostgreSQL wallet is atomic, app-scoped, immutable, and idempotent under c
       await pool.query(`REVOKE ALL PRIVILEGES ON social_game_wallet_currencies,social_game_wallet_accounts,social_game_wallet_ledger FROM "${role}"`);
       const db = await pool.query("SELECT current_database() AS name");
       await pool.query(`REVOKE CONNECT ON DATABASE "${db.rows[0].name}" FROM "${role}"`);
+      await pool.query(`REVOKE USAGE ON SCHEMA public FROM "${role}"`);
       await pool.query(`DROP ROLE IF EXISTS "${role}"`);
     }
     await pool.end();
