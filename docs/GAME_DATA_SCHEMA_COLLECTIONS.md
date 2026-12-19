@@ -1,6 +1,6 @@
 # Game Data Stage 19.3 — Schemas and Collections
 
-**Status:** Design baseline for Stage 19.3  
+**Status:** Implementation in progress — schema versions and initial collection document API are present; PostgreSQL/RLS integration validation remains pending  
 **Target:** `feat/game-data-schema-collections` → `main`  
 **Prerequisite:** Stage 19.2 minimal player save API
 
@@ -44,7 +44,7 @@ The initial validator supports a deliberately bounded JSON Schema subset:
 
 Unsupported keywords are rejected at schema registration. Validation must be deterministic, depth-bounded, key-bounded, and size-bounded. No remote references, custom formats, regular-expression execution, or executable code are accepted.
 
-A collection without a registered schema remains schemaless and uses the same safe JSON limits as the existing player save API.
+Collection document writes require a registered schema version. This keeps validation deterministic and makes the schema version attached to each record explicit.
 
 ### Query and pagination
 
@@ -67,13 +67,13 @@ Index creation is an explicit trusted control-plane operation. It must use deter
 
 ## Proposed facade shape
 
-The final public names must follow existing SocialCore facade conventions and be reviewed against the implementation before release. Conceptually:
+The protected player facade currently exposes `get`, `put`, and `list`. `put` requires `expectedVersion` (use `0` only when creating a new record); `list` uses a validated last-ID keyset cursor. Schema registration remains a trusted host operation through `runtime.gameDataSchemas`. Example:
 
 ```ts
 runtime.client.gameData.collections.get({
   ...request,
   collection: "quests",
-  id: "chapter-1",
+  documentId: "chapter-1",
 });
 
 runtime.client.gameData.collections.list({
@@ -83,11 +83,11 @@ runtime.client.gameData.collections.list({
   cursor,
 });
 
-runtime.client.gameData.collections.upsert({
+runtime.client.gameData.collections.put({
   ...request,
   collection: "quests",
   id: "chapter-1",
-  document: { status: "completed" },
+  data: { status: "completed" },
   expectedVersion: 3,
 });
 ```
@@ -113,7 +113,7 @@ Do not alter the existing `social_player_game_data` table to store every future 
 4. Registered schemas are immutable and versioned.
 5. Unsupported schema keywords and invalid documents fail with stable domain errors.
 6. Updates support compare-and-set through `expectedVersion`.
-7. Pagination is deterministic, bounded, and resistant to cursor tampering.
+7. Pagination is deterministic and bounded; the cursor is a validated document ID and remains scoped to the authenticated app/player. It is not a signed authorization token.
 8. Tenant isolation is verified with real PostgreSQL runtime roles and RLS.
 9. Player-facing operations cannot read or write another player's records.
 10. No wallet, catalog, ownership, or purchase authority is added to generic collection writes.
