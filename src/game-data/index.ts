@@ -25,3 +25,7 @@ export { GameRewardConflictError, InvalidGameRewardInputError } from "./game-rew
 export { GameProgressionService } from "./game-progression.service.js";
 export type { GameProgressionTrack, GamePlayerProgress, GameProgressionEvent, GameProgressionRepository } from "./game-progression.types.js";
 export { GameProgressionConflictError, InvalidGameProgressionInputError } from "./game-progression.types.js";
+
+export { GameAchievementService } from "./game-achievement.service.js";
+export type { GameAchievementDefinition, GameAchievementUnlock, GameAchievementRepository } from "./game-achievement.types.js";
+export { GameAchievementConflictError, InvalidGameAchievementInputError } from "./game-achievement.types.js";
