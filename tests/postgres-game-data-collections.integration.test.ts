@@ -111,7 +111,12 @@ test("PostgreSQL Game Data collections enforce schema, concurrency, pagination, 
   } finally {
     await pool.query("DELETE FROM social_app_runtime_roles WHERE role_name=$1", [role]);
     await pool.query("DELETE FROM social_game_data_collection_documents WHERE app_id IN ($1,$2)", [appA, appB]);
-    await pool.query("DELETE FROM social_game_data_schema_versions WHERE app_id IN ($1,$2)", [appA, appB]);
+    await pool.query("ALTER TABLE social_game_data_schema_versions DISABLE TRIGGER social_game_data_schema_versions_immutable");
+    try {
+      await pool.query("DELETE FROM social_game_data_schema_versions WHERE app_id IN ($1,$2)", [appA, appB]);
+    } finally {
+      await pool.query("ALTER TABLE social_game_data_schema_versions ENABLE TRIGGER social_game_data_schema_versions_immutable");
+    }
     await pool.query("DELETE FROM social_apps WHERE app_id IN ($1,$2)", [appA, appB]);
     await pool.query(`DROP ROLE IF EXISTS "${role}"`);
     await pool.end();
