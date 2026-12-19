@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS social_game_season_events (
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (app_id,event_id),
   UNIQUE (app_id,season_code,event_code),
+  UNIQUE (app_id,event_id,event_code,season_code),
   FOREIGN KEY (app_id,season_code)
     REFERENCES social_game_seasons(app_id,season_code) ON DELETE RESTRICT,
   CHECK (ends_at > starts_at)
@@ -39,8 +40,8 @@ CREATE TABLE IF NOT EXISTS social_game_event_player_scores (
   score numeric(38,0) NOT NULL CHECK (score >= 0),
   updated_at timestamptz NOT NULL,
   PRIMARY KEY (app_id,event_id,app_user_id),
-  FOREIGN KEY (app_id,event_id)
-    REFERENCES social_game_season_events(app_id,event_id) ON DELETE RESTRICT,
+  FOREIGN KEY (app_id,event_id,event_code,season_code)
+    REFERENCES social_game_season_events(app_id,event_id,event_code,season_code) ON DELETE RESTRICT,
   FOREIGN KEY (app_id,app_user_id)
     REFERENCES social_app_accounts(app_id,app_user_id) ON DELETE RESTRICT
 );
@@ -60,8 +61,8 @@ CREATE TABLE IF NOT EXISTS social_game_event_score_events (
   created_at timestamptz NOT NULL,
   PRIMARY KEY (app_id,score_event_id),
   UNIQUE (app_id,idempotency_key),
-  FOREIGN KEY (app_id,event_id)
-    REFERENCES social_game_season_events(app_id,event_id) ON DELETE RESTRICT,
+  FOREIGN KEY (app_id,event_id,event_code,season_code)
+    REFERENCES social_game_season_events(app_id,event_id,event_code,season_code) ON DELETE RESTRICT,
   FOREIGN KEY (app_id,event_id,app_user_id)
     REFERENCES social_game_event_player_scores(app_id,event_id,app_user_id)
     DEFERRABLE INITIALLY DEFERRED
