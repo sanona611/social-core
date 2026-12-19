@@ -65,6 +65,34 @@ CREATE TABLE IF NOT EXISTS social_game_wallet_ledger (
 CREATE INDEX IF NOT EXISTS social_game_wallet_ledger_player_history_idx
   ON social_game_wallet_ledger(app_id,created_at DESC,ledger_id DESC);
 
+CREATE OR REPLACE FUNCTION social_validate_game_wallet_ledger_accounts()
+RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE source_type text; destination_type text;
+BEGIN
+  SELECT account_type INTO source_type
+    FROM social_game_wallet_accounts
+    WHERE app_id=NEW.app_id AND currency_code=NEW.currency_code
+      AND account_id=NEW.source_account_id;
+  SELECT account_type INTO destination_type
+    FROM social_game_wallet_accounts
+    WHERE app_id=NEW.app_id AND currency_code=NEW.currency_code
+      AND account_id=NEW.destination_account_id;
+  IF source_type IS NULL OR destination_type IS NULL THEN
+    RAISE EXCEPTION 'wallet ledger account does not exist';
+  END IF;
+  IF (NEW.operation_kind='credit' AND NOT (source_type='system' AND destination_type='player'))
+    OR (NEW.operation_kind='debit' AND NOT (source_type='player' AND destination_type='system'))
+    OR (NEW.operation_kind='transfer' AND NOT (source_type='player' AND destination_type='player')) THEN
+    RAISE EXCEPTION 'wallet ledger account types do not match operation kind';
+  END IF;
+  RETURN NEW;
+END;
+$;
+DROP TRIGGER IF EXISTS social_game_wallet_ledger_validate_accounts ON social_game_wallet_ledger;
+CREATE TRIGGER social_game_wallet_ledger_validate_accounts
+  BEFORE INSERT ON social_game_wallet_ledger
+  FOR EACH ROW EXECUTE FUNCTION social_validate_game_wallet_ledger_accounts();
+
 CREATE OR REPLACE FUNCTION social_reject_game_wallet_ledger_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
