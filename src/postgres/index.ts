@@ -9,3 +9,5 @@ export { PostgresGameDataSchemaPersistence } from "./game-data-schema.persistenc
 export { PostgresGameDataCollectionPersistence } from "./game-data-collection.persistence.js";
 export { PostgresGameDataInventoryPersistence } from "./game-data-inventory.persistence.js";
 export { PostgresGameWalletPersistence } from "./game-wallet.persistence.js";
+
+export { PostgresGameRewardPersistence } from "./game-reward.persistence.js";

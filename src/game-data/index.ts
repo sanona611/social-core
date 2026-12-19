@@ -17,3 +17,7 @@ export { InvalidGameDataInventoryInputError, GameDataCatalogConflictError, GameD
 export { GameWalletService } from "./game-wallet.service.js";
 export type { GameWalletCurrency, GameWalletBalance, GameWalletLedgerEntry, GameWalletRepository } from "./game-wallet.types.js";
 export { GameWalletConflictError, InvalidGameWalletInputError } from "./game-wallet.types.js";
+
+export { GameRewardService } from "./game-reward.service.js";
+export type { GameRewardDefinition, GameRewardGrant, GameRewardRepository } from "./game-reward.types.js";
+export { GameRewardConflictError, InvalidGameRewardInputError } from "./game-reward.types.js";
