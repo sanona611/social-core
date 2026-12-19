@@ -15,7 +15,7 @@ It is designed to be embedded in an existing backend. SocialCore is **not** a ho
 - **Presence** — multi-session presence leases, friend-aware visibility, block-aware privacy, and configurable last-seen visibility.
 - **Notifications** — app-scoped inbox and preferences, read receipts, transactional outbox, leased worker processing, retries, and dead-letter operations.
 - **Moderation** — reports, review workflows, immutable message evidence, reversible enforcement actions, and user appeals.
-- **Game Data** — opt-in, app-scoped player saves and schema-validated collections with optimistic concurrency, bounded pagination, and declared scalar equality queries. Catalog, inventory ownership, virtual-currency wallet ledger, trusted reward grants, trusted XP progression, unlockable achievements, multi-objective quests, timed seasons and events, and event leaderboards are available.
+- **Game Data** — opt-in, app-scoped player saves and schema-validated collections with optimistic concurrency, bounded pagination, and declared scalar equality queries. Catalog, inventory ownership, virtual-currency wallet ledger, trusted reward grants, trusted XP progression, unlockable achievements, multi-objective quests, timed seasons and events, event leaderboards, and trusted live-event operations with participant limits are available.
 - **Platform controls** — per-app capability flags, PostgreSQL-backed distributed rate limiting, bounded maintenance operations, readiness checks, and graceful runtime shutdown.
 - **Auditability** — append-only, per-app SHA-256 hash-chained audit records.
 
