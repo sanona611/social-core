@@ -16,7 +16,6 @@ class MemoryWallet implements GameWalletRepository {
   accounts = new Map<string, { id: string; owner: AppUserId | null; balance: bigint }>();
   keys = new Map<string, { hash: string; entry: GameWalletLedgerEntry }>();
   ledger: GameWalletLedgerEntry[] = [];
-  private seq = 0;
   private accountKey(appId: AppId, code: string, type: string, key: string) { return [appId, code, type, key].join(":"); }
 
   async registerCurrency(x: { appId: AppId; code: string; decimalPlaces: number; displayName: string; now: Date }): Promise<GameWalletCurrency> {
