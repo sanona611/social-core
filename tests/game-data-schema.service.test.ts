@@ -49,4 +49,5 @@ test("rejects unsupported schema keywords and invalid collection names", async (
   const service = new GameDataSchemaService(new MemorySchemas(), { capabilities });
   await assert.rejects(() => service.registerSchema({ appId: app, collection: "bad name", version: 1, schema }), { code: "INVALID_GAME_DATA_SCHEMA" });
   await assert.rejects(() => service.registerSchema({ appId: app, collection: "profiles", version: 1, schema: { type: "object", unknownKeyword: true } as never }), { code: "INVALID_GAME_DATA_SCHEMA" });
+  await assert.rejects(() => service.registerSchema({ appId: app, collection: "profiles", version: 2, schema: { type: "string", minimum: 1 } as never }), { code: "INVALID_GAME_DATA_SCHEMA" });
 });
