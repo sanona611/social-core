@@ -118,6 +118,10 @@ test("PostgreSQL Game Data collections enforce schema, concurrency, pagination, 
     }
     await pool.query("DELETE FROM social_app_accounts WHERE app_id IN ($1,$2)", [appA, appB]);
     await pool.query("DELETE FROM social_apps WHERE app_id IN ($1,$2)", [appA, appB]);
+    await pool.query(`REVOKE ALL PRIVILEGES ON TABLE social_game_data_schema_versions, social_game_data_collection_documents FROM "${role}"`);
+    await pool.query(`REVOKE ALL PRIVILEGES ON SCHEMA public FROM "${role}"`);
+    const db = await pool.query("SELECT current_database() AS name");
+    await pool.query(`REVOKE CONNECT ON DATABASE "${db.rows[0].name}" FROM "${role}"`);
     await pool.query(`DROP ROLE IF EXISTS "${role}"`);
     await pool.end();
   }
