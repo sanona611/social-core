@@ -51,6 +51,7 @@ test("PostgreSQL reward grants are atomic with wallet ledger and idempotent", { 
     assert.equal((await rewards.get({ appId, rewardCode: "daily.login" })).amountMinor, "250");
   } finally {
     await pool.query("ALTER TABLE social_game_reward_definitions DISABLE TRIGGER social_game_reward_definition_immutable");
+    await pool.query("ALTER TABLE social_game_reward_grants DISABLE TRIGGER social_game_reward_grant_immutable");
     await pool.query("ALTER TABLE social_game_wallet_ledger DISABLE TRIGGER social_game_wallet_ledger_immutable");
     try {
       await pool.query("DELETE FROM social_game_reward_grants WHERE app_id=$1", [appId]);
@@ -58,6 +59,7 @@ test("PostgreSQL reward grants are atomic with wallet ledger and idempotent", { 
       await pool.query("DELETE FROM social_game_reward_definitions WHERE app_id=$1", [appId]);
     } finally {
       await pool.query("ALTER TABLE social_game_reward_definitions ENABLE TRIGGER social_game_reward_definition_immutable");
+      await pool.query("ALTER TABLE social_game_reward_grants ENABLE TRIGGER social_game_reward_grant_immutable");
       await pool.query("ALTER TABLE social_game_wallet_ledger ENABLE TRIGGER social_game_wallet_ledger_immutable");
     }
     await pool.query("DELETE FROM social_game_wallet_accounts WHERE app_id=$1", [appId]);
