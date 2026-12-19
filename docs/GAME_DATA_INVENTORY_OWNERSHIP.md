@@ -47,7 +47,7 @@ const result = await social.client.gameData.inventory.list({
 });
 ```
 
-The protected facade derives the player ID from the verified principal. It does not accept a player ID from the caller. The result contains separate `stacks` and `instances` arrays, each bounded by the requested limit (1–200).
+The protected facade derives the player ID from the verified principal. It does not accept a player ID from the caller. The result contains separate `stacks`, `instances`, and `equipped` arrays, each bounded by the requested limit (1–200). Use `social.client.gameData.inventory.equip({ accessToken, appId, slot, instanceId })` and `unequip({ accessToken, appId, slot })` to change equipped state; the player ID is derived from the verified principal.
 
 ## Storage and guarantees
 
@@ -64,6 +64,6 @@ The protected facade derives the player ID from the verified principal. It does 
 
 Implemented in this slice: immutable catalog registration, stack grants/consumption, unique instance grants, idempotent mutation handling, and authenticated inventory reads.
 
-Not yet implemented: equipped slots, player-facing catalog browsing, inventory cursors, item revocation/deletion workflows, trading, wallet/currency, purchases, reward calculation, crafting, or game-specific rules. Unique item instances are not yet equipable through an API despite the catalog's `equippable` metadata; Stage 19.5 follow-up will add a separate equipped relation with ownership checks.
+Equipped state is stored in a separate relational table. The protected player facade supports equip/unequip; the persistence layer verifies current ownership and the catalog's `equippable` flag, permits one instance in one slot, and never mutates ownership when equipment changes. Not yet implemented: player-facing catalog browsing, inventory cursors, item revocation/deletion workflows, trading, wallet/currency, purchases, reward calculation, crafting, or game-specific rules.
 
 The host game server remains authoritative for purchases, rewards, match results, and anti-cheat decisions. This module records trusted decisions; it does not calculate or validate game rewards.
