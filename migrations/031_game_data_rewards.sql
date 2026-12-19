@@ -95,22 +95,22 @@ CREATE TRIGGER social_game_reward_record_grant
   FOR EACH ROW EXECUTE FUNCTION social_record_game_reward_grant();
 
 CREATE OR REPLACE FUNCTION social_reject_game_reward_definition_mutation()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'game reward definitions are immutable';
 END;
-$;
+$$;
 DROP TRIGGER IF EXISTS social_game_reward_definition_immutable ON social_game_reward_definitions;
 CREATE TRIGGER social_game_reward_definition_immutable
   BEFORE UPDATE OR DELETE ON social_game_reward_definitions
   FOR EACH ROW EXECUTE FUNCTION social_reject_game_reward_definition_mutation();
 
 CREATE OR REPLACE FUNCTION social_reject_game_reward_grant_mutation()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'game reward grants are append-only';
 END;
-$;
+$$;
 DROP TRIGGER IF EXISTS social_game_reward_grant_immutable ON social_game_reward_grants;
 CREATE TRIGGER social_game_reward_grant_immutable
   BEFORE UPDATE OR DELETE ON social_game_reward_grants
