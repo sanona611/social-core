@@ -1,7 +1,10 @@
 {
   "name": "@social-core/core",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
   "description": "Game-agnostic, multi-application social platform core",
   "type": "module",
   "license": "UNLICENSED",
