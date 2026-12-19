@@ -13,4 +13,7 @@ export { GameDataCollectionConflictError, InvalidGameDataCollectionInputError, G
 export { GameDataInventoryService } from "./game-data-inventory.service.js";
 export type { GameDataCatalogItem, GameDataEquippedItem, GameDataItemMode, GameDataStackBalance, GameDataUniqueItem, GameDataInventoryPage, GameDataInventoryRepository } from "./game-data-inventory.types.js";
 export { InvalidGameDataInventoryInputError, GameDataCatalogConflictError, GameDataInventoryConflictError } from "./game-data-inventory.types.js";
-\nexport { GameWalletService } from "./game-wallet.service.js";\nexport type { GameWalletCurrency, GameWalletBalance, GameWalletLedgerEntry, GameWalletRepository } from "./game-wallet.types.js";\nexport { GameWalletConflictError, InvalidGameWalletInputError } from "./game-wallet.types.js";\n
+
+export { GameWalletService } from "./game-wallet.service.js";
+export type { GameWalletCurrency, GameWalletBalance, GameWalletLedgerEntry, GameWalletRepository } from "./game-wallet.types.js";
+export { GameWalletConflictError, InvalidGameWalletInputError } from "./game-wallet.types.js";
