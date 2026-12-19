@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS social_game_progression_tracks (
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (app_id,track_code),
   CHECK (cardinality(level_thresholds) BETWEEN 1 AND 1000),
+  CHECK (array_ndims(level_thresholds) = 1 AND array_lower(level_thresholds,1) = 1),
   CHECK (level_thresholds[1] = 0),
   CHECK (array_position(level_thresholds,NULL) IS NULL)
 );
@@ -17,6 +18,7 @@ RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE i integer;
 BEGIN
   IF cardinality(NEW.level_thresholds) < 1 OR cardinality(NEW.level_thresholds) > 1000
+    OR array_ndims(NEW.level_thresholds) <> 1 OR array_lower(NEW.level_thresholds,1) <> 1
     OR NEW.level_thresholds[1] <> 0 THEN
     RAISE EXCEPTION 'progression thresholds must start at zero and contain 1..1000 levels';
   END IF;
