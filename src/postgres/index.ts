@@ -14,3 +14,5 @@ export { PostgresGameRewardPersistence } from "./game-reward.persistence.js";
 
 export { PostgresGameProgressionPersistence } from "./game-progression.persistence.js";
 export { PostgresGameAchievementPersistence } from "./game-achievement.persistence.js";
+
+export { PostgresGameQuestPersistence } from "./game-quest.persistence.js";

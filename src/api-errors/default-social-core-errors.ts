@@ -19,6 +19,7 @@ import { InvalidGameDataInventoryInputError, GameDataCatalogConflictError, GameD
 import { InvalidGameRewardInputError, GameRewardConflictError } from "../game-data/game-reward.types.js";
 import { InvalidGameProgressionInputError, GameProgressionConflictError } from "../game-data/game-progression.types.js";
 import { InvalidGameAchievementInputError, GameAchievementConflictError } from "../game-data/game-achievement.types.js";
+import { InvalidGameQuestInputError, GameQuestConflictError } from "../game-data/game-quest.types.js";
 import { ApiErrorMapper, type ApiErrorDefinition } from "./api-error-mapper.js";
 
 const definitions = {
@@ -39,7 +40,7 @@ export function createSocialCoreApiErrorMapper(): ApiErrorMapper {
     InvalidFriendshipInputError, InvalidMessagingInputError,
     InvalidNotificationInputError, InvalidModerationInputError, InvalidPresenceInputError, InvalidProfileInputError,
     InvalidAuditEventError, InvalidRateLimitInputError, InvalidGameDataInputError,
-    InvalidGameDataSchemaError, GameDataSchemaValidationError, InvalidGameDataCollectionInputError, InvalidGameDataInventoryInputError, InvalidGameRewardInputError, InvalidGameProgressionInputError, InvalidGameAchievementInputError],
+    InvalidGameDataSchemaError, GameDataSchemaValidationError, InvalidGameDataCollectionInputError, InvalidGameDataInventoryInputError, InvalidGameRewardInputError, InvalidGameProgressionInputError, InvalidGameAchievementInputError, InvalidGameQuestInputError],
     definitions.validation.status, definitions.validation.category, "INVALID_REQUEST", definitions.validation.message);
   add([InvalidRefreshTokenError, RefreshTokenReuseError, CredentialVerificationError, TelegramInitDataReplayError],
     definitions.unauthenticated.status, definitions.unauthenticated.category, "AUTHENTICATION_FAILED", definitions.unauthenticated.message);
@@ -48,7 +49,7 @@ export function createSocialCoreApiErrorMapper(): ApiErrorMapper {
   add([AppNotFoundError, FriendshipNotFoundError, MessagingNotFoundError, NotificationNotFoundError],
     definitions.notFound.status, definitions.notFound.category, "RESOURCE_NOT_FOUND", definitions.notFound.message);
   add([AppRegistryConflictError, FriendshipConflictError, MessagingConflictError, ProfileUsernameConflictError,
-    GameDataSchemaConflictError, GameDataCollectionConflictError, GameDataCollectionQueryIndexConflictError, GameDataCatalogConflictError, GameDataInventoryConflictError, GameRewardConflictError, GameProgressionConflictError, GameAchievementConflictError],
+    GameDataSchemaConflictError, GameDataCollectionConflictError, GameDataCollectionQueryIndexConflictError, GameDataCatalogConflictError, GameDataInventoryConflictError, GameRewardConflictError, GameProgressionConflictError, GameAchievementConflictError, GameQuestConflictError],
     definitions.conflict.status, definitions.conflict.category, "RESOURCE_CONFLICT", definitions.conflict.message);
   return mapper;
 }
