@@ -15,6 +15,7 @@ import { InvalidRateLimitInputError } from "../rate-limit/rate-limit.types.js";
 import { InvalidGameDataInputError } from "../game-data/game-data.types.js";
 import { InvalidGameDataSchemaError, GameDataSchemaValidationError, GameDataSchemaConflictError } from "../game-data/game-data-schema.types.js";
 import { InvalidGameDataCollectionInputError, GameDataCollectionConflictError, GameDataCollectionQueryIndexConflictError } from "../game-data/game-data-collection.types.js";
+import { InvalidGameDataInventoryInputError, GameDataCatalogConflictError, GameDataInventoryConflictError } from "../game-data/game-data-inventory.types.js";
 import { ApiErrorMapper, type ApiErrorDefinition } from "./api-error-mapper.js";
 
 const definitions = {
