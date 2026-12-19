@@ -30,3 +30,8 @@ export class GameDataSchemaValidationError extends Error {
   readonly code = "GAME_DATA_SCHEMA_VALIDATION_FAILED";
   constructor(message: string) { super(message); this.name = "GameDataSchemaValidationError"; }
 }
+
+export class GameDataSchemaConflictError extends Error {
+  readonly code = "GAME_DATA_SCHEMA_VERSION_CONFLICT";
+  constructor(message = "The Game Data schema version already exists.") { super(message); this.name = "GameDataSchemaConflictError"; }
+}
