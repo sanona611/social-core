@@ -5,7 +5,9 @@ export interface GameWalletBalance { readonly appId:AppId; readonly appUserId:Ap
 export interface GameWalletLedgerEntry { readonly ledgerId:string; readonly appId:AppId; readonly currencyCode:string; readonly operation:"credit"|"debit"|"transfer"; readonly sourceAccountId:string; readonly destinationAccountId:string; readonly amountMinor:string; readonly createdAt:Date }
 export interface GameWalletRepository {
  registerCurrency(x:{appId:AppId;code:string;decimalPlaces:number;displayName:string;now:Date}):Promise<GameWalletCurrency>;
- provisionSystemAccount(x:{appId:AppId;currencyCode:string;accountKey:string;accountId:string}):Promise<string>;\n provisionPlayerAccount(x:{appId:AppId;appUserId:AppUserId;currencyCode:string;accountId:string}):Promise<string>;\n getSystemAccount(x:{appId:AppId;currencyCode:string;accountKey:string}):Promise<string>;
+ provisionSystemAccount(x:{appId:AppId;currencyCode:string;accountKey:string;accountId:string}):Promise<string>;
+ provisionPlayerAccount(x:{appId:AppId;appUserId:AppUserId;currencyCode:string;accountId:string}):Promise<string>;
+ getSystemAccount(x:{appId:AppId;currencyCode:string;accountKey:string}):Promise<string>;
  balance(x:{appId:AppId;appUserId:AppUserId;currencyCode:string}):Promise<GameWalletBalance>;
  move(x:{appId:AppId;currencyCode:string;sourceAccountId:string;destinationAccountId:string;amountMinor:string;kind:"credit"|"debit"|"transfer";idempotencyKey:string;requestHash:string;metadata:Readonly<Record<string,unknown>>;ledgerId:string;now:Date}):Promise<GameWalletLedgerEntry>;
  history(x:{appId:AppId;appUserId:AppUserId;currencyCode:string;limit:number}):Promise<readonly GameWalletLedgerEntry[]>;
