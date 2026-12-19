@@ -90,3 +90,7 @@ export { PostgresGameWalletPersistence } from "./postgres/index.js";
 export { GameProgressionService, GameProgressionConflictError, InvalidGameProgressionInputError } from "./game-data/index.js";
 export type { GameProgressionTrack, GamePlayerProgress, GameProgressionEvent, GameProgressionRepository } from "./game-data/index.js";
 export { PostgresGameProgressionPersistence } from "./postgres/index.js";
+
+export { GameAchievementService, GameAchievementConflictError, InvalidGameAchievementInputError } from "./game-data/index.js";
+export type { GameAchievementDefinition, GameAchievementUnlock, GameAchievementRepository } from "./game-data/index.js";
+export { PostgresGameAchievementPersistence } from "./postgres/index.js";
