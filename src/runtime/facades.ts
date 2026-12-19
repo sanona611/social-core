@@ -14,6 +14,8 @@ import type { SocialCoreRequestContext } from "./request-context.js";
 import type { SocialCoreApiExecution } from "../api-errors/guarded-api-execution.js";
 import type { GameDataService } from "../game-data/game-data.service.js";
 import type { PlayerGameData, PlayerGameDataDocument } from "../game-data/game-data.types.js";
+import type { GameDataCollectionDocument } from "../game-data/game-data-collection.types.js";
+import type { GameDataCollectionService } from "../game-data/game-data-collection.service.js";
 
 export type ProtectedRequest = RequestAuthenticationInput;
 
@@ -83,6 +85,11 @@ export class SocialCoreClient {
       get(input: ProtectedRequest): Promise<SocialCoreApiExecution<PlayerGameData>>;
       update(input: ProtectedRequest & { readonly patch: PlayerGameDataDocument }): Promise<SocialCoreApiExecution<PlayerGameData>>;
     };
+    readonly collections: {
+      get(input: ProtectedRequest & { collection: string; documentId: string }): Promise<SocialCoreApiExecution<GameDataCollectionDocument | null>>;
+      put(input: ProtectedRequest & { collection: string; documentId: string; schemaVersion: number; data: Readonly<Record<string, unknown>>; expectedVersion: number }): Promise<SocialCoreApiExecution<GameDataCollectionDocument>>;
+      list(input: ProtectedRequest & { collection: string; cursor?: string | null; limit?: number }): Promise<SocialCoreApiExecution<{ readonly items: readonly GameDataCollectionDocument[]; readonly nextCursor: string | null }>>;
+    };
   };
   readonly notifications: {
     list(input: ProtectedRequest & { before?: string | null; limit?: number }): Promise<SocialCoreApiExecution<Awaited<ReturnType<NotificationsService["list"]>>>>;
@@ -104,6 +111,7 @@ export class SocialCoreClient {
     presence: PresenceService,
     moderation: ModerationService,
     gameData?: GameDataService,
+    gameDataCollections?: GameDataCollectionService,
   ) {
     this.gameData = {
       player: {
@@ -115,6 +123,20 @@ export class SocialCoreClient {
           ? this.execute({ ...input, permission: "gameData.player.write" }, context =>
               gameData.update({ appId: context.principal.appId, appUserId: context.principal.appUserId, patch: input.patch }))
           : Promise.reject(new Error("Game Data service is not configured.")),
+      },
+      collections: {
+        get: input => gameDataCollections
+          ? this.execute({ ...input, permission: "gameData.collections.read" }, context =>
+              gameDataCollections.get({ appId: context.principal.appId, appUserId: context.principal.appUserId, collection: input.collection, documentId: input.documentId }))
+          : Promise.reject(new Error("Game Data collection service is not configured.")),
+        put: input => gameDataCollections
+          ? this.execute({ ...input, permission: "gameData.collections.write" }, context =>
+              gameDataCollections.put({ appId: context.principal.appId, appUserId: context.principal.appUserId, collection: input.collection, documentId: input.documentId, schemaVersion: input.schemaVersion, data: input.data, expectedVersion: input.expectedVersion }))
+          : Promise.reject(new Error("Game Data collection service is not configured.")),
+        list: input => gameDataCollections
+          ? this.execute({ ...input, permission: "gameData.collections.read" }, context =>
+              gameDataCollections.list({ appId: context.principal.appId, appUserId: context.principal.appUserId, collection: input.collection, ...(input.cursor === undefined ? {} : { cursor: input.cursor }), ...(input.limit === undefined ? {} : { limit: input.limit }) }))
+          : Promise.reject(new Error("Game Data collection service is not configured.")),
       },
     };
     this.messaging = {
