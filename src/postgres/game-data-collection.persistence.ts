@@ -26,18 +26,22 @@ export class PostgresGameDataCollectionPersistence implements GameDataCollection
     appId: AppId; appUserId: AppUserId; collection: string; documentId: string;
     schemaVersion: number; data: Readonly<Record<string, unknown>>; expectedVersion: number; now: Date;
   }): Promise<GameDataCollectionDocument | null> {
-    const result = await this.pool.query<CollectionRow>(
-      `INSERT INTO social_game_data_collection_documents
-       (app_id, app_user_id, collection_name, document_id, schema_version, data, version, created_at, updated_at)
-       SELECT $1,$2,$3,$4,$5,$6::jsonb,1,$7,$7
-       WHERE $8 = 0
-       ON CONFLICT (app_id, app_user_id, collection_name, document_id) DO UPDATE
-       SET schema_version=EXCLUDED.schema_version, data=EXCLUDED.data,
-           version=social_game_data_collection_documents.version+1, updated_at=EXCLUDED.updated_at
-       WHERE social_game_data_collection_documents.version=$8
-       RETURNING app_id, app_user_id, collection_name, document_id, schema_version, data, version, created_at, updated_at`,
-      [input.appId, input.appUserId, input.collection, input.documentId, input.schemaVersion, JSON.stringify(input.data), input.now, input.expectedVersion],
-    );
+    const result = input.expectedVersion === 0
+      ? await this.pool.query<CollectionRow>(
+          `INSERT INTO social_game_data_collection_documents
+           (app_id, app_user_id, collection_name, document_id, schema_version, data, version, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6::jsonb,1,$7,$7)
+           ON CONFLICT (app_id, app_user_id, collection_name, document_id) DO NOTHING
+           RETURNING app_id, app_user_id, collection_name, document_id, schema_version, data, version, created_at, updated_at`,
+          [input.appId, input.appUserId, input.collection, input.documentId, input.schemaVersion, JSON.stringify(input.data), input.now],
+        )
+      : await this.pool.query<CollectionRow>(
+          `UPDATE social_game_data_collection_documents
+           SET schema_version=$5, data=$6::jsonb, version=version+1, updated_at=$7
+           WHERE app_id=$1 AND app_user_id=$2 AND collection_name=$3 AND document_id=$4 AND version=$8
+           RETURNING app_id, app_user_id, collection_name, document_id, schema_version, data, version, created_at, updated_at`,
+          [input.appId, input.appUserId, input.collection, input.documentId, input.schemaVersion, JSON.stringify(input.data), input.now, input.expectedVersion],
+        );
     return result.rows[0] ? this.map(result.rows[0]) : null;
   }
 
