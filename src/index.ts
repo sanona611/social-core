@@ -107,3 +107,7 @@ export { PostgresGameSeasonsEventsPersistence } from "./postgres/index.js";
 export { GameLiveOperationsService, InvalidGameLiveOperationsInputError, GameLiveOperationsConflictError } from "./game-data/index.js";
 export type { GameEventOperations, GameEventParticipation, GameEventOperationRecord, GameLiveOperationsRepository, GameEventOperationalStatus } from "./game-data/index.js";
 export { PostgresGameLiveOperationsPersistence } from "./postgres/index.js";
+
+export { GameEventSettlementService, InvalidGameEventSettlementInputError, GameEventSettlementConflictError } from "./game-data/index.js";
+export type { GameEventSettlement, GameEventSettlementEntry, GameEventSettlementTier, GameEventSettlementRepository } from "./game-data/index.js";
+export { PostgresGameEventSettlementPersistence } from "./postgres/index.js";
