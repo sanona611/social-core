@@ -5,7 +5,7 @@ export { InvalidGameDataInputError } from "./game-data.types.js";
 export { GameDataSchemaService } from "./game-data-schema.service.js";
 export type { GameDataSchemaServiceOptions } from "./game-data-schema.service.js";
 export type { GameDataSchema, GameDataSchemaType, GameDataSchemaVersion, GameDataSchemaRepository } from "./game-data-schema.types.js";
-export { InvalidGameDataSchemaError, GameDataSchemaValidationError } from "./game-data-schema.types.js";
+export { InvalidGameDataSchemaError, GameDataSchemaValidationError, GameDataSchemaConflictError } from "./game-data-schema.types.js";
 export { validateGameDataSchema, assertGameDataSchemaValue } from "./game-data-schema.validator.js";
 export { GameDataCollectionService } from "./game-data-collection.service.js";
 export type { GameDataCollectionDocument, GameDataCollectionRepository, GameDataCollectionSchema } from "./game-data-collection.types.js";
