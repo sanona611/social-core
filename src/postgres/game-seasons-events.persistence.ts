@@ -6,7 +6,7 @@ interface S extends QueryResultRow{app_id:string;season_code:string;title:string
 interface V extends QueryResultRow{app_id:string;event_id:string;season_code:string;event_code:string;title:string;starts_at:Date;ends_at:Date;created_at:Date;}
 interface Score extends QueryResultRow{app_id:string;event_id:string;event_code:string;season_code:string;app_user_id:string;score:string;updated_at:Date;}
 interface ScoreEvent extends QueryResultRow{app_id:string;score_event_id:string;event_id:string;event_code:string;season_code:string;app_user_id:string;points:string;idempotency_key:string;request_hash:string;created_at:Date;}
-interface Window extends QueryResultRow{season_starts_at:Date;season_ends_at:Date;event_starts_at:Date;event_ends_at:Date;event_id:string;event_code:string;season_code:string;}
+interface Window extends QueryResultRow{season_starts_at:Date;season_ends_at:Date;event_starts_at:Date;event_ends_at:Date;event_id:string;event_code:string;season_code:string;enabled:boolean;cancelled_at:Date|null;is_participant:boolean;}
 export class PostgresGameSeasonsEventsPersistence implements GameSeasonsEventsRepository{
  constructor(private readonly pool:Pool){}
  async registerSeason(x:{appId:AppId;seasonCode:string;title:string;timezone:string;startsAt:Date;endsAt:Date;createdAt:Date}):Promise<GameSeason>{
