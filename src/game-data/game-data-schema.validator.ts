@@ -17,6 +17,20 @@ export function validateGameDataSchema(schema: unknown): asserts schema is GameD
     for (const key of Object.keys(value)) if (!ALLOWED.has(key)) throw new InvalidGameDataSchemaError(`Unsupported schema keyword: ${key}`);
     const types = ["object","array","string","number","integer","boolean","null"];
     if (!types.includes(String(value.type))) throw new InvalidGameDataSchemaError("Schema type is missing or unsupported.");
+    const keywordsByType: Record<string, readonly string[]> = {
+      object: ["type", "properties", "required", "additionalProperties"],
+      array: ["type", "items", "minItems", "maxItems"],
+      string: ["type", "minLength", "maxLength", "enum"],
+      number: ["type", "minimum", "maximum", "enum"],
+      integer: ["type", "minimum", "maximum", "enum"],
+      boolean: ["type", "enum"],
+      null: ["type"],
+    };
+    for (const key of Object.keys(value)) {
+      if (!keywordsByType[String(value.type)]!.includes(key)) {
+        throw new InvalidGameDataSchemaError(`Keyword ${key} is not valid for schema type ${String(value.type)}.`);
+      }
+    }
     const integerBounds = ["minItems","maxItems","minLength","maxLength"];
     for (const key of integerBounds) if (value[key] !== undefined && (typeof value[key] !== "number" || !Number.isSafeInteger(value[key]) || value[key] < 0)) throw new InvalidGameDataSchemaError(`${key} must be a non-negative integer.`);
     for (const key of ["minimum","maximum"]) if (value[key] !== undefined && (typeof value[key] !== "number" || !Number.isFinite(value[key]))) throw new InvalidGameDataSchemaError(`${key} must be finite.`);
