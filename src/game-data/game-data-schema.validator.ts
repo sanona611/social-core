@@ -32,9 +32,22 @@ export function validateGameDataSchema(schema: unknown): asserts schema is GameD
       }
     }
     const integerBounds = ["minItems","maxItems","minLength","maxLength"];
-    for (const key of integerBounds) if (value[key] !== undefined && (typeof value[key] !== "number" || !Number.isSafeInteger(value[key]) || value[key] < 0)) throw new InvalidGameDataSchemaError(`${key} must be a non-negative integer.`);
-    for (const key of ["minimum","maximum"]) if (value[key] !== undefined && (typeof value[key] !== "number" || !Number.isFinite(value[key]))) throw new InvalidGameDataSchemaError(`${key} must be finite.`);
-    if (value.enum !== undefined && (!Array.isArray(value.enum) || value.enum.length > 128 || value.enum.some(v => v !== null && !["string","number","boolean"].includes(typeof v)))) throw new InvalidGameDataSchemaError("enum must contain at most 128 scalar values.");
+    for (const key of integerBounds) {
+      const bound = value[key];
+      if (bound !== undefined && (typeof bound !== "number" || !Number.isSafeInteger(bound) || bound < 0)) {
+        throw new InvalidGameDataSchemaError(`${key} must be a non-negative integer.`);
+      }
+    }
+    for (const key of ["minimum","maximum"]) {
+      const bound = value[key];
+      if (bound !== undefined && (typeof bound !== "number" || !Number.isFinite(bound))) {
+        throw new InvalidGameDataSchemaError(`${key} must be finite.`);
+      }
+    }
+    if (value.enum !== undefined && (!Array.isArray(value.enum) || value.enum.length > 128 || value.enum.some(v => v !== null && !["string","number","boolean"].includes(typeof v)))) {
+      throw new InvalidGameDataSchemaError("enum must contain at most 128 scalar values.");
+    }
+    const enumValues = Array.isArray(value.enum) ? value.enum as unknown[] : undefined;
     if (value.type === "object") {
       if (value.properties !== undefined) {
         if (!value.properties || typeof value.properties !== "object" || Array.isArray(value.properties) || Object.keys(value.properties).length > MAX_KEYS) throw new InvalidGameDataSchemaError("properties must be a bounded object.");
@@ -47,11 +60,11 @@ export function validateGameDataSchema(schema: unknown): asserts schema is GameD
       if (value.additionalProperties !== undefined && typeof value.additionalProperties !== "boolean") throw new InvalidGameDataSchemaError("additionalProperties must be boolean.");
     } else if (value.type === "array") {
       if (value.items !== undefined) visit(value.items, depth + 1);
-    } else if (value.type === "string" && value.enum?.some((v: unknown) => typeof v !== "string")) {
+    } else if (value.type === "string" && enumValues?.some(v => typeof v !== "string")) {
       throw new InvalidGameDataSchemaError("String enum values must be strings.");
-    } else if ((value.type === "number" || value.type === "integer") && value.enum?.some((v: unknown) => typeof v !== "number" || !Number.isFinite(v))) {
+    } else if ((value.type === "number" || value.type === "integer") && enumValues?.some(v => typeof v !== "number" || !Number.isFinite(v))) {
       throw new InvalidGameDataSchemaError("Numeric enum values must be finite numbers.");
-    } else if (value.type === "boolean" && value.enum?.some((v: unknown) => typeof v !== "boolean")) {
+    } else if (value.type === "boolean" && enumValues?.some(v => typeof v !== "boolean")) {
       throw new InvalidGameDataSchemaError("Boolean enum values must be booleans.");
     }
     if (value.minimum !== undefined && value.maximum !== undefined && Number(value.minimum) > Number(value.maximum)) throw new InvalidGameDataSchemaError("minimum cannot exceed maximum.");
