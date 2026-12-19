@@ -1,8 +1,8 @@
 # Game Data Extension — Architecture Proposal
 
-**Status:** Stage 19.1 design proposal  
+**Status:** Architecture baseline; implementation through Stage 19.13 is merged into `main`.  
 **Target:** SocialCore public repository, `main`  
-**Implementation status:** Stage 19.2 minimal player save API and PostgreSQL storage are implemented on this feature branch; advanced modules remain proposals.
+**Implementation status:** The progressive Game Data foundation and domain modules described below are implemented. This document is the architectural source of truth; module-specific API and operational details live in the linked feature documents.
 
 ## 1. Purpose
 
@@ -228,18 +228,7 @@ const updateResult = await runtime.client.gameData.player.update({
 
 The persistence adapter applies a shallow top-level JSONB merge: keys present in `patch` replace the corresponding top-level values, while other top-level keys remain unchanged. Nested objects are replaced as values; they are not recursively merged. The SQL operation is atomic, so concurrent updates to different keys are preserved. If concurrent updates target the same key, the last transaction to commit wins. Stage 19.2 returns an incrementing `version` but does not yet accept an `expectedVersion` precondition; callers needing conflict detection must serialize those writes until a compare-and-set API is added.
 
-Future extensions (not implemented in Stage 19.2):
-
-```ts
-runtime.client.gameData.collections.get("quests", { id: "..." })
-runtime.client.gameData.collections.upsert("quests", { id: "...", status: "done" })
-runtime.client.gameData.catalog.list()
-runtime.client.gameData.inventory.list()
-runtime.client.gameData.inventory.equip({ slot: "avatar", itemId: "avatar-03" })
-runtime.client.gameData.wallet.getBalance()
-```
-
-Wallet mutation APIs must not be exposed as generic player-data writes.
+The illustrative calls above describe possible domain-level shapes, not a promise that every module is exposed through the same tenant-facing facade. The current implementation includes protected player-save access and trusted backend services for catalog/inventory, wallet and ledger, reward grants, progression, achievements, quests, seasons/events, live operations, and event settlement. Consult the corresponding `docs/GAME_DATA_*.md` documents for the implemented method signatures and trust boundary. Wallet, ownership, reward, progression, quest, and event mutations must remain trusted-host operations; they must never be implemented as generic player-save writes.
 
 ## 11. Integration with the current repository
 
@@ -263,23 +252,39 @@ No existing social module should import or depend on Game Data.
 
 ## 12. Delivery stages and acceptance criteria
 
-Suggested implementation sequence after this design is reviewed:
+The following delivery history reflects the implementation merged into `main`. These stages are additive extensions of one PostgreSQL-backed Game Data engine, not separate products or mandatory configuration modes.
 
-- **19.1 Architecture:** agree on boundaries, progressive DX, storage split, and trust model.
-- **19.2 Minimal Player Data:** implemented on this branch: app-scoped JSONB read/patch, protected facade, opt-in capability, migration 025, and service tests.
-- **19.3 Schema and Collections:** opt-in validation, versions, collections, pagination, bounded queries.
-- **19.4 Catalog and Inventory:** catalog definitions, ownership, equipped state, trusted grants.
-- **19.5 Wallet and Transactions:** ledger, atomic balance operations, idempotency, audit.
-- **19.6 Hardening and Performance:** abuse limits, tenant/RLS tests, concurrency tests, realistic benchmarks, operational docs.
+- **19.1 Architecture:** progressive complexity, storage boundaries, tenant isolation, and trusted-host boundary.
+- **19.2 Minimal Player Data:** app-scoped JSONB player saves and protected player read/patch facade.
+- **19.3 Schema and Collections:** opt-in schema validation/versioning, collection documents, bounded pagination, and declared query support.
+- **19.4 Catalog and Inventory:** app-scoped catalog, player ownership/instances, and equipped state.
+- **19.5 Wallet & Economy Foundation:** integer minor-unit balances, double-entry ledger, transactional operations, and idempotency.
+- **19.6 Rewards:** immutable reward definitions and trusted, retry-safe grants integrated with the wallet.
+- **19.7 Progression:** immutable XP tracks, append-only award events, aggregate progress, and level calculation.
+- **19.8 Achievements:** immutable definitions, progression gates, idempotent unlocks, and optional reward integration.
+- **19.9 Quests:** immutable multi-objective quest definitions, trusted progress events, idempotent completion, and optional XP/wallet rewards.
+- **19.10 Seasons and Events:** immutable time windows, trusted score events, and bounded leaderboards.
+- **19.11 Live Operations:** event enablement/cancellation, participant limits, join/leave history, and operator audit history.
+- **19.12 Event Settlement:** immutable final ranking snapshots and idempotent rank-based reward distribution.
+- **19.13 Integration and hardening:** transaction serialization across score writes and settlement, tenant isolation, real PostgreSQL integration coverage, and operational consistency.
 
-Stage 19.1 is accepted when:
-- A small game can use Game Data without defining schemas or collections.
-- Advanced features remain opt-in and use the same underlying engine.
-- Catalog, ownership, and equipped state are separate.
-- Critical economic and ownership data use transactional relational models.
-- Player identity and app scope come from the trusted request context.
-- No social feature depends on Game Data.
-- The API does not claim to validate game outcomes or prevent cheating by itself.
+> Stage numbering in historical PR titles and migration numbers may not align one-to-one. The feature documents and migration history are authoritative for exact implementation details.
+
+### Architecture acceptance criteria
+
+The architecture is considered implemented when:
+- A small game can use player saves without defining schemas or collections.
+- Advanced features remain opt-in and share the same underlying PostgreSQL-backed engine.
+- Catalog, ownership, and equipped state remain separate concepts.
+- Critical economic, ownership, progression, reward, and event-settlement data use transactional relational models.
+- Player identity and app scope are derived from trusted request context at the protected facade boundary.
+- Privileged game outcomes are accepted only from trusted host services; SocialCore does not claim to validate game simulation or anti-cheat results.
+- PostgreSQL integration tests exercise tenant isolation, idempotency, concurrency, immutability, and transactional behavior for the relevant modules.
+- Module-specific documentation describes the actual API, limits, and trust boundary.
+
+### Remaining production validation
+
+Implementation and CI success do not certify a consuming game's production deployment. Before production use, the host team must still validate its own authorization integration, tenant-role/RLS provisioning, backup and restore, observability, load profile, and privileged operator routes. Performance targets must be backed by retained production-like benchmark evidence; do not infer capacity from unit tests or synthetic local benchmarks.
 
 ---
 
