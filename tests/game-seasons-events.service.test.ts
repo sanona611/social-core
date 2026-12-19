@@ -7,7 +7,7 @@ import type {AppId,AppUserId} from "../src/identity/identity.types.js";
 const appId="season-unit" as AppId,player="player-one" as AppUserId;
 const now=new Date("2026-01-15T12:00:00.000Z");
 class MemoryRepo implements GameSeasonsEventsRepository{
- season:GameSeason|null=null;event:GameSeasonEvent|null=null;score=0;events=new Map<string,GameEventScoreEvent>();
+ season:GameSeason|null=null;event:GameSeasonEvent|null=null;score=0;events=new Map<string,GameEventScoreEvent & {requestHash:string}>();
  async registerSeason(x:{appId:AppId;seasonCode:string;title:string;timezone:string;startsAt:Date;endsAt:Date;createdAt:Date}):Promise<GameSeason>{this.season={...x,status:x.startsAt>now?"scheduled":x.endsAt>now?"active":"completed"};return this.season;}
  async getSeason():Promise<GameSeason>{if(!this.season)throw Error("missing season");return this.season;}
  async registerEvent(x:{appId:AppId;eventId:string;seasonCode:string;eventCode:string;title:string;startsAt:Date;endsAt:Date;createdAt:Date}):Promise<GameSeasonEvent>{this.event={...x,status:x.startsAt>now?"scheduled":x.endsAt>now?"active":"completed"};return this.event;}
