@@ -74,6 +74,10 @@ test("PostgreSQL wallet is atomic, app-scoped, immutable, and idempotent under c
       await client.query(`SET SESSION AUTHORIZATION "${role}"`);
       const visible = await client.query("SELECT DISTINCT app_id FROM social_game_wallet_accounts");
       assert.ok(visible.rows.length > 0 && visible.rows.every(row => row.app_id === appA));
+      await assert.rejects(
+        () => client.query("UPDATE social_game_wallet_accounts SET balance_minor=balance_minor+1 WHERE app_id=$1", [appA]),
+        (error: unknown) => (error as { code?: string }).code === "42501"
+      );
     } finally {
       try { await client.query("ROLLBACK"); } catch {}
       try { await client.query("RESET SESSION AUTHORIZATION"); } catch {}
