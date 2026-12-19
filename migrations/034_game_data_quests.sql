@@ -42,7 +42,6 @@ CREATE TABLE IF NOT EXISTS social_game_player_quests (
   PRIMARY KEY (app_id,quest_id),
   UNIQUE (app_id,quest_code,app_user_id),
   UNIQUE (app_id,quest_id,quest_code),
-  UNIQUE (app_id,quest_id,app_user_id),
   UNIQUE (app_id,quest_id,quest_code,app_user_id),
   UNIQUE (app_id,start_idempotency_key),
   CHECK ((status='completed') = (completed_at IS NOT NULL)),
