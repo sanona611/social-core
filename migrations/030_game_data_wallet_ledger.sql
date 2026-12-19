@@ -66,7 +66,7 @@ CREATE INDEX IF NOT EXISTS social_game_wallet_ledger_player_history_idx
   ON social_game_wallet_ledger(app_id,created_at DESC,ledger_id DESC);
 
 CREATE OR REPLACE FUNCTION social_validate_game_wallet_ledger_accounts()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE source_type text; destination_type text;
 BEGIN
   SELECT account_type INTO source_type
