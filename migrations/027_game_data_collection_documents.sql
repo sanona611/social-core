@@ -32,9 +32,6 @@ CREATE POLICY social_game_data_collection_insert ON social_game_data_collection_
 CREATE POLICY social_game_data_collection_update ON social_game_data_collection_documents
   FOR UPDATE USING (app_id = social_current_app_id())
   WITH CHECK (app_id = social_current_app_id());
-CREATE POLICY social_game_data_collection_delete ON social_game_data_collection_documents
-  FOR DELETE USING (app_id = social_current_app_id());
-
 REVOKE ALL ON social_game_data_collection_documents FROM PUBLIC;
 DO $$
 DECLARE target record;
@@ -42,7 +39,7 @@ BEGIN
   FOR target IN SELECT role_name FROM social_app_runtime_roles
   LOOP
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = target.role_name) THEN
-      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON social_game_data_collection_documents TO %I', target.role_name);
+      EXECUTE format('GRANT SELECT, INSERT, UPDATE ON social_game_data_collection_documents TO %I', target.role_name);
     END IF;
   END LOOP;
 END
