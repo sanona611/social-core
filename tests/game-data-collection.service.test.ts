@@ -43,6 +43,9 @@ class MemoryCollections implements GameDataCollectionRepository {
     if(this.indexes.has(key)) throw new Error("duplicate index");
     const row={...input,createdAt:input.now}; this.indexes.set(key,row); return row;
   }
+  async hasQueryIndex(input:{appId:AppId;collection:string;schemaVersion:number;field:string}) {
+    return this.indexes.has([input.appId,input.collection,input.schemaVersion,input.field].join(":"));
+  }
   async queryDocuments(input:{appId:AppId;appUserId:AppUserId;collection:string;schemaVersion:number;field:string;equals:string|number|boolean;afterId:string|null;limit:number}) {
     const key=[input.appId,input.collection,input.schemaVersion,input.field].join(":");
     if(!this.indexes.has(key)) return [];
