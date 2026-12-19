@@ -18,7 +18,7 @@ export function validateGameDataSchema(schema: unknown): asserts schema is GameD
     const types = ["object","array","string","number","integer","boolean","null"];
     if (!types.includes(String(value.type))) throw new InvalidGameDataSchemaError("Schema type is missing or unsupported.");
     const integerBounds = ["minItems","maxItems","minLength","maxLength"];
-    for (const key of integerBounds) if (value[key] !== undefined && (!Number.isSafeInteger(value[key]) || Number(value[key]) < 0)) throw new InvalidGameDataSchemaError(`${key} must be a non-negative integer.`);
+    for (const key of integerBounds) if (value[key] !== undefined && (typeof value[key] !== "number" || !Number.isSafeInteger(value[key]) || value[key] < 0)) throw new InvalidGameDataSchemaError(`${key} must be a non-negative integer.`);
     for (const key of ["minimum","maximum"]) if (value[key] !== undefined && (typeof value[key] !== "number" || !Number.isFinite(value[key]))) throw new InvalidGameDataSchemaError(`${key} must be finite.`);
     if (value.enum !== undefined && (!Array.isArray(value.enum) || value.enum.length > 128 || value.enum.some(v => v !== null && !["string","number","boolean"].includes(typeof v)))) throw new InvalidGameDataSchemaError("enum must contain at most 128 scalar values.");
     if (value.type === "object") {
