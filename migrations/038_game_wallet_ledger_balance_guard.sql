@@ -6,7 +6,7 @@ CREATE OR REPLACE FUNCTION public.social_apply_game_wallet_ledger_balance()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog
 AS $$
 DECLARE affected integer;
 BEGIN
