@@ -13,6 +13,8 @@ import { InvalidProfileInputError, ProfileUsernameConflictError } from "../profi
 import { InvalidAuditEventError } from "../audit/audit.types.js";
 import { InvalidRateLimitInputError } from "../rate-limit/rate-limit.types.js";
 import { InvalidGameDataInputError } from "../game-data/game-data.types.js";
+import { InvalidGameDataSchemaError, GameDataSchemaValidationError, GameDataSchemaConflictError } from "../game-data/game-data-schema.types.js";
+import { InvalidGameDataCollectionInputError, GameDataCollectionConflictError } from "../game-data/game-data-collection.types.js";
 import { ApiErrorMapper, type ApiErrorDefinition } from "./api-error-mapper.js";
 
 const definitions = {
@@ -32,7 +34,8 @@ export function createSocialCoreApiErrorMapper(): ApiErrorMapper {
   add([InvalidAppRegistrationError, InvalidAppCapabilitiesError, InvalidSessionRequestError, InvalidAuthorizationInputError,
     InvalidFriendshipInputError, InvalidMessagingInputError,
     InvalidNotificationInputError, InvalidModerationInputError, InvalidPresenceInputError, InvalidProfileInputError,
-    InvalidAuditEventError, InvalidRateLimitInputError, InvalidGameDataInputError],
+    InvalidAuditEventError, InvalidRateLimitInputError, InvalidGameDataInputError,
+    InvalidGameDataSchemaError, GameDataSchemaValidationError, InvalidGameDataCollectionInputError],
     definitions.validation.status, definitions.validation.category, "INVALID_REQUEST", definitions.validation.message);
   add([InvalidRefreshTokenError, RefreshTokenReuseError, CredentialVerificationError, TelegramInitDataReplayError],
     definitions.unauthenticated.status, definitions.unauthenticated.category, "AUTHENTICATION_FAILED", definitions.unauthenticated.message);
@@ -40,7 +43,8 @@ export function createSocialCoreApiErrorMapper(): ApiErrorMapper {
     definitions.forbidden.status, definitions.forbidden.category, "OPERATION_FORBIDDEN", definitions.forbidden.message);
   add([AppNotFoundError, FriendshipNotFoundError, MessagingNotFoundError, NotificationNotFoundError],
     definitions.notFound.status, definitions.notFound.category, "RESOURCE_NOT_FOUND", definitions.notFound.message);
-  add([AppRegistryConflictError, FriendshipConflictError, MessagingConflictError, ProfileUsernameConflictError],
+  add([AppRegistryConflictError, FriendshipConflictError, MessagingConflictError, ProfileUsernameConflictError,
+    GameDataSchemaConflictError, GameDataCollectionConflictError],
     definitions.conflict.status, definitions.conflict.category, "RESOURCE_CONFLICT", definitions.conflict.message);
   return mapper;
 }
