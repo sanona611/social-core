@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AppId, AppUserId } from "../identity/identity.types.js";
 import type { AppCapabilityChecker } from "../app-capabilities/app-capabilities.types.js";
-import type { GameDataCatalogItem, GameDataInventoryPage, GameDataInventoryRepository, GameDataItemMode } from "./game-data-inventory.types.js";
+import type { GameDataCatalogItem, GameDataEquippedItem, GameDataInventoryPage, GameDataInventoryRepository, GameDataItemMode } from "./game-data-inventory.types.js";
 import { GameDataCatalogConflictError, InvalidGameDataInventoryInputError } from "./game-data-inventory.types.js";
 
 const ITEM_KEY = /^[a-z][a-z0-9._-]{0,63}$/;
@@ -65,6 +65,20 @@ export class GameDataInventoryService {
     const item = await this.item(input.appId, input.itemKey, input.version);
     if (item.mode !== "unique") throw new InvalidGameDataInventoryInputError("The item is not unique.");
     return this.repository.grantUnique({ appId: input.appId, appUserId: input.appUserId, itemKey: input.itemKey, definitionVersion: input.version, attributes: input.attributes ?? {}, idempotencyKey: input.idempotencyKey, instanceId: randomUUID(), now: this.clock() });
+  }
+  async equip(input: { appId: AppId; appUserId: AppUserId; slot: string; instanceId: string }): Promise<GameDataEquippedItem> {
+    this.playerIdentity(input);
+    if (!/^[a-z][a-z0-9_-]{0,31}$/.test(input.slot) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.instanceId)) {
+      throw new InvalidGameDataInventoryInputError("Invalid equipment slot or item instance ID.");
+    }
+    await this.capabilities.assertEnabled(input.appId, "gameData");
+    return this.repository.equip({ appId: input.appId, appUserId: input.appUserId, slot: input.slot, instanceId: input.instanceId, now: this.clock() });
+  }
+  async unequip(input: { appId: AppId; appUserId: AppUserId; slot: string }): Promise<boolean> {
+    this.playerIdentity(input);
+    if (!/^[a-z][a-z0-9_-]{0,31}$/.test(input.slot)) throw new InvalidGameDataInventoryInputError("Invalid equipment slot.");
+    await this.capabilities.assertEnabled(input.appId, "gameData");
+    return this.repository.unequip({ appId: input.appId, appUserId: input.appUserId, slot: input.slot });
   }
   async list(input: { appId: AppId; appUserId: AppUserId; limit?: number }): Promise<GameDataInventoryPage> {
     this.playerIdentity(input); const limit = input.limit ?? 100;
