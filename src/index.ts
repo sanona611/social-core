@@ -72,6 +72,6 @@ export type { GameDataSchemaServiceOptions, GameDataSchema, GameDataSchemaType, 
 export { validateGameDataSchema, assertGameDataSchemaValue } from "./game-data/index.js";
 export { PostgresGameDataSchemaPersistence } from "./postgres/index.js";
 
-export { GameDataCollectionService, GameDataCollectionConflictError, InvalidGameDataCollectionInputError } from "./game-data/index.js";
-export type { GameDataCollectionDocument, GameDataCollectionRepository, GameDataCollectionSchema } from "./game-data/index.js";
+export { GameDataCollectionService, GameDataCollectionConflictError, InvalidGameDataCollectionInputError, GameDataCollectionQueryIndexConflictError } from "./game-data/index.js";
+export type { GameDataCollectionDocument, GameDataCollectionRepository, GameDataCollectionSchema, GameDataCollectionQueryIndex } from "./game-data/index.js";
 export { PostgresGameDataCollectionPersistence } from "./postgres/index.js";
