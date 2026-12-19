@@ -11,5 +11,5 @@ export { GameDataCollectionService } from "./game-data-collection.service.js";
 export type { GameDataCollectionDocument, GameDataCollectionRepository, GameDataCollectionSchema, GameDataCollectionQueryIndex } from "./game-data-collection.types.js";
 export { GameDataCollectionConflictError, InvalidGameDataCollectionInputError, GameDataCollectionQueryIndexConflictError } from "./game-data-collection.types.js";
 export { GameDataInventoryService } from "./game-data-inventory.service.js";
-export type { GameDataCatalogItem, GameDataItemMode, GameDataStackBalance, GameDataUniqueItem, GameDataInventoryPage, GameDataInventoryRepository } from "./game-data-inventory.types.js";
+export type { GameDataCatalogItem, GameDataEquippedItem, GameDataItemMode, GameDataStackBalance, GameDataUniqueItem, GameDataInventoryPage, GameDataInventoryRepository } from "./game-data-inventory.types.js";
 export { InvalidGameDataInventoryInputError, GameDataCatalogConflictError, GameDataInventoryConflictError } from "./game-data-inventory.types.js";
