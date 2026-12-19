@@ -8,6 +8,21 @@ const COLLECTION = /^[a-z][a-z0-9_-]{0,63}$/;
 const DOCUMENT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const MAX_DOCUMENT_BYTES = 16 * 1024;
 const MAX_PAGE_SIZE = 100;
+const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+
+function isSafeJson(value: unknown, depth = 0, count = { keys: 0 }): boolean {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (depth >= 8 || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.every(item => isSafeJson(item, depth + 1, count));
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return false;
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    count.keys += 1;
+    if (count.keys > 128 || !key || key.length > 128 || FORBIDDEN_KEYS.has(key) || !isSafeJson(child, depth + 1, count)) return false;
+  }
+  return true;
+}
 
 export class GameDataCollectionService {
   constructor(
@@ -33,10 +48,17 @@ export class GameDataCollectionService {
       throw new InvalidGameDataCollectionInputError("schemaVersion must be positive and expectedVersion must be non-negative.");
     }
     await this.capabilities.assertEnabled(input.appId, "gameData");
-    const serialized = JSON.stringify(input.data);
     if (!input.data || typeof input.data !== "object" || Array.isArray(input.data) ||
-        serialized === undefined || Buffer.byteLength(serialized, "utf8") > MAX_DOCUMENT_BYTES) {
-      throw new InvalidGameDataCollectionInputError("Collection data must be a JSON object no larger than 16384 bytes.");
+        (Object.getPrototypeOf(input.data) !== Object.prototype && Object.getPrototypeOf(input.data) !== null) ||
+        !isSafeJson(input.data)) {
+      throw new InvalidGameDataCollectionInputError("Collection data must be a bounded plain JSON object.");
+    }
+    let serialized: string | undefined;
+    try { serialized = JSON.stringify(input.data); } catch {
+      throw new InvalidGameDataCollectionInputError("Collection data must be valid JSON.");
+    }
+    if (serialized === undefined || Buffer.byteLength(serialized, "utf8") > MAX_DOCUMENT_BYTES) {
+      throw new InvalidGameDataCollectionInputError("Collection data cannot exceed 16384 bytes.");
     }
     await this.schemas.validateDocument({
       appId: input.appId, collection: input.collection,
