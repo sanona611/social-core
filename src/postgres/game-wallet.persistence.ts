@@ -24,6 +24,8 @@ export class PostgresGameWalletPersistence implements GameWalletRepository {
  async move(x:{appId:AppId;currencyCode:string;sourceAccountId:string;destinationAccountId:string;amountMinor:string;kind:"credit"|"debit"|"transfer";idempotencyKey:string;requestHash:string;metadata:Readonly<Record<string,unknown>>;ledgerId:string;now:Date}):Promise<GameWalletLedgerEntry>{
   const c=await this.pool.connect();try{
    await c.query("BEGIN");
+   // Serialize the same app-scoped idempotency key even when retries target different account pairs.
+   await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[`${"${x.appId}"}:${"${x.idempotencyKey}"}`]);
    const prior=await c.query<L&{request_hash:string}>(`SELECT ledger_id,app_id,currency_code,operation_kind,source_account_id,destination_account_id,amount_minor::text,created_at,request_hash FROM social_game_wallet_ledger WHERE app_id=$1 AND idempotency_key=$2 FOR UPDATE`,[x.appId,x.idempotencyKey]);
    if(prior.rows[0]){const p=prior.rows[0];if(p.request_hash!==x.requestHash)throw new GameWalletConflictError("Idempotency key was already used with a different request.");await c.query("COMMIT");return this.entry(p);}
    const ids=[x.sourceAccountId,x.destinationAccountId].sort();
