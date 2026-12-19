@@ -42,3 +42,7 @@ export { InvalidGameSeasonEventInputError, GameSeasonEventConflictError } from "
 export { GameLiveOperationsService } from "./game-live-operations.service.js";
 export type { GameEventOperations, GameEventParticipation, GameEventOperationRecord, GameLiveOperationsRepository, GameEventOperationalStatus } from "./game-live-operations.types.js";
 export { InvalidGameLiveOperationsInputError, GameLiveOperationsConflictError } from "./game-live-operations.types.js";
+
+export { GameEventSettlementService } from "./game-event-settlement.service.js";
+export type { GameEventSettlement, GameEventSettlementEntry, GameEventSettlementTier, GameEventSettlementRepository } from "./game-event-settlement.types.js";
+export { InvalidGameEventSettlementInputError, GameEventSettlementConflictError } from "./game-event-settlement.types.js";
