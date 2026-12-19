@@ -40,13 +40,8 @@ export class PostgresGameDataInventoryPersistence implements GameDataInventoryRe
   async consumeStack(input:{appId:AppId;appUserId:AppUserId;itemKey:string;definitionVersion:number;quantity:number;idempotencyKey:string;now:Date}):Promise<GameDataStackBalance>{
     return this.idempotent(input.appId,input.idempotencyKey,"consume_stack",{appId:input.appId,appUserId:input.appUserId,itemKey:input.itemKey,definitionVersion:input.definitionVersion,quantity:input.quantity},async c=>{
       const updated=await c.query<StackRow>(`UPDATE social_game_data_inventory_stacks SET quantity=quantity-$5,updated_at=$6
-      WHERE app_id=$1 AND app_user_id=$2 AND item_key=$3 AND definition_version=$4 AND quantity > $5
+      WHERE app_id=$1 AND app_user_id=$2 AND item_key=$3 AND definition_version=$4 AND quantity >= $5
       RETURNING app_id,app_user_id,item_key,definition_version,quantity,updated_at`,
       [input.appId,input.appUserId,input.itemKey,input.definitionVersion,input.quantity,input.now]);
-      if(updated.rows[0]) return this.mapStack(updated.rows[0]);
-      const removed=await c.query<StackRow>(`DELETE FROM social_game_data_inventory_stacks
-      WHERE app_id=$1 AND app_user_id=$2 AND item_key=$3 AND definition_version=$4 AND quantity=$5
-      RETURNING app_id,app_user_id,item_key,definition_version,0::integer AS quantity,$6::timestamptz AS updated_at`,
-      [input.appId,input.appUserId,input.itemKey,input.definitionVersion,input.quantity,input.now]);
-      if(!removed.rows[0]) throw new GameDataInventoryConflictError("Insufficient item quantity.");
-      return this.mapStack(removed.rows[0]);
+      if(!updated.rows[0]) throw new GameDataInventoryConflictError("Insufficient item quantity.");
+      return this.mapStack(updated.rows[0]);
