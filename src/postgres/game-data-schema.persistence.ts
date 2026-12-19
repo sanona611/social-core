@@ -1,6 +1,7 @@
 import type { Pool, QueryResultRow } from "pg";
 import type { AppId } from "../identity/identity.types.js";
 import type { GameDataSchema, GameDataSchemaRepository, GameDataSchemaVersion } from "../game-data/game-data-schema.types.js";
+import { GameDataSchemaConflictError } from "../game-data/game-data-schema.types.js";
 
 interface SchemaVersionRow extends QueryResultRow {
   app_id: string;
@@ -26,7 +27,6 @@ export class PostgresGameDataSchemaPersistence implements GameDataSchemaReposito
       return this.map(result.rows[0]!);
     } catch (error) {
       if (error && typeof error === "object" && "code" in error && error.code === "23505") {
-        const { GameDataSchemaConflictError } = await import("../game-data/game-data-schema.types.js");
         throw new GameDataSchemaConflictError();
       }
       throw error;
