@@ -257,7 +257,7 @@ The following delivery history reflects the implementation merged into `main`. T
 - **19.1 Architecture:** progressive complexity, storage boundaries, tenant isolation, and trusted-host boundary.
 - **19.2 Minimal Player Data:** app-scoped JSONB player saves and protected player read/patch facade.
 - **19.3 Schema and Collections:** opt-in schema validation/versioning, collection documents, bounded pagination, and declared query support.
-- **19.4 Catalog and Inventory:** app-scoped catalog, player ownership/instances, and equipped state.
+- **19.4 Declared Collection Queries:** immutable query-index metadata, validated scalar equality queries, bounded keyset pagination, and tenant-scoped PostgreSQL indexing.
 - **19.5 Catalog and Inventory:** app-scoped catalog, player ownership/instances, and equipped state.
 - **19.6 Wallet & Economy Foundation:** integer minor-unit balances, double-entry ledger, transactional operations, and idempotency.
 - **19.7 Rewards:** immutable reward definitions and trusted, retry-safe grants integrated with the wallet.
