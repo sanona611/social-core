@@ -251,7 +251,7 @@ export class SocialCoreRuntime {
     this.gameWallet = new GameWalletService(new PostgresGameWalletPersistence(pool), this.capabilities, now);
     this.audit = new AuditService(this.persistence, { generate: randomUUID }, now);
     this.auditVerification = new AuditChainVerificationService(this.persistence);
-    this.client = new SocialCoreClient((input, operation) => this.executeApiRequest(input, operation), this.messaging, this.friendships, this.notifications, this.sessions, this.profiles, this.presence, this.moderation, this.gameData, this.gameDataCollections, this.gameDataInventory);
+    this.client = new SocialCoreClient((input, operation) => this.executeApiRequest(input, operation), this.messaging, this.friendships, this.notifications, this.sessions, this.profiles, this.presence, this.moderation, this.gameData, this.gameDataCollections, this.gameDataInventory, this.gameWallet);
     this.admin = new SocialCoreAdmin(this.notificationOutboxOperations, new SocialCoreAdminMonitoring(pool));
   }
 
