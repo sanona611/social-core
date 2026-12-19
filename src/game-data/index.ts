@@ -38,3 +38,7 @@ export { GameQuestConflictError, InvalidGameQuestInputError } from "./game-quest
 export { GameSeasonsEventsService } from "./game-seasons-events.service.js";
 export type { GameSeason, GameSeasonStatus, GameSeasonEvent, GameEventScore, GameEventScoreEvent, GameLeaderboardEntry, GameSeasonsEventsRepository } from "./game-seasons-events.types.js";
 export { InvalidGameSeasonEventInputError, GameSeasonEventConflictError } from "./game-seasons-events.types.js";
+
+export { GameLiveOperationsService } from "./game-live-operations.service.js";
+export type { GameEventOperations, GameEventParticipation, GameEventOperationRecord, GameLiveOperationsRepository, GameEventOperationalStatus } from "./game-live-operations.types.js";
+export { InvalidGameLiveOperationsInputError, GameLiveOperationsConflictError } from "./game-live-operations.types.js";
