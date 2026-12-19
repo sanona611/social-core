@@ -75,6 +75,10 @@ test("PostgreSQL event settlement snapshots competition ranks and distributes re
     assert.deepEqual(entries.slice(0,2).map(x => x.rewardCode), ["event.winner","event.winner"]);
     assert.equal(entries[2]?.rewardCode, null);
 
+    await assert.rejects(
+      () => seasons.recordScore({ appId, appUserId: players[0]!, seasonCode: "winter", eventCode: "finale", points: "1", idempotencyKey: `late-score-0001-${suffix}` }),
+      /finalized/,
+    );
     const firstBatch = await settlements.distribute({ appId, settlementId: settlement.settlementId, batchSize: 1 });
     assert.equal(firstBatch.granted, 1);
     assert.equal(firstBatch.remaining, 1);
