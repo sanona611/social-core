@@ -44,6 +44,8 @@ import { PostgresGameDataSchemaPersistence, PostgresGameDataCollectionPersistenc
 import { GameWalletService } from "../game-data/game-wallet.service.js";
 import { GameRewardService } from "../game-data/game-reward.service.js";
 import { PostgresGameRewardPersistence } from "../postgres/game-reward.persistence.js";
+import { GameProgressionService } from "../game-data/game-progression.service.js";
+import { PostgresGameProgressionPersistence } from "../postgres/game-progression.persistence.js";
 
 const DEFAULT_API_RATE_LIMIT: TokenBucketPolicy = Object.freeze({
   key: "api.default",
@@ -137,6 +139,8 @@ export class SocialCoreRuntime {
   readonly gameWallet: GameWalletService;
   /** Trusted host-only reward registration and grant API. */
   readonly gameRewards: GameRewardService;
+  /** Trusted-host XP progression, track registration, and progress history. */
+  readonly gameProgression: GameProgressionService;
   readonly audit: AuditService;
   readonly auditVerification: AuditChainVerificationService;
   readonly client: SocialCoreClient;
@@ -254,6 +258,7 @@ export class SocialCoreRuntime {
     this.gameDataInventory = new GameDataInventoryService(new PostgresGameDataInventoryPersistence(pool), this.capabilities, now);
     this.gameWallet = new GameWalletService(new PostgresGameWalletPersistence(pool), this.capabilities, now);
     this.gameRewards = new GameRewardService(new PostgresGameRewardPersistence(pool), this.gameWallet, this.capabilities, now);
+    this.gameProgression = new GameProgressionService(new PostgresGameProgressionPersistence(pool), this.capabilities, now);
     this.audit = new AuditService(this.persistence, { generate: randomUUID }, now);
     this.auditVerification = new AuditChainVerificationService(this.persistence);
     this.client = new SocialCoreClient((input, operation) => this.executeApiRequest(input, operation), this.messaging, this.friendships, this.notifications, this.sessions, this.profiles, this.presence, this.moderation, this.gameData, this.gameDataCollections, this.gameDataInventory, this.gameWallet);

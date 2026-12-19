@@ -15,7 +15,7 @@ It is designed to be embedded in an existing backend. SocialCore is **not** a ho
 - **Presence** — multi-session presence leases, friend-aware visibility, block-aware privacy, and configurable last-seen visibility.
 - **Notifications** — app-scoped inbox and preferences, read receipts, transactional outbox, leased worker processing, retries, and dead-letter operations.
 - **Moderation** — reports, review workflows, immutable message evidence, reversible enforcement actions, and user appeals.
-- **Game Data** — opt-in, app-scoped player saves and schema-validated collections with optimistic concurrency, bounded pagination, and declared scalar equality queries. Catalog, inventory ownership, virtual-currency wallet ledger, and trusted reward grants are available.
+- **Game Data** — opt-in, app-scoped player saves and schema-validated collections with optimistic concurrency, bounded pagination, and declared scalar equality queries. Catalog, inventory ownership, virtual-currency wallet ledger, trusted reward grants, and trusted XP progression are available.
 - **Platform controls** — per-app capability flags, PostgreSQL-backed distributed rate limiting, bounded maintenance operations, readiness checks, and graceful runtime shutdown.
 - **Auditability** — append-only, per-app SHA-256 hash-chained audit records.
 
@@ -173,6 +173,7 @@ The PostgreSQL test suite writes test data. Use a dedicated disposable test data
 | [Game Data query indexes](docs/GAME_DATA_QUERY_INDEXES.md) | Declared scalar equality queries, bounded cursors, and PostgreSQL GIN strategy |
 | [Game Data inventory and ownership](docs/GAME_DATA_INVENTORY_OWNERSHIP.md) | Stage 19.5 design for catalog definitions, stack balances, unique instances, and equipped state |
 | [Game Data rewards](docs/GAME_DATA_REWARDS.md) | Trusted reward definitions, server-validated grants, idempotency, and atomic wallet integration |
+| [Game Data progression](docs/GAME_DATA_PROGRESSION.md) | Immutable XP thresholds, idempotent trusted awards, aggregate progress, and level calculation |
 | [Game Data wallet and ledger](docs/GAME_DATA_WALLET_LEDGER.md) | Integer currency units, player/system accounts, append-only double-entry movements, and trust boundaries |
 | [Tenant database security](docs/tenant-security.md) | PostgreSQL RLS, tenant roles, and database isolation |
 | [Trusted API boundary](docs/trusted-api-boundary.md) | Tenant-facing facades versus privileged in-process APIs |

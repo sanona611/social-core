@@ -21,3 +21,7 @@ export { GameWalletConflictError, InvalidGameWalletInputError } from "./game-wal
 export { GameRewardService } from "./game-reward.service.js";
 export type { GameRewardDefinition, GameRewardGrant, GameRewardRepository } from "./game-reward.types.js";
 export { GameRewardConflictError, InvalidGameRewardInputError } from "./game-reward.types.js";
+
+export { GameProgressionService } from "./game-progression.service.js";
+export type { GameProgressionTrack, GamePlayerProgress, GameProgressionEvent, GameProgressionRepository } from "./game-progression.types.js";
+export { GameProgressionConflictError, InvalidGameProgressionInputError } from "./game-progression.types.js";
