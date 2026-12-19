@@ -92,6 +92,47 @@ CREATE OR REPLACE FUNCTION social_reject_game_quest_definition_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'game quest definitions are immutable'; END;
 $$;
+CREATE OR REPLACE FUNCTION social_validate_game_player_quest_transition()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF NEW.app_id <> OLD.app_id OR NEW.quest_id <> OLD.quest_id
+    OR NEW.quest_code <> OLD.quest_code OR NEW.app_user_id <> OLD.app_user_id
+    OR NEW.start_idempotency_key <> OLD.start_idempotency_key
+    OR NEW.start_request_hash <> OLD.start_request_hash OR NEW.started_at <> OLD.started_at THEN
+    RAISE EXCEPTION 'game player quest identity is immutable';
+  END IF;
+  IF OLD.status <> 'active' OR NEW.status <> 'completed' OR NEW.completed_at IS NULL THEN
+    RAISE EXCEPTION 'game player quest may only transition from active to completed';
+  END IF;
+  RETURN NEW;
+END;
+$;
+CREATE OR REPLACE FUNCTION social_validate_game_quest_progress_update()
+RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE target numeric(38,0);
+BEGIN
+  IF NEW.app_id <> OLD.app_id OR NEW.quest_id <> OLD.quest_id
+    OR NEW.quest_code <> OLD.quest_code OR NEW.objective_code <> OLD.objective_code
+    OR NEW.progress_count < OLD.progress_count OR NEW.updated_at < OLD.updated_at THEN
+    RAISE EXCEPTION 'game quest progress must be monotonic and retain its identity';
+  END IF;
+  SELECT target_count INTO target FROM social_game_quest_objectives
+    WHERE app_id=NEW.app_id AND quest_code=NEW.quest_code AND objective_code=NEW.objective_code;
+  IF target IS NULL OR NEW.progress_count > target THEN
+    RAISE EXCEPTION 'game quest progress cannot exceed its objective target';
+  END IF;
+  RETURN NEW;
+END;
+$;
+DROP TRIGGER IF EXISTS social_game_player_quest_transition_guard ON social_game_player_quests;
+CREATE TRIGGER social_game_player_quest_transition_guard
+  BEFORE UPDATE ON social_game_player_quests
+  FOR EACH ROW EXECUTE FUNCTION social_validate_game_player_quest_transition();
+DROP TRIGGER IF EXISTS social_game_quest_progress_monotonic_guard ON social_game_quest_objective_progress;
+CREATE TRIGGER social_game_quest_progress_monotonic_guard
+  BEFORE UPDATE ON social_game_quest_objective_progress
+  FOR EACH ROW EXECUTE FUNCTION social_validate_game_quest_progress_update();
+
 CREATE OR REPLACE FUNCTION social_reject_game_quest_progress_event_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'game quest progress events are append-only'; END;
