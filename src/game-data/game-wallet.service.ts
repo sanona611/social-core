@@ -6,7 +6,7 @@ import { InvalidGameWalletInputError } from "./game-wallet.types.js";
 const CODE=/^[A-Z][A-Z0-9_]{0,15}$/;
 const KEY=/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 const AMOUNT=/^[1-9][0-9]{0,37}$/;
-function metadataOk(v:unknown):v is Readonly<Record<string,unknown>> { if(!v||typeof v!=="object"||Array.isArray(v))return false;try{return Buffer.byteLength(JSON.stringify(v))<=4096;}catch{return false;} }
+function metadataOk(v:unknown):v is Readonly<Record<string,unknown>> { if(!v||typeof v!=="object"||Array.isArray(v)||Object.prototype.hasOwnProperty.call(v,"_rewardCode"))return false;try{return Buffer.byteLength(JSON.stringify(v))<=4096;}catch{return false;} }
 export class GameWalletService {
  constructor(private readonly repo:GameWalletRepository,private readonly caps:AppCapabilityChecker,private readonly now:()=>Date=()=>new Date()){}
  async registerCurrency(x:{appId:AppId;code:string;decimalPlaces:number;displayName:string}):Promise<GameWalletCurrency>{
