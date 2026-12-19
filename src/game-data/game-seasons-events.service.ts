@@ -45,7 +45,6 @@ export class GameSeasonsEventsService {
    throw new InvalidGameSeasonEventInputError();
   await this.capabilities.assertEnabled(input.appId,"gameData");
   const event=await this.repo.getEvent({appId:input.appId,seasonCode:input.seasonCode,eventCode:input.eventCode,now:this.clock()});
-  if(event.status!=="active")throw new InvalidGameSeasonEventInputError("Scores can only be recorded while the event is active.");
   const requestHash=createHash("sha256").update(JSON.stringify({appId:input.appId,eventId:event.eventId,appUserId:input.appUserId,points:input.points})).digest("hex");
   return this.repo.recordScore({appId:input.appId,eventId:event.eventId,appUserId:input.appUserId,scoreEventId:randomUUID(),points:input.points,idempotencyKey:input.idempotencyKey,requestHash,now:this.clock()});
  }
