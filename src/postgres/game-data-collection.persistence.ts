@@ -80,6 +80,15 @@ export class PostgresGameDataCollectionPersistence implements GameDataCollection
     }
   }
 
+  async hasQueryIndex(input: { appId: AppId; collection: string; schemaVersion: number; field: string }): Promise<boolean> {
+    const result = await this.pool.query(
+      `SELECT 1 FROM social_game_data_collection_query_indexes
+       WHERE app_id=$1 AND collection_name=$2 AND schema_version=$3 AND field_name=$4`,
+      [input.appId, input.collection, input.schemaVersion, input.field],
+    );
+    return result.rowCount === 1;
+  }
+
   async queryDocuments(input: {
     appId: AppId; appUserId: AppUserId; collection: string; schemaVersion: number;
     field: string; equals: string | number | boolean; afterId: string | null; limit: number;
