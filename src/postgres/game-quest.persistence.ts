@@ -131,12 +131,15 @@ export class PostgresGameQuestPersistence implements GameQuestRepository {
          RETURNING app_id,event_id,quest_id,quest_code,app_user_id,objective_code,amount::text,idempotency_key,request_hash,created_at`,
         [x.appId,x.eventId,x.questId,questRow.quest_code,x.appUserId,x.objectiveCode,x.amount,x.idempotencyKey,x.requestHash,x.now],
       );
-      await client.query(
+      const updatedProgress = await client.query(
         `UPDATE social_game_quest_objective_progress
          SET progress_count=LEAST($4::numeric,progress_count+$5::numeric),updated_at=$6
          WHERE app_id=$1 AND quest_id=$2 AND objective_code=$3`,
         [x.appId,x.questId,x.objectiveCode,objective.rows[0].target_count,x.amount,x.now],
       );
+      if (updatedProgress.rowCount !== 1) {
+        throw new GameQuestConflictError("Player quest objective progress is missing.");
+      }
       await client.query(
         `UPDATE social_game_player_quests q SET status='completed',completed_at=$3
          WHERE q.app_id=$1 AND q.quest_id=$2 AND q.status='active'
