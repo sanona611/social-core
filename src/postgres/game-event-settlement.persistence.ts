@@ -24,6 +24,7 @@ export class PostgresGameEventSettlementPersistence implements GameEventSettleme
     const c=await this.pool.connect();
     try{
       await c.query("BEGIN");
+      await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`${x.appId}:${x.seasonCode}:${x.eventCode}`]);
       const event=await c.query<{event_id:string;ends_at:Date}>(
         `SELECT event_id,ends_at FROM social_game_season_events
          WHERE app_id=$1 AND season_code=$2 AND event_code=$3 FOR UPDATE`,
